@@ -52,14 +52,12 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 runs {
     configureEach {
         // ===== 运行时 JVM 参数（最能提速的部分）=====
-        // 4G 堆 + ZGC（Minecraft 1.21+ 推荐）+ 字符串去重 + 分层编译最大线程
+        // 4G 堆 + ZGC（Minecraft 1.21+ 推荐）+ 字符串去重 + 取消 C1 限制 + 取消预分配内存加速初始起动
         jvmArguments.addAll(
             '-Xmx4G',
             '-Xms1G',
             '-XX:+UseZGC',
             '-XX:+UseStringDeduplication',
-            '-XX:TieredStopAtLevel=1',
-            '-XX:+AlwaysPreTouch',
             '-XX:MaxMetaspaceSize=768M',
             '-Dforge.logging.console.level=info',
             '-Dfml.readTimeout=180'
@@ -77,8 +75,11 @@ runs {
         // client 单开：关闭 fml early progress 窗口动画耗时、关闭 gameTest 扫描
         jvmArguments.addAll(
             '-Dfml.noGrab=false',
-            '-Dfml.earlyProgressWindow=false'
+            '-Dfml.earlyProgressWindow=false',
+            '-Dforge.enableGameTest=false'
         )
+        // 快速启动：直接进入最近的开发存档
+        arguments.addAll('--quickPlaySingleplayer', '研发')
     }
 
     server {
