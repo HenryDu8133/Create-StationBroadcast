@@ -49,6 +49,10 @@ public final class ModBlocks {
         BLOCK_ENTITIES.register("speaker",
             () -> BlockEntityType.Builder.of(SpeakerBlockEntity::new, SPEAKER.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.trainbroadcast.block.entity.BroadcastHostBlockEntity>> BROADCAST_HOST_BE =
+        BLOCK_ENTITIES.register("broadcast_host",
+            () -> BlockEntityType.Builder.of(com.trainbroadcast.block.entity.BroadcastHostBlockEntity::new, BROADCAST_HOST.get()).build(null));
+
     private ModBlocks() {
     }
 }

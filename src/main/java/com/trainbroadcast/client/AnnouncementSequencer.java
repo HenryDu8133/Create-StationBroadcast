@@ -38,7 +38,7 @@ public final class AnnouncementSequencer {
     /** Drift tolerated before a late sync packet re-seeks the playhead. */
     private static final float DRIFT_TOLERANCE_SECONDS = 0.75F;
     /** If a clip never reaches the sound engine within this long, skip it. */
-    private static final int START_GRACE_TICKS = 40;
+    private static final int START_GRACE_TICKS = 400;
     /** Fallback advance in case the clip's duration could not be probed. */
     private static final float UNKNOWN_CLIP_SECONDS = 20.0F;
 

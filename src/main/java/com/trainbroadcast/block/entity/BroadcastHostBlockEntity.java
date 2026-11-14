@@ -1,0 +1,51 @@
+package com.trainbroadcast.block.entity;
+
+import com.trainbroadcast.ModBlocks;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+public class BroadcastHostBlockEntity extends BlockEntity {
+
+    private String stationId = "";
+    private String chineseName = "";
+
+    public BroadcastHostBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlocks.BROADCAST_HOST_BE.get(), pos, state);
+    }
+
+    public String getStationId() {
+        return stationId;
+    }
+
+    public void setStationId(String stationId) {
+        this.stationId = stationId == null ? "" : stationId;
+        setChanged();
+    }
+
+    public String getChineseName() {
+        return chineseName;
+    }
+
+    public void setChineseName(String chineseName) {
+        this.chineseName = chineseName == null ? "" : chineseName;
+        setChanged();
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.putString("StationId", this.stationId);
+        tag.putString("ChineseName", this.chineseName);
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        this.stationId = tag.getString("StationId");
+        this.chineseName = tag.getString("ChineseName");
+    }
+}

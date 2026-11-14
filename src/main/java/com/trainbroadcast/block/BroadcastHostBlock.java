@@ -17,14 +17,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
 
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public class BroadcastHostBlock extends HorizontalDirectionalBlock {
+public class BroadcastHostBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
     public BroadcastHostBlock(Properties properties) {
         super(properties);
@@ -63,9 +65,22 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock {
         return ItemInteractionResult.SUCCESS;
     }
 
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new com.trainbroadcast.block.entity.BroadcastHostBlockEntity(pos, state);
+    }
+
     private static void openHost(Level level, BlockPos pos, Player player) {
         if (level.isClientSide || !(player instanceof ServerPlayer serverPlayer))
             return;
+            
+        String hostStationId = "";
+        String hostChineseName = "";
+        if (level.getBlockEntity(pos) instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity be) {
+            hostStationId = be.getStationId();
+            hostChineseName = be.getChineseName();
+        }
+        
         var entries = SpeakerRegistry.getConfiguredSpeakers(serverPlayer.server).stream()
             .map(be -> new BroadcastHostOpenPacket.SpeakerEntry(
                 be.getLevel().dimension().location(), be.getBlockPos(),
@@ -73,6 +88,6 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock {
             .toList();
         var createStations = CreateStationResolver.collectStationNames(serverPlayer.server);
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
-            pos, entries, createStations, RemoteAudioIndexManager.sourceUrl(), serverPlayer.hasPermissions(2)));
+            pos, entries, createStations, RemoteAudioIndexManager.sourceUrl(), serverPlayer.hasPermissions(2), hostStationId, hostChineseName));
     }
 }

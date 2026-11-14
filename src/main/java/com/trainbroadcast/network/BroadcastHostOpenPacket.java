@@ -16,7 +16,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speakers,
-                                      List<String> createStations, String remoteAudioUrl, boolean canConfigureRemoteAudio)
+                                      List<String> createStations, String remoteAudioUrl, boolean canConfigureRemoteAudio,
+                                      String hostStationId, String hostChineseName)
         implements CustomPacketPayload {
 
     private static final int MAX_SPEAKERS = 4096;
@@ -38,6 +39,8 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         buf.writeBlockPos(packet.hostPos());
         buf.writeUtf(packet.remoteAudioUrl(), 512);
         buf.writeBoolean(packet.canConfigureRemoteAudio());
+        buf.writeUtf(packet.hostStationId(), 256);
+        buf.writeUtf(packet.hostChineseName(), 256);
         buf.writeVarInt(packet.createStations().size());
         for (String station : packet.createStations())
             buf.writeUtf(station, 128);
@@ -55,6 +58,8 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         BlockPos hostPos = buf.readBlockPos();
         String remoteAudioUrl = buf.readUtf(512);
         boolean canConfigureRemoteAudio = buf.readBoolean();
+        String hostStationId = buf.readUtf(256);
+        String hostChineseName = buf.readUtf(256);
         int createStationCount = readCount(buf, MAX_CREATE_STATIONS, "create-station");
         List<String> createStations = new ArrayList<>(createStationCount);
         for (int i = 0; i < createStationCount; i++)
@@ -70,7 +75,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                 stations.add(buf.readUtf(128));
             speakers.add(new SpeakerEntry(dimension, pos, stations));
         }
-        return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio);
+        return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio, hostStationId, hostChineseName);
     }
 
     private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {

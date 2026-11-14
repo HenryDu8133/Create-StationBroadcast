@@ -1,0 +1,54 @@
+package com.trainbroadcast.network;
+
+import com.trainbroadcast.TrainBroadcast;
+import com.trainbroadcast.block.entity.BroadcastHostBlockEntity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, String chineseName) implements CustomPacketPayload {
+
+    public static final Type<BroadcastHostUpdateConfigPacket> TYPE =
+        new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_update_config"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, BroadcastHostUpdateConfigPacket> STREAM_CODEC =
+        StreamCodec.of(BroadcastHostUpdateConfigPacket::encode, BroadcastHostUpdateConfigPacket::decode);
+
+    private static void encode(RegistryFriendlyByteBuf buf, BroadcastHostUpdateConfigPacket packet) {
+        buf.writeBlockPos(packet.pos());
+        buf.writeUtf(packet.stationId(), 256);
+        buf.writeUtf(packet.chineseName(), 256);
+    }
+
+    private static BroadcastHostUpdateConfigPacket decode(RegistryFriendlyByteBuf buf) {
+        return new BroadcastHostUpdateConfigPacket(buf.readBlockPos(), buf.readUtf(256), buf.readUtf(256));
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
+    public static void handle(BroadcastHostUpdateConfigPacket packet, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            Player player = context.player();
+            if (player == null) return;
+            Level level = player.level();
+            if (level == null || !level.isLoaded(packet.pos())) return;
+            
+            BlockEntity be = level.getBlockEntity(packet.pos());
+            if (be instanceof BroadcastHostBlockEntity hostBe) {
+                hostBe.setStationId(packet.stationId());
+                hostBe.setChineseName(packet.chineseName());
+            }
+        });
+    }
+}
