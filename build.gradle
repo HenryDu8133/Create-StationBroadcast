@@ -14,26 +14,29 @@ version = mod_version
 group = mod_group_id
 
 repositories {
-    // 本地预播种仓库：maven.neoforged.net 这环境下偶尔断连的大文件（mergetool fatjar、
-    // srgutils、 parchment mappings）可以提前放到 libs-maven 里，避免重复下载。
+    // 本地预播种仓库
     maven { url = "libs-maven" }
     mavenLocal()
-    // Maven Central 优先：NeoGradle 用到的 asm / jetbrains annotations 之类工具依赖
-    // 在 neoforge 镜像上偶发断流，但 Central 永远稳定。
+    // 阿里云镜像，加速基础依赖下载
+    maven { url = "https://maven.aliyun.com/repository/public" }
     mavenCentral()
-    // Forge 官方 maven：srgutils 等库，neoforge 的镜像不稳时从这拿。
     maven { url = "https://maven.minecraftforge.net" }
-    // Create、Flywheel
     maven { url = "https://maven.createmod.net" }
-    // Registrate
     maven { url = "https://maven.ithundxr.dev/snapshots" }
-    // Modrinth Maven
     maven {
         name = "Modrinth"
         url = "https://api.modrinth.com/maven"
         content {
             includeGroup "maven.modrinth"
         }
+    }
+}
+
+// 阻止 Gradle 在每次配置阶段去远程网络检查 Snapshot/动态版本的更新，避免因超时卡顿 1 分多钟
+configurations.all {
+    resolutionStrategy {
+        cacheDynamicVersionsFor 24, 'hours'
+        cacheChangingModulesFor 24, 'hours'
     }
 }
 
