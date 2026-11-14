@@ -1,28 +1,52 @@
 .gradle/
 .gradle-build-cache/
 .gradle-home-local/
+.gradletasknamecache
+.mixin.out/
 build/
 run/
 runs/
 out/
 bin/
 repo/
+logs/
+crash-reports/
 *.log
+*.log.*
 *.class
 javac.*.args
+hs_err_pid*
+replay_pid*
+*.hprof
+*.stackdump
+*.pid
+*.pid.lock
+*.lck
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
 
 # IDE
 .idea/
 *.iml
 .vscode/
+.vs/
+.history/
 .classpath
 .project
 .settings/
 eclipse/
+.factorypath
 
 # OS
 .DS_Store
 Thumbs.db
+ehthumbs.db
+Desktop.ini
 
 # DSH harness scratch tools (downloader, cached gradle, etc.)
 .dsh-tools/
