@@ -1,0 +1,6 @@
+{
+  "parent": "trainbroadcast:block/speaker",
+  "textures": {
+    "front": "trainbroadcast:block/speaker_front"
+  }
+}

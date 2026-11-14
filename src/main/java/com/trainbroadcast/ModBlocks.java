@@ -1,0 +1,54 @@
+package com.trainbroadcast;
+
+import com.trainbroadcast.block.SpeakerBlock;
+import com.trainbroadcast.block.SpeakerBlockEntity;
+import com.trainbroadcast.block.BroadcastHostBlock;
+import com.trainbroadcast.item.SpeakerItem;
+
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+
+/**
+ * Registry holders for the broadcast speaker block, item and block entity.
+ */
+public final class ModBlocks {
+
+    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(Registries.BLOCK, TrainBroadcast.MODID);
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, TrainBroadcast.MODID);
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
+        DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, TrainBroadcast.MODID);
+
+    public static final DeferredHolder<Block, SpeakerBlock> SPEAKER = BLOCKS.register("speaker",
+        () -> new SpeakerBlock(BlockBehaviour.Properties.of()
+            .sound(SoundType.METAL)
+            .strength(1.5F, 3.0F)
+            .noOcclusion()));
+
+    public static final DeferredHolder<Item, SpeakerItem> SPEAKER_ITEM = ITEMS.register("speaker",
+        () -> new SpeakerItem(SPEAKER.get(), new Item.Properties()));
+
+    public static final DeferredHolder<Block, BroadcastHostBlock> BROADCAST_HOST =
+        BLOCKS.register("broadcast_host", () -> new BroadcastHostBlock(BlockBehaviour.Properties.of()
+            .sound(SoundType.METAL)
+            .strength(3.0F, 6.0F)
+            .noOcclusion()));
+
+    public static final DeferredHolder<Item, BlockItem> BROADCAST_HOST_ITEM =
+        ITEMS.register("broadcast_host",
+            () -> new BlockItem(BROADCAST_HOST.get(), new Item.Properties()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SpeakerBlockEntity>> SPEAKER_BE =
+        BLOCK_ENTITIES.register("speaker",
+            () -> BlockEntityType.Builder.of(SpeakerBlockEntity::new, SPEAKER.get()).build(null));
+
+    private ModBlocks() {
+    }
+}

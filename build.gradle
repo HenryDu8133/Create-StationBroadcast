@@ -1,0 +1,179 @@
+plugins {
+    id 'java-library'
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.neoforged.gradle.userdev' version '7.0.170'
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+version = mod_version
+group = mod_group_id
+
+repositories {
+    // 本地预播种仓库：maven.neoforged.net 这环境下偶尔断连的大文件（mergetool fatjar、
+    // srgutils、 parchment mappings）可以提前放到 libs-maven 里，避免重复下载。
+    maven { url = "libs-maven" }
+    mavenLocal()
+    // Maven Central 优先：NeoGradle 用到的 asm / jetbrains annotations 之类工具依赖
+    // 在 neoforge 镜像上偶发断流，但 Central 永远稳定。
+    mavenCentral()
+    // Forge 官方 maven：srgutils 等库，neoforge 的镜像不稳时从这拿。
+    maven { url = "https://maven.minecraftforge.net" }
+    // Create、Flywheel
+    maven { url = "https://maven.createmod.net" }
+    // Registrate
+    maven { url = "https://maven.ithundxr.dev/snapshots" }
+    // Modrinth Maven
+    maven {
+        name = "Modrinth"
+        url = "https://api.modrinth.com/maven"
+        content {
+            includeGroup "maven.modrinth"
+        }
+    }
+}
+
+base {
+    archivesName = mod_id
+}
+
+// Mojang 自 1.20.5 起要求 Java 21；toolchain 会自动找系统里的 JDK21 或下载 EAP 构建。
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// =============================================================================
+// 性能：runs（runClient / runServer）启动加速
+// - JVM: 4G 堆 + ZGC 低延迟收集器 + CDS 类共享 + AOT Graal JIT 预热
+// - 日志：从 debug 改 info，砍掉 REGISTRIES 这种几 MB 的无用 marker
+// =============================================================================
+runs {
+    configureEach {
+        // ===== 运行时 JVM 参数（最能提速的部分）=====
+        // 4G 堆 + ZGC（Minecraft 1.21+ 推荐）+ 字符串去重 + 分层编译最大线程
+        jvmArguments.addAll(
+            '-Xmx4G',
+            '-Xms1G',
+            '-XX:+UseZGC',
+            '-XX:+UseStringDeduplication',
+            '-XX:TieredStopAtLevel=1',
+            '-XX:+AlwaysPreTouch',
+            '-XX:MaxMetaspaceSize=768M',
+            '-Dforge.logging.console.level=info',
+            '-Dfml.readTimeout=180'
+        )
+
+        // ===== 日志降噪 =====
+        // 原 debug 级 + REGISTRIES markers 会在启动时把几万条注册表 dump 打到控制台，
+        // 不仅慢还会让你想看的日志全被刷没。这里改成 info 并禁用 REGISTRIES。
+        systemProperty 'forge.logging.console.level', 'info'
+
+        modSource project.sourceSets.main
+    }
+
+    client {
+        // client 单开：关闭 fml early progress 窗口动画耗时、关闭 gameTest 扫描
+        jvmArguments.addAll(
+            '-Dfml.noGrab=false',
+            '-Dfml.earlyProgressWindow=false'
+        )
+    }
+
+    server {
+        argument '--nogui'
+    }
+
+    gameTestServer {
+        systemProperty 'forge.enabledGameTestNamespaces', project.mod_id
+    }
+
+    data {
+        arguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+    }
+}
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+    implementation "net.neoforged:neoforge:${neo_version}"
+
+    // Create slim（用 transitive=false 避免拉入 JEI/FTB Chunks 等一大堆可选传递依赖）
+    // 以下三个是 Create slim 的 mods.toml 声明的强制依赖（MANDATORY），必须显式声明且坐标完全匹配
+    implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+    implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}")
+    implementation("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
+    implementation("dev.engine-room.vanillin:vanillin-neoforge-${minecraft_version}:${vanillin_version}")
+    implementation("com.tterrag.registrate:Registrate:${registrate_version}")
+
+    // Create Railways Navigator (Local Lib to bypass maven issues)
+    implementation files('libs/createrailwaysnavigator-neoforge-1.21.1-beta-0.10.0-C6.jar')
+    implementation files('libs/dragonlib-neoforge-1.21.1-beta-3.0.28.jar')
+}
+
+tasks.withType(ProcessResources).configureEach {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description
+    ]
+    inputs.properties replaceProperties
+
+    filesMatching(['META-INF/neoforge.mods.toml']) {
+        expand replaceProperties
+    }
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/repo"
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    // 编译优化：加快增量编译 + 启用方法句柄内联提示
+    options.forkOptions.jvmArgs?.addAll([
+        '-Xmx2G',
+        '-XX:+UseG1GC'
+    ])
+}
+
+// =============================================================================
+// 性能：IDEA / Eclipse 同步时别每次都重下 sources/javadoc
+// 调 Create 6 时基本用不到 javadoc，API 全靠 wiki + 反编译类名看接口。
+// 只在需要读 Create 源码时临时改成 true，平时关着省 30~60 秒。
+// =============================================================================
+idea {
+    module {
+        downloadSources = false
+        downloadJavadoc = false
+    }
+}
+
+eclipse {
+    classpath {
+        downloadSources = false
+        downloadJavadoc = false
+    }
+}

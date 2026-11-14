@@ -1,0 +1,76 @@
+package com.trainbroadcast.block;
+
+import com.mojang.serialization.MapCodec;
+import com.trainbroadcast.ModBlocks;
+import com.trainbroadcast.SpeakerRegistry;
+import com.trainbroadcast.announcement.RemoteAudioIndexManager;
+import com.trainbroadcast.network.BroadcastHostOpenPacket;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.phys.BlockHitResult;
+
+import net.neoforged.neoforge.network.PacketDistributor;
+
+public class BroadcastHostBlock extends HorizontalDirectionalBlock {
+
+    public BroadcastHostBlock(Properties properties) {
+        super(properties);
+        registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    @Override
+    protected MapCodec<? extends BroadcastHostBlock> codec() {
+        return simpleCodec(BroadcastHostBlock::new);
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(FACING);
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+                                               BlockHitResult hitResult) {
+        openHost(level, pos, player);
+        return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, net.minecraft.world.InteractionHand hand,
+                                              BlockHitResult hitResult) {
+        if (stack.is(ModBlocks.BROADCAST_HOST_ITEM.get()))
+            return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        openHost(level, pos, player);
+        return ItemInteractionResult.SUCCESS;
+    }
+
+    private static void openHost(Level level, BlockPos pos, Player player) {
+        if (level.isClientSide || !(player instanceof ServerPlayer serverPlayer))
+            return;
+        var entries = SpeakerRegistry.getConfiguredSpeakers(serverPlayer.server).stream()
+            .map(be -> new BroadcastHostOpenPacket.SpeakerEntry(
+                be.getLevel().dimension().location(), be.getBlockPos(),
+                java.util.List.copyOf(be.getBoundStations())))
+            .toList();
+        PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
+            pos, entries, RemoteAudioIndexManager.sourceUrl(), serverPlayer.hasPermissions(2)));
+    }
+}

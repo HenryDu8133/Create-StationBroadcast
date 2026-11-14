@@ -1,0 +1,36 @@
+.gradle/
+.gradle-build-cache/
+.gradle-home-local/
+build/
+run/
+runs/
+out/
+bin/
+repo/
+*.log
+*.class
+javac.*.args
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+eclipse/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# DSH harness scratch tools (downloader, cached gradle, etc.)
+.dsh-tools/
+.screenshots/
+.trae/
+
+# Local inspection / extracted upstream artifacts
+DumpClass.java
+DumpClass.class
+libs/crn/
+libs/crn.zip

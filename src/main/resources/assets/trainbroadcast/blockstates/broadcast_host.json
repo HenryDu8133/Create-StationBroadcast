@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "trainbroadcast:block/broadcast_host", "y": 0 },
+    "facing=east":  { "model": "trainbroadcast:block/broadcast_host", "y": 90 },
+    "facing=south": { "model": "trainbroadcast:block/broadcast_host", "y": 180 },
+    "facing=west":  { "model": "trainbroadcast:block/broadcast_host", "y": 270 }
+  }
+}

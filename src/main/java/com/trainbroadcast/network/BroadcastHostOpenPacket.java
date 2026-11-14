@@ -1,0 +1,88 @@
+package com.trainbroadcast.network;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.trainbroadcast.TrainBroadcast;
+
+import io.netty.handler.codec.DecoderException;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speakers,
+                                      String remoteAudioUrl, boolean canConfigureRemoteAudio)
+        implements CustomPacketPayload {
+
+    private static final int MAX_SPEAKERS = 4096;
+    private static final int MAX_STATIONS_PER_SPEAKER = 32;
+
+    public static final Type<BroadcastHostOpenPacket> TYPE =
+        new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_open"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, BroadcastHostOpenPacket> STREAM_CODEC =
+        StreamCodec.of(BroadcastHostOpenPacket::encode, BroadcastHostOpenPacket::decode);
+
+    public BroadcastHostOpenPacket {
+        speakers = List.copyOf(speakers);
+    }
+
+    private static void encode(RegistryFriendlyByteBuf buf, BroadcastHostOpenPacket packet) {
+        buf.writeBlockPos(packet.hostPos());
+        buf.writeUtf(packet.remoteAudioUrl(), 512);
+        buf.writeBoolean(packet.canConfigureRemoteAudio());
+        buf.writeVarInt(packet.speakers().size());
+        for (SpeakerEntry entry : packet.speakers()) {
+            buf.writeUtf(entry.dimension().toString(), 256);
+            buf.writeBlockPos(entry.pos());
+            buf.writeVarInt(entry.stations().size());
+            for (String station : entry.stations())
+                buf.writeUtf(station, 128);
+        }
+    }
+
+    private static BroadcastHostOpenPacket decode(RegistryFriendlyByteBuf buf) {
+        BlockPos hostPos = buf.readBlockPos();
+        String remoteAudioUrl = buf.readUtf(512);
+        boolean canConfigureRemoteAudio = buf.readBoolean();
+        int speakerCount = readCount(buf, MAX_SPEAKERS, "speaker");
+        List<SpeakerEntry> speakers = new ArrayList<>(speakerCount);
+        for (int i = 0; i < speakerCount; i++) {
+            ResourceLocation dimension = ResourceLocation.parse(buf.readUtf(256));
+            BlockPos pos = buf.readBlockPos();
+            int stationCount = readCount(buf, MAX_STATIONS_PER_SPEAKER, "station");
+            List<String> stations = new ArrayList<>(stationCount);
+            for (int j = 0; j < stationCount; j++)
+                stations.add(buf.readUtf(128));
+            speakers.add(new SpeakerEntry(dimension, pos, stations));
+        }
+        return new BroadcastHostOpenPacket(hostPos, speakers, remoteAudioUrl, canConfigureRemoteAudio);
+    }
+
+    private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {
+        int count = buf.readVarInt();
+        if (count < 0 || count > max)
+            throw new DecoderException("Invalid broadcast host " + kind + " count: " + count);
+        return count;
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
+    public static void handle(BroadcastHostOpenPacket packet, IPayloadContext context) {
+        context.enqueueWork(() -> com.trainbroadcast.client.BroadcastHostScreen.open(packet));
+    }
+
+    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, List<String> stations) {
+        public SpeakerEntry {
+            stations = List.copyOf(stations);
+        }
+    }
+}

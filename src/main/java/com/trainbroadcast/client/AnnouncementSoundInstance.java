@@ -1,0 +1,130 @@
+package com.trainbroadcast.client;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+import com.trainbroadcast.TrainBroadcast;
+
+import net.minecraft.Util;
+import net.minecraft.client.resources.sounds.AbstractSoundInstance;
+import net.minecraft.client.resources.sounds.Sound;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.resources.sounds.TickableSoundInstance;
+import net.minecraft.client.sounds.AudioStream;
+import net.minecraft.client.sounds.SoundBufferLibrary;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
+
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+
+/**
+ * One announcement token clip, streamed through the vanilla {@code SoundEngine}
+ * instead of being written to an exclusive {@code SourceDataLine}.
+ *
+ * <p>Only {@link SoundInstance#getStream} is overridden - NeoForge ships that as
+ * a default method on the interface, so no Mixin is required (same trick the
+ * reference mod uses). Because the sound now goes through the sound engine we
+ * get for free:
+ * <ul>
+ *   <li>respect for the player's volume sliders (category {@code VOICE}),</li>
+ *   <li>3D positional attenuation when a speaker position is supplied,</li>
+ *   <li>sharing of the OpenAL channel pool with every other game sound.</li>
+ * </ul>
+ *
+ * <p>The registered {@code trainbroadcast:announcement} sound is only a
+ * placeholder ({@code stream: true}) - its file is never opened, the bytes come
+ * from {@link #opener} instead.
+ */
+@OnlyIn(Dist.CLIENT)
+final class AnnouncementSoundInstance extends AbstractSoundInstance implements TickableSoundInstance {
+
+    static final ResourceLocation SOUND_LOCATION =
+        ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "announcement");
+
+    /** Checked-exception-friendly opener for the clip payload. */
+    interface ClipSource {
+        InputStream open() throws IOException;
+    }
+
+    private final ClipSource opener;
+    private final float skipSeconds;
+
+    private volatile EofTrackingStream stream;
+    private volatile boolean opened;
+    private volatile boolean stopped;
+
+    AnnouncementSoundInstance(ClipSource opener, float volume, float pitch, boolean positional,
+                              double x, double y, double z, float skipSeconds) {
+        super(SOUND_LOCATION, SoundSource.VOICE, SoundInstance.createUnseededRandom());
+        this.opener = opener;
+        this.skipSeconds = Math.max(0.0F, skipSeconds);
+        this.volume = volume;
+        this.pitch = pitch;
+        this.looping = false;
+        this.delay = 0;
+        if (positional) {
+            this.relative = false;
+            this.attenuation = SoundInstance.Attenuation.LINEAR;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        } else {
+            // Play "at the listener" so a station-wide announcement is audible
+            // everywhere at full volume regardless of where the player stands.
+            this.relative = true;
+            this.attenuation = SoundInstance.Attenuation.NONE;
+            this.x = 0.0;
+            this.y = 0.0;
+            this.z = 0.0;
+        }
+    }
+
+    @Override
+    public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound sound, boolean looping) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                EofTrackingStream s = DecodedAudioStream.open(this.opener.open(), this.skipSeconds);
+                this.stream = s;
+                this.opened = true;
+                return s.asAudioStream();
+            } catch (Exception e) {
+                this.stopped = true;
+                throw e instanceof CompletionException ce ? ce : new CompletionException(e);
+            }
+        }, Util.ioPool());
+    }
+
+    /** True once the stream was successfully handed to the sound engine. */
+    boolean isOpened() {
+        return this.opened;
+    }
+
+    /** True once the clip finished (or failed). */
+    boolean isDone() {
+        return this.stopped;
+    }
+
+    @Override
+    public void tick() {
+        EofTrackingStream s = this.stream;
+        if (s != null && s.isEof()) this.stopped = true;
+    }
+
+    @Override
+    public boolean isStopped() {
+        return this.stopped;
+    }
+
+    /**
+     * Stay "playable" even when attenuation reduces the volume to zero, so the
+     * clip is still drained and the sequencer advances on time instead of
+     * tripping its watchdog.
+     */
+    @Override
+    public boolean canStartSilent() {
+        return true;
+    }
+}

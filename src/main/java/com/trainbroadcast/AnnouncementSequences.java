@@ -1,0 +1,100 @@
+package com.trainbroadcast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Builds the ordered audio-token sequences for each broadcast type, following
+ * AUDIO_TOKEN_ORDER.md. Station names are used directly (per user preference),
+ * so a station named "中央駅" maps to tokens {@code ch-中央駅} / {@code ja-中央駅}.
+ */
+public final class AnnouncementSequences {
+
+    private AnnouncementSequences() {
+    }
+
+    /** 进站预告 (doc 3.1, platform number omitted). */
+    public static List<String> approaching(String destName) {
+        List<String> seq = new ArrayList<>();
+        seq.add("ksts");
+        seq.add("ja-fc1");
+        seq.add("ja-fc2");
+        seq.add("ja-" + destName);
+        seq.add("ja-fc3");
+        seq.add("ch-fc1");
+        seq.add("ch-fc2");
+        seq.add("ch-fc3");
+        seq.add("ch-" + destName);
+        seq.add("ch-fc4");
+        return seq;
+    }
+
+    /** 到达[非终点站] (doc 3.4 branch 1, platform/line omitted). */
+    public static List<String> arrival(String destName, String nextName) {
+        List<String> seq = new ArrayList<>();
+        seq.add("ksts");
+        seq.add("ja-" + destName);
+        seq.add("ja-to");
+        seq.add("ja-nextsta");
+        seq.add("ja-" + nextName);
+        seq.add("ja-warn");
+        seq.add("ch-" + destName);
+        seq.add("ch-to");
+        seq.add("ch-nextsta");
+        seq.add("ch-" + nextName);
+        seq.add("ch-warn");
+        return seq;
+    }
+
+    /** 到达[终点站] (doc 3.4 branch 2). */
+    public static List<String> arrivalTerminal(String destName) {
+        List<String> seq = new ArrayList<>();
+        seq.add("ksts");
+        seq.add("ja-" + destName);
+        seq.add("ja-warn");
+        seq.add("ch-" + destName);
+        seq.add("ch-to");
+        seq.add("ch-warn");
+        return seq;
+    }
+
+    /** 发车提醒 (doc 3.5 branch 1). */
+    public static List<String> departure(String destName, String nextName) {
+        List<String> seq = new ArrayList<>();
+        seq.add("fc1");
+        seq.add("ja-doorwarn");
+        seq.add("ch-doorwarn");
+        seq.add("ja-fc1");
+        seq.add("ja-fc2");
+        seq.add("ja-" + destName);
+        seq.add("ja-fc3");
+        seq.add("ja-nextsta");
+        seq.add("ja-" + nextName);
+        seq.add("ch-fc1");
+        seq.add("ch-fc2");
+        seq.add("ch-fc3");
+        seq.add("ch-" + destName);
+        seq.add("ch-nextsta");
+        seq.add("ch-" + nextName);
+        return seq;
+    }
+
+    /** 延误通知 (doc 3.2). */
+    public static List<String> delayed(String reason, int minutes) {
+        List<String> seq = new ArrayList<>();
+        seq.add("ksts");
+        seq.add("ja-delay1");
+        seq.add("ja-" + reason);
+        seq.add("ja-delay2");
+        seq.add("ja-" + minutes + "min");
+        seq.add("ja-delay3");
+        seq.add("ch-delay1");
+        seq.add("ch-delay2");
+        seq.add("ch-" + reason);
+        seq.add("ch-delay3");
+        seq.add("ch-" + minutes);
+        seq.add("ch-min");
+        seq.add("ch-delay4");
+        return seq;
+    }
+}

@@ -1,0 +1,373 @@
+package com.trainbroadcast.announcement;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.mojang.logging.LogUtils;
+
+import org.slf4j.Logger;
+
+import net.neoforged.fml.loading.FMLPaths;
+
+/**
+ * Server-side client for the management console's {@code /api/mod/audio-index}
+ * endpoint. The manifest is metadata only; audio bytes are streamed by listeners
+ * from the resolved per-file URLs when a token is played.
+ */
+public final class RemoteAudioIndexManager {
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final int MAX_FILES = 20_000;
+    private static final int MAX_CLIENT_TOKENS = 8_192;
+    private static final Path CACHE_FILE = FMLPaths.CONFIGDIR.get()
+        .resolve("trainbroadcast").resolve("audio-index-cache.json");
+    private static final ScheduledExecutorService WORKER = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "TrainBroadcast-AudioIndex");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(8))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build();
+
+    private static volatile Cache cache = loadCache();
+    private static volatile long lastRefreshTime = 0;
+
+    static {
+        // Automatically fetch the index every 5 minutes if configured
+        WORKER.scheduleWithFixedDelay(() -> {
+            String url = cache.sourceUrl();
+            if (url != null && !url.isBlank()) {
+                refreshBlocking(url);
+            }
+        }, 1, 5, TimeUnit.MINUTES);
+    }
+
+    private RemoteAudioIndexManager() {}
+
+    public static String sourceUrl() {
+        return cache.sourceUrl();
+    }
+
+    public static String version() {
+        return cache.version();
+    }
+
+    public static Map<String, List<String>> categorizedTokens() {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        cache.files().values().stream()
+            .limit(MAX_CLIENT_TOKENS)
+            .forEach(file -> {
+                String cat = file.category() == null || file.category().isBlank() ? "uncategorized" : file.category();
+                result.computeIfAbsent(cat, k -> new ArrayList<>()).add(file.token());
+            });
+        result.values().forEach(list -> list.sort(String.CASE_INSENSITIVE_ORDER));
+        return result;
+    }
+
+    public static CompletableFuture<RefreshResult> refresh(String rawUrl) {
+        return CompletableFuture.supplyAsync(() -> refreshBlocking(rawUrl), WORKER);
+    }
+
+    public static Map<String, RemoteClip> clipsForTokens(List<String> tokens) {
+        Map<String, RemoteClip> result = new LinkedHashMap<>();
+        Cache snapshot = cache;
+        for (String token : tokens) {
+            if (token == null || token.isBlank())
+                continue;
+            AudioFile file = snapshot.files().get(token.toLowerCase(Locale.ROOT));
+            if (file != null)
+                result.put(token, new RemoteClip(file.url(), file.hash()));
+        }
+        return Map.copyOf(result);
+    }
+
+    private static RefreshResult refreshBlocking(String rawUrl) {
+        String base;
+        try {
+            base = normalizeBaseUrl(rawUrl);
+        } catch (IllegalArgumentException e) {
+            return failure(rawUrl, "地址无效：" + e.getMessage());
+        }
+
+        Cache previous = cache;
+        boolean sameSource = base.equals(previous.sourceUrl());
+        String endpoint = base + "/api/mod/audio-index?hash=1";
+        if (sameSource && !previous.version().isBlank())
+            endpoint += "&version=" + URLEncoder.encode(previous.version(), StandardCharsets.UTF_8);
+
+        HttpRequest request;
+        try {
+            request = HttpRequest.newBuilder(URI.create(endpoint))
+                .timeout(Duration.ofSeconds(20))
+                .header("Accept", "application/json")
+                .header("User-Agent", "TrainBroadcast/" + com.trainbroadcast.TrainBroadcast.VERSION)
+                .GET()
+                .build();
+        } catch (IllegalArgumentException e) {
+            return failure(rawUrl, "无法构造清单地址");
+        }
+
+        try {
+            HttpResponse<String> response = HTTP.send(request,
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() < 200 || response.statusCode() >= 300)
+                return failure(rawUrl, "清单请求失败，HTTP " + response.statusCode());
+
+            JsonObject root = GSON.fromJson(response.body(), JsonObject.class);
+            if (root == null || !root.has("success") || !root.get("success").getAsBoolean())
+                return failure(rawUrl, "服务端返回的音频清单无效");
+
+            String version = stringValue(root, "version");
+            String sourceUrl = stringValue(root, "sourceUrl");
+            String assetBase = sourceUrl.isBlank() ? base : normalizeAssetBase(sourceUrl, base);
+            boolean unchanged = root.has("unchanged") && root.get("unchanged").getAsBoolean();
+            if (unchanged && sameSource && !previous.files().isEmpty()) {
+                Cache next = new Cache(assetBase, version.isBlank() ? previous.version() : version, previous.files());
+                cache = next;
+                saveCache(next);
+                return success(next, true, "音频清单未变化，共 " + next.files().size() + " 个 token");
+            }
+
+            Map<String, AudioFile> parsed = parseFiles(root.get("files"), assetBase);
+            if (parsed.isEmpty())
+                parsed = parseCategorizedTokens(root.get("categorizedTokens"), assetBase);
+            if (parsed.isEmpty())
+                return failure(rawUrl, "音频清单既没有 files，也没有 categorizedTokens");
+
+            Cache next = new Cache(assetBase, version, Map.copyOf(parsed));
+            cache = next;
+            saveCache(next);
+            return success(next, false, "已读取 " + next.files().size() + " 个音频 token");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return failure(rawUrl, "清单请求被中断");
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("Failed to fetch remote audio index from {}", base, e);
+            return failure(rawUrl, "无法读取音频清单：" + e.getMessage());
+        }
+    }
+
+    private static RefreshResult success(Cache value, boolean unchanged, String notice) {
+        Map<String, List<String>> categorized = new LinkedHashMap<>();
+        value.files().values().stream()
+            .limit(MAX_CLIENT_TOKENS)
+            .forEach(file -> {
+                String cat = file.category() == null || file.category().isBlank() ? "uncategorized" : file.category();
+                categorized.computeIfAbsent(cat, k -> new ArrayList<>()).add(file.token());
+            });
+        categorized.values().forEach(list -> list.sort(String.CASE_INSENSITIVE_ORDER));
+        return new RefreshResult(true, unchanged, value.sourceUrl(), value.version(), categorized, notice);
+    }
+
+    private static RefreshResult failure(String url, String notice) {
+        return new RefreshResult(false, false, url == null ? "" : url, cache.version(), Map.of(), notice);
+    }
+
+    private static String normalizeBaseUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank())
+            throw new IllegalArgumentException("请填写服务端根地址");
+        String value = rawUrl.trim();
+        if (value.length() > 512)
+            throw new IllegalArgumentException("地址不能超过 512 个字符");
+        while (value.endsWith("/"))
+            value = value.substring(0, value.length() - 1);
+
+        URI uri;
+        try {
+            uri = URI.create(value);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("请使用完整的 http:// 或 https:// 地址");
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
+                || uri.getHost() == null || uri.getRawUserInfo() != null
+                || uri.getRawQuery() != null || uri.getRawFragment() != null)
+            throw new IllegalArgumentException("只支持不带账号、查询参数或片段的 HTTP(S) 根地址");
+        return value;
+    }
+
+    private static String resolveFileUrl(String base, String rawUrl) {
+        try {
+            URI fileUri = URI.create(rawUrl);
+            URI resolved = fileUri.isAbsolute()
+                ? fileUri
+                : URI.create(base + "/").resolve(fileUri);
+            String scheme = resolved.getScheme();
+            if (resolved.getHost() == null || scheme == null
+                    || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https")))
+                return null;
+            String value = resolved.toString();
+            return value.length() <= 2048 ? value : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static String normalizeAssetBase(String sourceUrl, String fallback) {
+        try {
+            return normalizeBaseUrl(sourceUrl);
+        } catch (IllegalArgumentException e) {
+            return fallback;
+        }
+    }
+
+    private static Map<String, AudioFile> parseFiles(JsonElement filesElement, String assetBase) {
+        if (filesElement == null || !filesElement.isJsonArray())
+            return Map.of();
+
+        JsonArray rows = filesElement.getAsJsonArray();
+        if (rows.size() > MAX_FILES)
+            return Map.of();
+
+        Map<String, AudioFile> parsed = new LinkedHashMap<>();
+        for (JsonElement row : rows) {
+            if (!row.isJsonObject())
+                continue;
+            JsonObject file = row.getAsJsonObject();
+            String token = stringValue(file, "token").trim();
+            String rawFileUrl = stringValue(file, "url").trim();
+            if (token.isEmpty() || token.length() > 256 || rawFileUrl.isEmpty())
+                continue;
+            String resolvedUrl = resolveFileUrl(assetBase, rawFileUrl);
+            if (resolvedUrl == null)
+                continue;
+            String hash = stringValue(file, "hash").trim().toLowerCase(Locale.ROOT);
+            if (!hash.matches("[0-9a-f]{32}"))
+                hash = "";
+            parsed.put(token.toLowerCase(Locale.ROOT),
+                new AudioFile(token, resolvedUrl, hash, stringValue(file, "category")));
+        }
+        return parsed;
+    }
+
+    private static Map<String, AudioFile> parseCategorizedTokens(JsonElement categorizedElement, String assetBase) {
+        if (categorizedElement == null || !categorizedElement.isJsonObject())
+            return Map.of();
+
+        JsonObject categories = categorizedElement.getAsJsonObject();
+        Map<String, AudioFile> parsed = new LinkedHashMap<>();
+        int total = 0;
+        for (Map.Entry<String, JsonElement> entry : categories.entrySet()) {
+            if (!entry.getValue().isJsonArray())
+                continue;
+            String category = entry.getKey();
+            for (JsonElement tokenElement : entry.getValue().getAsJsonArray()) {
+                if (!tokenElement.isJsonPrimitive())
+                    continue;
+                String token = tokenElement.getAsString().trim();
+                if (token.isEmpty() || token.length() > 256)
+                    continue;
+                String resolvedUrl = inferManagedAudioUrl(assetBase, category, token);
+                if (resolvedUrl == null)
+                    continue;
+                parsed.put(token.toLowerCase(Locale.ROOT),
+                    new AudioFile(token, resolvedUrl, "", category));
+                total++;
+                if (total > MAX_FILES)
+                    return Collections.emptyMap();
+            }
+        }
+        return parsed;
+    }
+
+    private static String inferManagedAudioUrl(String assetBase, String category, String token) {
+        String safeCategory = encodePathSegment(category);
+        String safeToken = encodePathSegment(token);
+        if (safeCategory.isBlank() || safeToken.isBlank())
+            return null;
+        return resolveFileUrl(assetBase, "/media/audio/" + safeCategory + "/" + safeToken + ".wav");
+    }
+
+    private static String encodePathSegment(String value) {
+        return URLEncoder.encode(value == null ? "" : value.trim(), StandardCharsets.UTF_8)
+            .replace("+", "%20");
+    }
+
+    private static String stringValue(JsonObject object, String key) {
+        JsonElement value = object.get(key);
+        return value == null || value.isJsonNull() ? "" : value.getAsString();
+    }
+
+    private static Cache loadCache() {
+        if (!Files.isRegularFile(CACHE_FILE))
+            return Cache.empty();
+        try {
+            CacheFile disk = GSON.fromJson(Files.readString(CACHE_FILE), CacheFile.class);
+            if (disk == null || disk.files == null)
+                return Cache.empty();
+            Map<String, AudioFile> files = new LinkedHashMap<>();
+            for (AudioFile file : disk.files) {
+                if (file != null && file.token() != null && file.url() != null)
+                    files.put(file.token().toLowerCase(Locale.ROOT), file);
+            }
+            return new Cache(
+                disk.sourceUrl == null ? "" : disk.sourceUrl,
+                disk.version == null ? "" : disk.version,
+                Map.copyOf(files));
+        } catch (Exception e) {
+            LOGGER.warn("Failed to load cached remote audio index", e);
+            return Cache.empty();
+        }
+    }
+
+    private static void saveCache(Cache value) {
+        try {
+            Files.createDirectories(CACHE_FILE.getParent());
+            CacheFile disk = new CacheFile();
+            disk.sourceUrl = value.sourceUrl();
+            disk.version = value.version();
+            disk.files = new ArrayList<>(value.files().values());
+            Files.writeString(CACHE_FILE, GSON.toJson(disk));
+        } catch (IOException e) {
+            LOGGER.warn("Failed to save cached remote audio index", e);
+        }
+    }
+
+    public record AudioFile(String token, String url, String hash, String category) {}
+    public record RemoteClip(String url, String hash) {}
+    public record RefreshResult(boolean success, boolean unchanged, String sourceUrl,
+                                String version, Map<String, List<String>> categorizedTokens, String notice) {
+        public RefreshResult {
+            categorizedTokens = Map.copyOf(categorizedTokens);
+        }
+    }
+
+    private record Cache(String sourceUrl, String version, Map<String, AudioFile> files) {
+        static Cache empty() {
+            return new Cache("", "", Map.of());
+        }
+    }
+
+    private static final class CacheFile {
+        String sourceUrl;
+        String version;
+        List<AudioFile> files;
+    }
+}
