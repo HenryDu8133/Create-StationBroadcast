@@ -80,7 +80,6 @@ public class BroadcastHostScreen extends Screen {
     private String audioVersion = "";
     private boolean autoSynced = false;
 
-    private int pendingHostSaveTicks = -1;
     private boolean suppressHostResponders;
 
     private EditBox hostStationIdBox;
@@ -284,16 +283,6 @@ public class BroadcastHostScreen extends Screen {
     }
 
     @Override
-    public void tick() {
-        super.tick();
-        if (this.pendingHostSaveTicks >= 0) {
-            this.pendingHostSaveTicks--;
-            if (this.pendingHostSaveTicks <= 0)
-                flushHostConfigSave(false);
-        }
-    }
-
-    @Override
     public void onClose() {
         flushHostConfigSave(false);
         super.onClose();
@@ -302,8 +291,7 @@ public class BroadcastHostScreen extends Screen {
     private void onHostConfigEdited() {
         if (this.suppressHostResponders)
             return;
-        this.pendingHostSaveTicks = 10;
-        this.status = "配置待保存";
+        flushHostConfigSave(false);
     }
 
     private void switchTab(Tab tab) {
@@ -320,7 +308,6 @@ public class BroadcastHostScreen extends Screen {
             return;
         String stationId = this.hostStationIdBox.getValue().trim();
         String chineseName = this.hostChineseNameBox.getValue().trim();
-        this.pendingHostSaveTicks = -1;
         if (stationId.equals(this.hostStationId) && chineseName.equals(this.hostChineseName))
             return;
 
@@ -338,7 +325,6 @@ public class BroadcastHostScreen extends Screen {
             return;
         this.hostStationId = packet.stationId() == null ? "" : packet.stationId();
         this.hostChineseName = packet.chineseName() == null ? "" : packet.chineseName();
-        this.pendingHostSaveTicks = -1;
         this.suppressHostResponders = true;
         if (this.hostStationIdBox != null)
             this.hostStationIdBox.setValue(this.hostStationId);

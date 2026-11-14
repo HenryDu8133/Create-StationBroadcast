@@ -117,10 +117,16 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         return this.stopped;
     }
 
+    boolean isStreamEof() {
+        EofTrackingStream s = this.stream;
+        return s != null && s.isEof();
+    }
+
     @Override
     public void tick() {
-        EofTrackingStream s = this.stream;
-        if (s != null && s.isEof()) this.stopped = true;
+        // Reaching stream EOF only means the sound engine has consumed the last
+        // decoded chunk. There may still be queued OpenAL buffers audible to
+        // the player, so the sequencer decides when to advance.
     }
 
     @Override

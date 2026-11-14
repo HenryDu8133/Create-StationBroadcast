@@ -41,6 +41,8 @@ public final class AnnouncementSequencer {
     private static final int START_GRACE_TICKS = 400;
     /** Fallback advance in case the clip's duration could not be probed. */
     private static final float UNKNOWN_CLIP_SECONDS = 20.0F;
+    /** Give queued OpenAL buffers time to finish after the stream reaches EOF. */
+    private static final int EOF_TAIL_GRACE_TICKS = 30;
 
     private static Job job;
 
@@ -127,6 +129,7 @@ public final class AnnouncementSequencer {
         private int index;
         private float clipSkipSeconds;
         private int ticksInClip;
+        private int eofTailTicks = -1;
         private AnnouncementSoundInstance instance;
 
         Job(Minecraft mc, long session, List<String> tokens,
@@ -200,6 +203,7 @@ public final class AnnouncementSequencer {
             this.index = Math.min(idx, this.tokens.size());
             this.clipSkipSeconds = Math.max(0.0F, skip);
             this.ticksInClip = 0;
+            this.eofTailTicks = -1;
         }
 
         void tick() {
@@ -219,6 +223,23 @@ public final class AnnouncementSequencer {
             if (current.isOpened()) {
                 float duration = this.durations[this.index] > 0.0F
                     ? this.durations[this.index] : UNKNOWN_CLIP_SECONDS;
+                if (current.isStreamEof()) {
+                    if (this.eofTailTicks < 0) {
+                        if (this.durations[this.index] > 0.0F) {
+                            float remaining = Math.max(0.0F, duration - this.ticksInClip / 20.0F);
+                            this.eofTailTicks = Math.max(EOF_TAIL_GRACE_TICKS, (int) Math.ceil(remaining * 20.0F) + 4);
+                        } else {
+                            this.eofTailTicks = EOF_TAIL_GRACE_TICKS;
+                        }
+                        LOGGER.info("TrainBroadcast token={} stream reached EOF, waiting {} ticks for queued audio tail",
+                            this.tokens.get(this.index), this.eofTailTicks);
+                    } else if (--this.eofTailTicks <= 0) {
+                        advance();
+                        return;
+                    }
+                } else {
+                    this.eofTailTicks = -1;
+                }
                 if (this.ticksInClip > (int) ((duration + 8.0F) * 20.0F)) {
                     advance(); // channel died without reporting EOF (device lost, …)
                 }
@@ -232,6 +253,7 @@ public final class AnnouncementSequencer {
             this.index++;
             this.clipSkipSeconds = 0.0F;
             this.ticksInClip = 0;
+            this.eofTailTicks = -1;
         }
 
         private void startClip() {
@@ -256,6 +278,7 @@ public final class AnnouncementSequencer {
                 this.x, this.y, this.z, this.clipSkipSeconds);
             this.clipSkipSeconds = 0.0F;
             this.ticksInClip = 0;
+            this.eofTailTicks = -1;
             this.instance = created;
             LOGGER.info("TrainBroadcast start token={} positional={} session={} index={}/{}",
                 token, this.positional, this.session, this.index + 1, this.tokens.size());
