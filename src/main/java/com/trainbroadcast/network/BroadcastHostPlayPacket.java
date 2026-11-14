@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.slf4j.Logger;
+
+import com.mojang.logging.LogUtils;
 import com.trainbroadcast.SpeakerRegistry;
 import com.trainbroadcast.TrainBroadcast;
 import com.trainbroadcast.TrainBroadcastConfig;
@@ -29,6 +32,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
                                       List<SpeakerTarget> targets)
         implements CustomPacketPayload {
 
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAX_TARGETS = 128;
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1_000_000_000L);
 
@@ -107,6 +111,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
+            LOGGER.warn("TrainBroadcast host preview token not found in remote index: station={} token={}", station, audioToken);
             operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
                 "远端音频索引里没有找到该预设，请先同步音频库"), true);
             return;
@@ -154,6 +159,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
                 TrainBroadcastConfig.PITCH.get().floatValue(),
                 false, 0.0, 0.0, 0.0, 0.0F, audioSources));
         }
+        LOGGER.info("TrainBroadcast host preview session={} station={} token={} speakers={} listeners={} operatorPreview={}",
+            session, station, audioToken, speakers.size(), listeners, !operatorHeard);
         operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
             "已向 " + speakers.size() + " 个音箱覆盖区域广播，在线听众：" + listeners
                 + (operatorHeard ? "" : "，并向你发送了主机试听")), true);

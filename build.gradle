@@ -102,6 +102,7 @@ configurations {
 
 dependencies {
     implementation "net.neoforged:neoforge:${neo_version}"
+    implementation files('libs/jaad-0.8.8.jar')
 
     // Create slim（用 transitive=false 避免拉入 JEI/FTB Chunks 等一大堆可选传递依赖）
     // 以下三个是 Create slim 的 mods.toml 声明的强制依赖（MANDATORY），必须显式声明且坐标完全匹配

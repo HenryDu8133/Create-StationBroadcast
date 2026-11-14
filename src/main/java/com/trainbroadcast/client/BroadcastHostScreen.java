@@ -47,6 +47,7 @@ public class BroadcastHostScreen extends Screen {
     private final boolean canConfigureRemoteAudio;
     private final Set<String> selectedSpeakers = new LinkedHashSet<>();
     private final List<Button> speakerRows = new ArrayList<>();
+    private final List<BroadcastHostOpenPacket.SpeakerEntry> displaySpeakers = new ArrayList<>();
 
     private Map<String, List<String>> audioTokens = Map.of();
     private List<String> presetTokens = List.of();
@@ -54,9 +55,17 @@ public class BroadcastHostScreen extends Screen {
     private int page;
     private int presetIndex;
     private int stationIndex;
+    private SpeakerFilter speakerFilter = SpeakerFilter.ALL;
     private EditBox audioUrlBox;
     private Button previousButton;
     private Button nextButton;
+    private Button filterAllButton;
+    private Button filterBoundButton;
+    private Button filterUnboundButton;
+    private Button filterSelectedButton;
+    private Button selectBoundButton;
+    private Button selectUnboundButton;
+    private Button clearSelectionButton;
     private Button syncButton;
     private Button stationButton;
     private Button stationPrevButton;
@@ -101,18 +110,79 @@ public class BroadcastHostScreen extends Screen {
         // 手动播放已切到 Presets 直放，保留空方法仅兼容旧网络包注册。
     }
 
+    private enum SpeakerFilter {
+        ALL("全部"),
+        BOUND("已绑"),
+        UNBOUND("待绑"),
+        SELECTED("已选");
+
+        private final String label;
+
+        SpeakerFilter(String label) {
+            this.label = label;
+        }
+    }
+
     @Override
     protected void init() {
         this.clearWidgets();
         this.speakerRows.clear();
 
         int leftX = 20;
+        int topY = 24;
         int gap = 16;
+        int panelHeight = this.height - 48;
         int leftWidth = this.width / 2 - 30;
         int rightX = leftX + leftWidth + gap;
         int rightWidth = this.width - rightX - 20;
 
-        this.audioUrlBox = new EditBox(this.font, rightX + 12, 46, rightWidth - 24, 20,
+        int leftInner = leftX + 12;
+        int leftContentWidth = leftWidth - 24;
+        int filterWidth = (leftContentWidth - 18) / 4;
+        int filterY = topY + 58;
+        this.filterAllButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("全部"), button -> setFilter(SpeakerFilter.ALL))
+            .bounds(leftInner, filterY, filterWidth, 20).build(TerminalButton::new));
+        this.filterBoundButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("已绑"), button -> setFilter(SpeakerFilter.BOUND))
+            .bounds(leftInner + filterWidth + 6, filterY, filterWidth, 20).build(TerminalButton::new));
+        this.filterUnboundButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("待绑"), button -> setFilter(SpeakerFilter.UNBOUND))
+            .bounds(leftInner + (filterWidth + 6) * 2, filterY, filterWidth, 20).build(TerminalButton::new));
+        this.filterSelectedButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("已选"), button -> setFilter(SpeakerFilter.SELECTED))
+            .bounds(leftInner + (filterWidth + 6) * 3, filterY, filterWidth, 20).build(TerminalButton::new));
+
+        int listTop = topY + 96;
+        for (int row = 0; row < PAGE_SIZE; row++) {
+            final int rowIndex = row;
+            Button button = TerminalButton.builder(Component.empty(), ignored -> toggleSpeaker(rowIndex))
+                .bounds(leftInner, listTop + row * ROW_HEIGHT, leftContentWidth, 20)
+                .build(TerminalButton::new);
+            this.speakerRows.add(button);
+            this.addRenderableWidget(button);
+        }
+
+        int pageY = topY + panelHeight - 118;
+        this.previousButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), button -> {
+            this.page = Math.max(0, this.page - 1);
+            refreshSpeakerRows();
+        }).bounds(leftInner, pageY, 24, 20).build(TerminalButton::new));
+        this.addRenderableWidget(TerminalButton.builder(Component.literal("全选本页"), button -> toggleCurrentPage())
+            .bounds(leftInner + 30, pageY, leftContentWidth - 60, 20).build(TerminalButton::new));
+        this.nextButton = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), button -> {
+            this.page = Math.min(pageCount() - 1, this.page + 1);
+            refreshSpeakerRows();
+        }).bounds(leftInner + leftContentWidth - 24, pageY, 24, 20).build(TerminalButton::new));
+
+        int helperY = topY + panelHeight - 90;
+        int helperWidth = (leftContentWidth - 6) / 2;
+        this.selectBoundButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("加入已绑"), button -> selectByCurrentStation(true))
+            .bounds(leftInner, helperY, helperWidth, 20).build(TerminalButton::new));
+        this.selectUnboundButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("加入待绑"), button -> selectByCurrentStation(false))
+            .bounds(leftInner + helperWidth + 6, helperY, helperWidth, 20).build(TerminalButton::new));
+        this.clearSelectionButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("清空编组"), button -> clearSelection())
+            .bounds(leftInner, topY + panelHeight - 62, leftContentWidth, 20).build(TerminalButton::new));
+
+        int rightInner = rightX + 12;
+        int rightContentWidth = rightWidth - 24;
+        this.audioUrlBox = new EditBox(this.font, rightInner, topY + 62, rightContentWidth, 20,
             Component.literal("音频服务根地址"));
         this.audioUrlBox.setMaxLength(512);
         this.audioUrlBox.setValue(this.remoteAudioUrl);
@@ -122,55 +192,33 @@ public class BroadcastHostScreen extends Screen {
         this.addRenderableWidget(this.audioUrlBox);
 
         this.syncButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("同步音频库"), button -> refreshAudioIndex())
-            .bounds(rightX + 12, 74, rightWidth - 24, 22).build(TerminalButton::new));
+            .bounds(rightInner, topY + 90, rightContentWidth, 22).build(TerminalButton::new));
 
-        int stationY = 126;
+        int stationY = topY + 152;
         this.stationPrevButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), button -> shiftStation(-1))
-            .bounds(rightX + 12, stationY, 24, 20).build(TerminalButton::new));
+            .bounds(rightInner, stationY, 24, 20).build(TerminalButton::new));
         this.stationButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("未发现 Create 站点"), button -> shiftStation(1))
-            .bounds(rightX + 42, stationY, rightWidth - 108, 20).build(TerminalButton::new));
+            .bounds(rightInner + 30, stationY, rightContentWidth - 60, 20).build(TerminalButton::new));
         this.stationNextButton = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), button -> shiftStation(1))
-            .bounds(rightX + rightWidth - 36, stationY, 24, 20).build(TerminalButton::new));
+            .bounds(rightInner + rightContentWidth - 24, stationY, 24, 20).build(TerminalButton::new));
 
-        int bindY = 154;
-        int bindWidth = (rightWidth - 30) / 2;
-        this.bindButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("绑定所选音箱到当前站点"), button -> bindSelected(false))
-            .bounds(rightX + 12, bindY, bindWidth, 22).build(TerminalButton::new));
-        this.unbindButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("解绑所选音箱当前站点"), button -> bindSelected(true))
-            .bounds(rightX + 18 + bindWidth, bindY, bindWidth, 22).build(TerminalButton::new));
+        int bindY = topY + 180;
+        int bindWidth = (rightContentWidth - 6) / 2;
+        this.bindButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("绑定所选设备"), button -> bindSelected(false))
+            .bounds(rightInner, bindY, bindWidth, 22).build(TerminalButton::new));
+        this.unbindButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("解绑所选设备"), button -> bindSelected(true))
+            .bounds(rightInner + bindWidth + 6, bindY, bindWidth, 22).build(TerminalButton::new));
 
-        int listTop = 66;
-        for (int row = 0; row < PAGE_SIZE; row++) {
-            final int rowIndex = row;
-            Button button = TerminalButton.builder(Component.empty(), ignored -> toggleSpeaker(rowIndex))
-                .bounds(leftX + 12, listTop + row * ROW_HEIGHT, leftWidth - 24, 20)
-                .build(TerminalButton::new);
-            this.speakerRows.add(button);
-            this.addRenderableWidget(button);
-        }
-
-        int pageY = listTop + PAGE_SIZE * ROW_HEIGHT + 8;
-        this.previousButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), button -> {
-            this.page = Math.max(0, this.page - 1);
-            refreshSpeakerRows();
-        }).bounds(leftX + 12, pageY, 24, 20).build(TerminalButton::new));
-        this.addRenderableWidget(TerminalButton.builder(Component.literal("全选本页"), button -> toggleCurrentPage())
-            .bounds(leftX + 42, pageY, leftWidth - 108, 20).build(TerminalButton::new));
-        this.nextButton = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), button -> {
-            this.page = Math.min(pageCount() - 1, this.page + 1);
-            refreshSpeakerRows();
-        }).bounds(leftX + leftWidth - 36, pageY, 24, 20).build(TerminalButton::new));
-
-        int presetY = 212;
+        int presetY = topY + 244;
         this.presetPrevButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), button -> shiftPreset(-1))
-            .bounds(rightX + 12, presetY, 24, 20).build(TerminalButton::new));
+            .bounds(rightInner, presetY, 24, 20).build(TerminalButton::new));
         this.presetButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("未同步 presets"), button -> shiftPreset(1))
-            .bounds(rightX + 42, presetY, rightWidth - 108, 20).build(TerminalButton::new));
+            .bounds(rightInner + 30, presetY, rightContentWidth - 60, 20).build(TerminalButton::new));
         this.presetNextButton = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), button -> shiftPreset(1))
-            .bounds(rightX + rightWidth - 36, presetY, 24, 20).build(TerminalButton::new));
+            .bounds(rightInner + rightContentWidth - 24, presetY, 24, 20).build(TerminalButton::new));
 
         this.playBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("测试播放"), button -> play())
-            .bounds(rightX + 12, this.height - 56, rightWidth - 24, 24).build(TerminalButton::new));
+            .bounds(rightInner, topY + panelHeight - 46, rightContentWidth, 24).build(TerminalButton::new));
 
         refreshStationWidgets();
         refreshSpeakerRows();
@@ -186,43 +234,54 @@ public class BroadcastHostScreen extends Screen {
         guiGraphics.fill(0, 0, this.width, this.height, SCREEN_BG);
 
         int leftX = 20;
+        int topY = 24;
         int gap = 16;
+        int panelHeight = this.height - 48;
         int leftWidth = this.width / 2 - 30;
         int rightX = leftX + leftWidth + gap;
         int rightWidth = this.width - rightX - 20;
 
-        drawPanel(guiGraphics, leftX, 24, leftWidth, this.height - 48);
-        drawPanel(guiGraphics, rightX, 24, rightWidth, this.height - 48);
+        drawPanel(guiGraphics, leftX, topY, leftWidth, panelHeight);
+        drawPanel(guiGraphics, rightX, topY, rightWidth, panelHeight);
 
-        guiGraphics.drawString(this.font, this.title, leftX + 12, 34, TEXT_MAIN, false);
-        guiGraphics.drawString(this.font, "勾选音箱，然后把它们绑定到 Create 列车站点", leftX + 12, 50, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "Create 站点与远端音频", rightX + 12, 34, TEXT_MAIN, false);
-        guiGraphics.drawString(this.font, "流程：选站点 -> 选音箱 -> 绑定 -> 测试当前 preset", rightX + 12, 50, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, this.title, leftX + 12, topY + 10, TEXT_MAIN, false);
+        guiGraphics.drawString(this.font, "设备编组台", leftX + 12, topY + 26, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "当前站点：" + (currentStation().isEmpty() ? "(未发现)" : currentStation()),
+            leftX + 12, topY + 42, TEXT_ACCENT, false);
 
-        guiGraphics.drawString(this.font, "目标音箱", leftX + 12, 50, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "音频服务根地址", rightX + 12, 62, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "Create 站点", rightX + 12, 112, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "预设音频（presets）", rightX + 12, 198, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "值班控制台", rightX + 12, topY + 10, TEXT_MAIN, false);
+        guiGraphics.drawString(this.font, "站点、音频与试播", rightX + 12, topY + 26, TEXT_DIM, false);
 
+        guiGraphics.drawString(this.font, "设备视图", leftX + 12, topY + 58, TEXT_DIM, false);
         guiGraphics.drawString(this.font,
-            "当前站点：" + (currentStation().isEmpty() ? "(未发现)" : currentStation()),
-            leftX + 12, this.height - 100, TEXT_DIM, false);
-        guiGraphics.drawString(this.font,
-            "已选音箱 " + selectedCount() + " 个  |  已绑定到当前站点 " + boundSpeakerCount() + " 个",
-            leftX + 12, this.height - 86, TEXT_ACCENT, false);
+            "已选 " + selectedCount() + " 个  |  当前站已绑 " + boundSpeakerCount() + " 个  |  可见 " + this.displaySpeakers.size() + " 个",
+            leftX + 12, topY + 84, TEXT_DIM, false);
+
+        guiGraphics.drawString(this.font, "音频服务根地址", rightX + 12, topY + 46, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "Create 站点", rightX + 12, topY + 138, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "对当前编组执行站点绑定", rightX + 12, topY + 168, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "预设音频（presets）", rightX + 12, topY + 230, TEXT_DIM, false);
 
         String versionText = this.audioVersion.isBlank() ? "未同步" : this.audioVersion;
         guiGraphics.drawString(this.font,
-            "音频库版本: " + versionText + "  |  presets: " + this.presetTokens.size(),
-            rightX + 12, 242, TEXT_ACCENT, false);
-
-        String selectedPreset = currentPresetToken();
+            "音频库版本: " + versionText,
+            rightX + 12, topY + 276, TEXT_ACCENT, false);
         guiGraphics.drawString(this.font,
-            selectedPreset.isEmpty() ? "当前未选中 preset" : "当前 preset: " + selectedPreset,
-            rightX + 12, 256, TEXT_MAIN, false);
+            "presets: " + this.presetTokens.size() + "  |  当前: " + (currentPresetToken().isEmpty() ? "(未选)" : currentPresetToken()),
+            rightX + 12, topY + 290, TEXT_MAIN, false);
+
+        guiGraphics.drawString(this.font,
+            "页码 " + (Math.min(this.page + 1, pageCount())) + "/" + pageCount() + "  |  先筛选，再勾选，再绑定/试播",
+            leftX + 12, topY + panelHeight - 132, TEXT_DIM, false);
+
+        if (this.displaySpeakers.isEmpty()) {
+            guiGraphics.drawString(this.font,
+                "当前视图没有设备，切换视图或把设备加入编组",
+                leftX + 12, topY + 116, TEXT_WARN, false);
+        }
 
         if (!this.status.isEmpty())
-            guiGraphics.drawString(this.font, this.status, rightX + 12, this.height - 82, TEXT_WARN, false);
+            guiGraphics.drawString(this.font, this.status, rightX + 12, topY + panelHeight - 66, TEXT_WARN, false);
 
         for (Renderable renderable : this.renderables)
             renderable.render(guiGraphics, mouseX, mouseY, partialTick);
@@ -237,29 +296,41 @@ public class BroadcastHostScreen extends Screen {
     }
 
     private void refreshSpeakerRows() {
+        rebuildDisplaySpeakers();
         String station = currentStation();
         int start = this.page * PAGE_SIZE;
         for (int row = 0; row < PAGE_SIZE; row++) {
             int index = start + row;
             Button button = this.speakerRows.get(row);
-            if (index >= this.speakers.size()) {
+            if (index >= this.displaySpeakers.size()) {
                 button.visible = false;
                 button.active = false;
                 continue;
             }
             button.visible = true;
             button.active = true;
-            BroadcastHostOpenPacket.SpeakerEntry entry = this.speakers.get(index);
+            BroadcastHostOpenPacket.SpeakerEntry entry = this.displaySpeakers.get(index);
             String key = speakerKey(entry);
             boolean matchesStation = !station.isEmpty() && entry.stations().contains(station);
-            String marker = this.selectedSpeakers.contains(key) ? "已选" : "可选";
+            String marker = this.selectedSpeakers.contains(key) ? "已选" : "待选";
+            String stationTag = matchesStation ? "本站已绑" : "本站待绑";
+            int totalStations = entry.stations().size();
             String coords = entry.pos().getX() + " " + entry.pos().getY() + " " + entry.pos().getZ();
-            String channels = entry.stations().isEmpty() ? "(未绑定站点)" : String.join(" / ", entry.stations());
-            String stationTag = matchesStation ? "已绑定当前站点" : "未绑定当前站点";
-            button.setMessage(Component.literal(marker + " | " + stationTag + " | " + channels + " | @ " + coords));
+            button.setMessage(Component.literal(marker + " | " + stationTag + " | 站点数 " + totalStations + " | @ " + coords));
         }
         this.previousButton.active = this.page > 0;
         this.nextButton.active = this.page + 1 < pageCount();
+        refreshFilterButtons();
+        this.selectBoundButton.active = !this.createStations.isEmpty();
+        this.selectUnboundButton.active = !this.createStations.isEmpty();
+        this.clearSelectionButton.active = !this.selectedSpeakers.isEmpty();
+    }
+
+    private void refreshFilterButtons() {
+        this.filterAllButton.active = this.speakerFilter != SpeakerFilter.ALL;
+        this.filterBoundButton.active = this.speakerFilter != SpeakerFilter.BOUND;
+        this.filterUnboundButton.active = this.speakerFilter != SpeakerFilter.UNBOUND;
+        this.filterSelectedButton.active = this.speakerFilter != SpeakerFilter.SELECTED;
     }
 
     private void refreshStationWidgets() {
@@ -321,9 +392,9 @@ public class BroadcastHostScreen extends Screen {
 
     private void toggleSpeaker(int row) {
         int index = this.page * PAGE_SIZE + row;
-        if (index >= this.speakers.size())
+        if (index >= this.displaySpeakers.size())
             return;
-        BroadcastHostOpenPacket.SpeakerEntry entry = this.speakers.get(index);
+        BroadcastHostOpenPacket.SpeakerEntry entry = this.displaySpeakers.get(index);
         String key = speakerKey(entry);
         if (!this.selectedSpeakers.add(key))
             this.selectedSpeakers.remove(key);
@@ -332,21 +403,53 @@ public class BroadcastHostScreen extends Screen {
 
     private void toggleCurrentPage() {
         int start = this.page * PAGE_SIZE;
-        int end = Math.min(start + PAGE_SIZE, this.speakers.size());
+        int end = Math.min(start + PAGE_SIZE, this.displaySpeakers.size());
         boolean allSelected = true;
         for (int i = start; i < end; i++) {
-            if (!this.selectedSpeakers.contains(speakerKey(this.speakers.get(i)))) {
+            if (!this.selectedSpeakers.contains(speakerKey(this.displaySpeakers.get(i)))) {
                 allSelected = false;
                 break;
             }
         }
         for (int i = start; i < end; i++) {
-            String key = speakerKey(this.speakers.get(i));
+            String key = speakerKey(this.displaySpeakers.get(i));
             if (allSelected)
                 this.selectedSpeakers.remove(key);
             else
                 this.selectedSpeakers.add(key);
         }
+        refreshSpeakerRows();
+    }
+
+    private void setFilter(SpeakerFilter filter) {
+        this.speakerFilter = filter;
+        this.page = 0;
+        refreshSpeakerRows();
+    }
+
+    private void selectByCurrentStation(boolean bound) {
+        String station = currentStation();
+        if (station.isEmpty()) {
+            this.status = "请先选择一个 Create 站点";
+            return;
+        }
+        int changed = 0;
+        for (BroadcastHostOpenPacket.SpeakerEntry entry : this.speakers) {
+            boolean matches = entry.stations().contains(station);
+            if (matches != bound)
+                continue;
+            if (this.selectedSpeakers.add(speakerKey(entry)))
+                changed++;
+        }
+        this.status = changed > 0
+            ? (bound ? "已把当前站已绑定设备加入编组" : "已把当前站待绑定设备加入编组")
+            : (bound ? "当前没有新的已绑定设备可加入" : "当前没有新的待绑定设备可加入");
+        refreshSpeakerRows();
+    }
+
+    private void clearSelection() {
+        this.selectedSpeakers.clear();
+        this.status = "已清空当前编组";
         refreshSpeakerRows();
     }
 
@@ -392,8 +495,8 @@ public class BroadcastHostScreen extends Screen {
         }
         refreshSpeakerRows();
         this.status = remove
-            ? "已请求从所选音箱解绑当前 Create 站点"
-            : "已请求把所选音箱绑定到当前 Create 站点";
+            ? "已请求解绑当前编组的本站绑定"
+            : "已请求把当前编组绑定到本站";
     }
 
     private void play() {
@@ -414,7 +517,7 @@ public class BroadcastHostScreen extends Screen {
             return;
         }
         PacketDistributor.sendToServer(new BroadcastHostPlayPacket(this.hostPos, station, preset, targets));
-        this.status = "已发送当前站点的 preset 试播请求: " + preset;
+        this.status = "已发送试播请求: " + preset;
     }
 
     private List<BroadcastHostPlayPacket.SpeakerTarget> selectedTargets() {
@@ -458,7 +561,7 @@ public class BroadcastHostScreen extends Screen {
     }
 
     private int pageCount() {
-        return Math.max(1, (this.speakers.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        return Math.max(1, (this.displaySpeakers.size() + PAGE_SIZE - 1) / PAGE_SIZE);
     }
 
     private int boundSpeakerCount() {
@@ -478,6 +581,30 @@ public class BroadcastHostScreen extends Screen {
                 return entry.getValue().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
         }
         return List.of();
+    }
+
+    private void rebuildDisplaySpeakers() {
+        String station = currentStation();
+        this.displaySpeakers.clear();
+        for (BroadcastHostOpenPacket.SpeakerEntry entry : this.speakers) {
+            boolean matchesStation = !station.isEmpty() && entry.stations().contains(station);
+            boolean selected = this.selectedSpeakers.contains(speakerKey(entry));
+            boolean visible = switch (this.speakerFilter) {
+                case ALL -> true;
+                case BOUND -> matchesStation;
+                case UNBOUND -> !matchesStation;
+                case SELECTED -> selected;
+            };
+            if (visible)
+                this.displaySpeakers.add(entry);
+        }
+        this.displaySpeakers.sort(Comparator
+            .comparing((BroadcastHostOpenPacket.SpeakerEntry entry) -> !this.selectedSpeakers.contains(speakerKey(entry)))
+            .thenComparing(entry -> !(!station.isEmpty() && entry.stations().contains(station)))
+            .thenComparing(entry -> entry.pos().getY())
+            .thenComparing(entry -> entry.pos().getX())
+            .thenComparing(entry -> entry.pos().getZ()));
+        this.page = Math.max(0, Math.min(this.page, pageCount() - 1));
     }
 
     private static String speakerKey(BroadcastHostOpenPacket.SpeakerEntry entry) {

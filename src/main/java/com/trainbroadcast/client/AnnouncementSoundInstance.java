@@ -5,7 +5,10 @@ import java.io.InputStream;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
+import com.mojang.logging.LogUtils;
 import com.trainbroadcast.TrainBroadcast;
+
+import org.slf4j.Logger;
 
 import net.minecraft.Util;
 import net.minecraft.client.resources.sounds.AbstractSoundInstance;
@@ -41,6 +44,8 @@ import net.neoforged.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 final class AnnouncementSoundInstance extends AbstractSoundInstance implements TickableSoundInstance {
 
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     static final ResourceLocation SOUND_LOCATION =
         ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "announcement");
 
@@ -55,12 +60,14 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     private volatile EofTrackingStream stream;
     private volatile boolean opened;
     private volatile boolean stopped;
+    private final boolean positional;
 
     AnnouncementSoundInstance(ClipSource opener, float volume, float pitch, boolean positional,
                               double x, double y, double z, float skipSeconds) {
-        super(SOUND_LOCATION, SoundSource.VOICE, SoundInstance.createUnseededRandom());
+        super(SOUND_LOCATION, SoundSource.RECORDS, SoundInstance.createUnseededRandom());
         this.opener = opener;
         this.skipSeconds = Math.max(0.0F, skipSeconds);
+        this.positional = positional;
         this.volume = volume;
         this.pitch = pitch;
         this.looping = false;
@@ -86,12 +93,15 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound sound, boolean looping) {
         return CompletableFuture.supplyAsync(() -> {
             try {
+                LOGGER.info("TrainBroadcast open clip stream source={} positional={} skip={}s volume={} pitch={}",
+                    SOUND_LOCATION, this.positional, this.skipSeconds, this.volume, this.pitch);
                 EofTrackingStream s = DecodedAudioStream.open(this.opener.open(), this.skipSeconds);
                 this.stream = s;
                 this.opened = true;
                 return s.asAudioStream();
             } catch (Exception e) {
                 this.stopped = true;
+                LOGGER.warn("TrainBroadcast failed to open announcement stream", e);
                 throw e instanceof CompletionException ce ? ce : new CompletionException(e);
             }
         }, Util.ioPool());

@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 
+import org.slf4j.Logger;
+
+import com.mojang.logging.LogUtils;
 import com.trainbroadcast.network.PlayAnnouncementPacket;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -29,6 +32,8 @@ import net.neoforged.api.distmarker.OnlyIn;
  */
 @OnlyIn(Dist.CLIENT)
 public final class AnnouncementSequencer {
+
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     /** Drift tolerated before a late sync packet re-seeks the playhead. */
     private static final float DRIFT_TOLERANCE_SECONDS = 0.75F;
@@ -232,13 +237,16 @@ public final class AnnouncementSequencer {
         private void startClip() {
             // Skip over tokens that have no local copy and no remote repository.
             while (this.index < this.tokens.size() && !hasSource(this.tokens.get(this.index))) {
+                LOGGER.warn("TrainBroadcast skip token without playable source: {}", this.tokens.get(this.index));
                 AudioDownloader.ensureAvailableAsync(this.tokens.get(this.index));
                 this.index++;
             }
             if (this.index >= this.tokens.size()) return;
 
-            AnnouncementSoundInstance.ClipSource source = openerFor(this.tokens.get(this.index));
+            String token = this.tokens.get(this.index);
+            AnnouncementSoundInstance.ClipSource source = openerFor(token);
             if (source == null) {
+                LOGGER.warn("TrainBroadcast could not create clip opener for token {}", token);
                 this.index++;
                 return;
             }
@@ -249,6 +257,8 @@ public final class AnnouncementSequencer {
             this.clipSkipSeconds = 0.0F;
             this.ticksInClip = 0;
             this.instance = created;
+            LOGGER.info("TrainBroadcast start token={} positional={} session={} index={}/{}",
+                token, this.positional, this.session, this.index + 1, this.tokens.size());
             this.mc.getSoundManager().play(created);
         }
 
