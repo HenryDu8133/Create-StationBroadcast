@@ -12,6 +12,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, String chineseName) implements CustomPacketPayload {
@@ -49,6 +50,8 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
                 hostBe.setStationId(packet.stationId());
                 hostBe.setChineseName(packet.chineseName());
                 level.sendBlockUpdated(packet.pos(), be.getBlockState(), be.getBlockState(), 3);
+                PacketDistributor.sendToPlayer((net.minecraft.server.level.ServerPlayer) player,
+                    new BroadcastHostConfigDataPacket(packet.pos(), hostBe.getStationId(), hostBe.getChineseName(), "配置已保存"));
             }
         });
     }

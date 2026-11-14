@@ -13,6 +13,7 @@ import com.trainbroadcast.network.BroadcastHostOpenPacket;
 import com.trainbroadcast.network.BroadcastHostAudioIndexDataPacket;
 import com.trainbroadcast.network.BroadcastHostAudioIndexRequestPacket;
 import com.trainbroadcast.network.BroadcastHostBindSpeakersPacket;
+import com.trainbroadcast.network.BroadcastHostConfigDataPacket;
 import com.trainbroadcast.network.BroadcastHostPlayPacket;
 import com.trainbroadcast.network.BroadcastHostSaveTemplatePacket;
 import com.trainbroadcast.network.BroadcastHostTemplateDataPacket;
@@ -108,6 +109,10 @@ public class TrainBroadcast {
             BroadcastHostAudioIndexDataPacket.TYPE,
             BroadcastHostAudioIndexDataPacket.STREAM_CODEC,
             BroadcastHostAudioIndexDataPacket::handle);
+        registrar.playToClient(
+            BroadcastHostConfigDataPacket.TYPE,
+            BroadcastHostConfigDataPacket.STREAM_CODEC,
+            BroadcastHostConfigDataPacket::handle);
         registrar.playToServer(
             UpdateSpeakerPacket.TYPE,
             UpdateSpeakerPacket.STREAM_CODEC,

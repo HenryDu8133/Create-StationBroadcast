@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -28,11 +29,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String audioToken,
+public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, String audioToken,
                                       List<SpeakerTarget> targets)
         implements CustomPacketPayload {
 
     private static final Logger LOGGER = LogUtils.getLogger();
+    private static final int MAX_STATIONS = 32;
     private static final int MAX_TARGETS = 128;
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1_000_000_000L);
 
@@ -43,7 +45,9 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
         StreamCodec.of(
             (buf, packet) -> {
                 buf.writeBlockPos(packet.hostPos());
-                buf.writeUtf(packet.station(), 128);
+                buf.writeVarInt(packet.stations().size());
+                for (String station : packet.stations())
+                    buf.writeUtf(station, 128);
                 buf.writeUtf(packet.audioToken(), 256);
                 buf.writeVarInt(packet.targets().size());
                 for (SpeakerTarget target : packet.targets()) {
@@ -53,7 +57,12 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
             },
             buf -> {
                 BlockPos hostPos = buf.readBlockPos();
-                String station = buf.readUtf(128);
+                int stationCount = buf.readVarInt();
+                if (stationCount < 0 || stationCount > MAX_STATIONS)
+                    throw new DecoderException("Invalid broadcast station count: " + stationCount);
+                List<String> stations = new ArrayList<>(stationCount);
+                for (int i = 0; i < stationCount; i++)
+                    stations.add(buf.readUtf(128));
                 String audioToken = buf.readUtf(256);
                 int count = buf.readVarInt();
                 if (count < 0 || count > MAX_TARGETS)
@@ -62,10 +71,11 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
                 for (int i = 0; i < count; i++)
                     targets.add(new SpeakerTarget(
                         ResourceLocation.parse(buf.readUtf(256)), buf.readBlockPos()));
-                return new BroadcastHostPlayPacket(hostPos, station, audioToken, targets);
+                return new BroadcastHostPlayPacket(hostPos, stations, audioToken, targets);
             });
 
     public BroadcastHostPlayPacket {
+        stations = List.copyOf(stations);
         targets = List.copyOf(targets);
     }
 
@@ -82,9 +92,13 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
         if (!(context.player() instanceof ServerPlayer operator)
                 || !BroadcastHostPacketSupport.canUseHost(operator, packet.hostPos()))
             return;
-        String station = BroadcastHostPacketSupport.validateStation(packet.station());
+        List<String> stations = packet.stations().stream()
+            .map(BroadcastHostPacketSupport::validateStation)
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
         String audioToken = packet.audioToken() == null ? "" : packet.audioToken().trim();
-        if (station == null || audioToken.isEmpty() || packet.targets().isEmpty()) {
+        if (stations.isEmpty() || audioToken.isEmpty()) {
             operator.displayClientMessage(net.minecraft.network.chat.Component.literal("请先选择站点、预设音频和目标音箱"), true);
             return;
         }
@@ -97,13 +111,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
                 continue;
             SpeakerBlockEntity speaker = SpeakerRegistry.findLoaded(
                 operator.server, target.dimension(), target.pos());
-            if (speaker != null && speaker.isBoundTo(station))
+            if (speaker != null && stations.stream().anyMatch(speaker::isBoundTo))
                 speakers.add(speaker);
-        }
-        if (speakers.isEmpty()) {
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                "所选音箱已卸载，或未绑定频道“" + station + "”"), true);
-            return;
         }
 
         List<String> tokens = List.of(audioToken);
@@ -111,7 +120,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
-            LOGGER.warn("TrainBroadcast host preview token not found in remote index: station={} token={}", station, audioToken);
+            LOGGER.warn("TrainBroadcast host preview token not found in remote index: stations={} token={}", stations, audioToken);
             operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
                 "远端音频索引里没有找到该预设，请先同步音频库"), true);
             return;
@@ -159,11 +168,13 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
                 TrainBroadcastConfig.PITCH.get().floatValue(),
                 false, 0.0, 0.0, 0.0, 0.0F, audioSources));
         }
-        LOGGER.info("TrainBroadcast host preview session={} station={} token={} speakers={} listeners={} operatorPreview={}",
-            session, station, audioToken, speakers.size(), listeners, !operatorHeard);
+        LOGGER.info("TrainBroadcast host preview session={} stations={} token={} speakers={} listeners={} operatorPreview={}",
+            session, stations, audioToken, speakers.size(), listeners, !operatorHeard);
         operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-            "已向 " + speakers.size() + " 个音箱覆盖区域广播，在线听众：" + listeners
-                + (operatorHeard ? "" : "，并向你发送了主机试听")), true);
+            (speakers.isEmpty()
+                ? "当前选区没有在线音箱，已向主机发送本地试听"
+                : "已向 " + speakers.size() + " 个音箱覆盖区域广播，在线听众：" + listeners)
+                + (operatorHeard || speakers.isEmpty() ? "" : "，并向你发送了主机试听")), true);
     }
 
     public record SpeakerTarget(ResourceLocation dimension, BlockPos pos) {
