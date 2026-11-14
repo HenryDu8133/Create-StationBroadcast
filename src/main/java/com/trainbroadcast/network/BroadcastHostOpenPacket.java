@@ -48,6 +48,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         for (SpeakerEntry entry : packet.speakers()) {
             buf.writeUtf(entry.dimension().toString(), 256);
             buf.writeBlockPos(entry.pos());
+            buf.writeUtf(entry.customName() == null ? "" : entry.customName(), 256);
             buf.writeVarInt(entry.stations().size());
             for (String station : entry.stations())
                 buf.writeUtf(station, 128);
@@ -69,11 +70,12 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         for (int i = 0; i < speakerCount; i++) {
             ResourceLocation dimension = ResourceLocation.parse(buf.readUtf(256));
             BlockPos pos = buf.readBlockPos();
+            String customName = buf.readUtf(256);
             int stationCount = readCount(buf, MAX_STATIONS_PER_SPEAKER, "station");
             List<String> stations = new ArrayList<>(stationCount);
             for (int j = 0; j < stationCount; j++)
                 stations.add(buf.readUtf(128));
-            speakers.add(new SpeakerEntry(dimension, pos, stations));
+            speakers.add(new SpeakerEntry(dimension, pos, customName, stations));
         }
         return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio, hostStationId, hostChineseName);
     }
@@ -94,7 +96,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         context.enqueueWork(() -> com.trainbroadcast.client.BroadcastHostScreen.open(packet));
     }
 
-    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, List<String> stations) {
+    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, String customName, List<String> stations) {
         public SpeakerEntry {
             stations = List.copyOf(stations);
         }

@@ -24,7 +24,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * "channels" the speaker listens to. The two corners are the raw (unclamped)
  * coverage box as stored on the block entity.
  */
-public record SpeakerConfigOpenPacket(BlockPos pos, List<String> stations,
+public record SpeakerConfigOpenPacket(BlockPos pos, String customName, List<String> stations,
                                       BlockPos corner1, BlockPos corner2)
         implements CustomPacketPayload {
 
@@ -38,12 +38,14 @@ public record SpeakerConfigOpenPacket(BlockPos pos, List<String> stations,
         StreamCodec.of(
             (buf, payload) -> {
                 buf.writeBlockPos(payload.pos());
+                buf.writeUtf(payload.customName(), 256);
                 STATIONS.encode(buf, payload.stations());
                 buf.writeBlockPos(payload.corner1());
                 buf.writeBlockPos(payload.corner2());
             },
             buf -> new SpeakerConfigOpenPacket(
                 buf.readBlockPos(),
+                buf.readUtf(256),
                 STATIONS.decode(buf),
                 buf.readBlockPos(),
                 buf.readBlockPos()));

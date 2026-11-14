@@ -24,6 +24,7 @@ import java.util.List;
 public class SpeakerBlockEntity extends BlockEntity {
 
     private final List<String> boundStations = new ArrayList<>();
+    private String customName = "";
     private BlockPos minCorner;
     private BlockPos maxCorner;
     private int playingTicks;
@@ -35,6 +36,15 @@ public class SpeakerBlockEntity extends BlockEntity {
     }
 
     // --- bindings ---
+
+    public String getCustomName() {
+        return customName;
+    }
+
+    public void setCustomName(String customName) {
+        this.customName = customName == null ? "" : customName;
+        setChanged();
+    }
 
     public List<String> getBoundStations() {
         return boundStations;
@@ -123,6 +133,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        tag.putString("CustomName", customName);
         ListTag stations = new ListTag();
         for (String s : boundStations)
             stations.add(StringTag.valueOf(s));
@@ -135,6 +146,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        customName = tag.getString("CustomName");
         boundStations.clear();
         ListTag stations = tag.getList("BoundStations", Tag.TAG_STRING);
         for (int i = 0; i < stations.size(); i++)
@@ -144,5 +156,17 @@ public class SpeakerBlockEntity extends BlockEntity {
         if (tag.contains("MaxCorner"))
             maxCorner = NbtUtils.readBlockPos(tag, "MaxCorner").orElse(worldPosition.offset(8, 8, 8));
         playingTicks = tag.getInt("PlayingTicks");
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag tag = super.getUpdateTag(registries);
+        saveAdditional(tag, registries);
+        return tag;
+    }
+
+    @Override
+    public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
     }
 }

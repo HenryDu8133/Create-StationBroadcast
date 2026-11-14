@@ -25,7 +25,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * only thing the speaker GUI does - binding station names (channels) and
  * setting the coverage box from two corner coordinates.
  */
-public record UpdateSpeakerPacket(BlockPos pos, List<String> stations,
+public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> stations,
                                   BlockPos corner1, BlockPos corner2)
         implements CustomPacketPayload {
 
@@ -44,12 +44,14 @@ public record UpdateSpeakerPacket(BlockPos pos, List<String> stations,
         StreamCodec.of(
             (buf, payload) -> {
                 buf.writeBlockPos(payload.pos());
+                buf.writeUtf(payload.customName(), 256);
                 STATIONS.encode(buf, payload.stations());
                 buf.writeBlockPos(payload.corner1());
                 buf.writeBlockPos(payload.corner2());
             },
             buf -> new UpdateSpeakerPacket(
                 buf.readBlockPos(),
+                buf.readUtf(256),
                 STATIONS.decode(buf),
                 buf.readBlockPos(),
                 buf.readBlockPos()));
@@ -81,8 +83,10 @@ public record UpdateSpeakerPacket(BlockPos pos, List<String> stations,
                     break;
             }
 
+            be.setCustomName(payload.customName());
             be.setBoundStations(stations);
             be.setCoverage(payload.corner1(), payload.corner2());
+            level.sendBlockUpdated(payload.pos(), be.getBlockState(), be.getBlockState(), 3);
         });
     }
 }

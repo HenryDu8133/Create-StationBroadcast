@@ -33,14 +33,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class BroadcastHostScreen extends Screen {
 
     private static final int PAGE_SIZE = 6;
-    private static final int SCREEN_BG = 0xFF081018;
-    private static final int PANEL_BG = 0xFF0D1822;
-    private static final int PANEL_BORDER = 0xFF233848;
-    private static final int TEXT_DIM = 0x9FB1C0;
-    private static final int TEXT_MAIN = 0xF2F7FB;
-    private static final int TEXT_ACCENT = 0x7ED7FF;
-    private static final int TEXT_WARN = 0xFFD37E;
-    private static final int TEXT_GREEN = 0x7EFF8E;
+    private static final int SCREEN_BG = 0xFF0B0B0F;
+    private static final int PANEL_BG = 0xFF14161C;
+    private static final int PANEL_BORDER = 0xFF3A3F4A;
+    private static final int TEXT_MAIN = 0xFFD6D9E0;
+    private static final int TEXT_DIM = 0xFF8A8F9A;
+    private static final int TEXT_ACCENT = 0xFF8A8F9A;
+    private static final int TEXT_WARN = 0xFFE0A040;
+    private static final int TEXT_GREEN = 0xFF5FBF7F;
+    private static final int TEXT_ERROR = 0xFFE05050;
 
     private enum Tab {
         ALLOCATION("音箱分配"),
@@ -76,6 +77,7 @@ public class BroadcastHostScreen extends Screen {
     private List<String> presetTokens = List.of();
     private int presetIndex = 0;
     private String audioVersion = "";
+    private boolean autoSynced = false;
 
     // UI Widgets
     private EditBox hostStationIdBox;
@@ -96,6 +98,7 @@ public class BroadcastHostScreen extends Screen {
     private EditBox audioUrlBox;
     private Button syncButton;
     private Button prevPresetBtn, nextPresetBtn;
+    private Button currentPresetBtn;
     private Button playBtn, stopBtn;
 
     private String status = "";
@@ -141,20 +144,19 @@ public class BroadcastHostScreen extends Screen {
 
         // Top Section: Host Config
         int topY = 16;
-        this.addRenderableWidget(TerminalButton.builder(Component.literal("广播主机"), btn -> {}).bounds(20, topY, 60, 20).build(TerminalButton::new)).active = false;
         
         this.hostStationIdBox = new EditBox(this.font, 85, topY, 100, 20, Component.literal("站点编号"));
         this.hostStationIdBox.setMaxLength(64);
         this.hostStationIdBox.setValue(this.hostStationId);
         this.addRenderableWidget(this.hostStationIdBox);
 
-        this.hostChineseNameBox = new EditBox(this.font, 190, topY, 100, 20, Component.literal("中文名称"));
+        this.hostChineseNameBox = new EditBox(this.font, 225, topY, 100, 20, Component.literal("中文名称"));
         this.hostChineseNameBox.setMaxLength(64);
         this.hostChineseNameBox.setValue(this.hostChineseName);
         this.addRenderableWidget(this.hostChineseNameBox);
 
         this.saveConfigBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("保存配置"), btn -> saveHostConfig())
-            .bounds(295, topY, 60, 20).build(TerminalButton::new));
+            .bounds(335, topY, 60, 20).build(TerminalButton::new));
 
         // Tabs
         int tabY = topY + 28;
@@ -176,6 +178,11 @@ public class BroadcastHostScreen extends Screen {
         initPage3(contentY, contentHeight);
 
         refreshWidgets();
+
+        if (!this.autoSynced && !this.remoteAudioUrl.isEmpty() && this.audioTokens.isEmpty()) {
+            this.autoSynced = true;
+            refreshAudioIndex();
+        }
     }
 
     private void initPage1(int y, int height) {
@@ -258,8 +265,9 @@ public class BroadcastHostScreen extends Screen {
         int presetY = audioY + 30;
         this.prevPresetBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), btn -> shiftPreset(-1))
             .bounds(x2 + 8, presetY, 24, 20).build(TerminalButton::new));
-        this.addRenderableWidget(TerminalButton.builder(Component.literal("当前选中: " + currentPresetToken()), btn -> {})
-            .bounds(x2 + 36, presetY, rightW - 72, 20).build(TerminalButton::new)).active = false;
+        this.currentPresetBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("当前选中: " + currentPresetToken()), btn -> {})
+            .bounds(x2 + 36, presetY, rightW - 72, 20).build(TerminalButton::new));
+        this.currentPresetBtn.active = false;
         this.nextPresetBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), btn -> shiftPreset(1))
             .bounds(x2 + rightW - 32, presetY, 24, 20).build(TerminalButton::new));
 
@@ -278,6 +286,15 @@ public class BroadcastHostScreen extends Screen {
         this.currentTab = tab;
         this.status = "";
         refreshWidgets();
+    }
+
+    @Override
+    public void onClose() {
+        if (!this.hostStationId.equals(this.hostStationIdBox.getValue().trim()) || 
+            !this.hostChineseName.equals(this.hostChineseNameBox.getValue().trim())) {
+            saveHostConfig();
+        }
+        super.onClose();
     }
 
     private void saveHostConfig() {
@@ -301,8 +318,9 @@ public class BroadcastHostScreen extends Screen {
         }
 
         // Render Top Config
+        guiGraphics.drawString(this.font, "广播主机", 20, 22, TEXT_MAIN, false);
         guiGraphics.drawString(this.font, "编号:", 55, 22, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "名称:", 160, 22, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "名称:", 195, 22, TEXT_DIM, false);
         this.hostStationIdBox.render(guiGraphics, mouseX, mouseY, partialTick);
         this.hostChineseNameBox.render(guiGraphics, mouseX, mouseY, partialTick);
         this.saveConfigBtn.render(guiGraphics, mouseX, mouseY, partialTick);
@@ -370,7 +388,7 @@ public class BroadcastHostScreen extends Screen {
                 }
             }
         }
-        gui.drawString(this.font, "已选范围: " + this.selectedStationsPage2.size() + " 个站点, " + spkCount + " 个音箱", x2 + 8, y + 8, TEXT_ACCENT, false);
+        gui.drawString(this.font, "已选范围: " + this.selectedStationsPage2.size() + " 个站点, " + spkCount + " 个音箱", x2 + 8, y + 8, TEXT_GREEN, false);
         
         gui.drawString(this.font, "库版本: " + (this.audioVersion.isEmpty() ? "未同步" : this.audioVersion), x2 + 8, y + 26, TEXT_DIM, false);
 
@@ -427,7 +445,7 @@ public class BroadcastHostScreen extends Screen {
         this.p2StationBtns.forEach(b -> b.visible = false);
         this.p2StationPrev.visible = this.p2StationNext.visible = false;
         this.audioUrlBox.visible = this.syncButton.visible = false;
-        this.prevPresetBtn.visible = this.nextPresetBtn.visible = false;
+        this.prevPresetBtn.visible = this.nextPresetBtn.visible = this.currentPresetBtn.visible = false;
         this.playBtn.visible = this.stopBtn.visible = false;
 
         List<String> stations = getFilteredStations();
@@ -463,7 +481,8 @@ public class BroadcastHostScreen extends Screen {
                 btn.visible = true;
                 if (mdStart + i < boundSpks.size() && !this.selectedStationPage1.isEmpty()) {
                     var spk = boundSpks.get(mdStart + i);
-                    btn.setMessage(Component.literal("解绑 [-] " + spk.pos().toShortString()));
+                    String dispName = spk.customName() != null && !spk.customName().isEmpty() ? spk.customName() : spk.pos().toShortString();
+                    btn.setMessage(Component.literal("解绑 [-] " + dispName));
                     btn.active = true;
                 } else {
                     btn.setMessage(Component.empty());
@@ -485,7 +504,8 @@ public class BroadcastHostScreen extends Screen {
                 btn.visible = true;
                 if (rtStart + i < unboundSpks.size() && !this.selectedStationPage1.isEmpty()) {
                     var spk = unboundSpks.get(rtStart + i);
-                    btn.setMessage(Component.literal("绑定 [+] " + spk.pos().toShortString()));
+                    String dispName = spk.customName() != null && !spk.customName().isEmpty() ? spk.customName() : spk.pos().toShortString();
+                    btn.setMessage(Component.literal("绑定 [+] " + dispName));
                     btn.active = true;
                 } else {
                     btn.setMessage(Component.empty());
@@ -518,13 +538,14 @@ public class BroadcastHostScreen extends Screen {
             this.p2StationNext.active = (this.p2StationPage + 1) * PAGE_SIZE < stations.size();
 
             this.audioUrlBox.visible = this.syncButton.visible = true;
-            this.prevPresetBtn.visible = this.nextPresetBtn.visible = true;
+            this.prevPresetBtn.visible = this.nextPresetBtn.visible = this.currentPresetBtn.visible = true;
             this.playBtn.visible = this.stopBtn.visible = true;
 
             this.presetTokens = lookupPresets(this.audioTokens);
             this.presetIndex = Math.max(0, Math.min(this.presetIndex, this.presetTokens.size() - 1));
             this.prevPresetBtn.active = this.presetTokens.size() > 1;
             this.nextPresetBtn.active = this.presetTokens.size() > 1;
+            this.currentPresetBtn.setMessage(Component.literal("当前选中: " + currentPresetToken()));
         }
     }
 
@@ -570,7 +591,7 @@ public class BroadcastHostScreen extends Screen {
         else newStations.remove(this.selectedStationPage1);
         
         this.speakers.set(this.speakers.indexOf(entry),
-            new BroadcastHostOpenPacket.SpeakerEntry(entry.dimension(), entry.pos(), newStations));
+            new BroadcastHostOpenPacket.SpeakerEntry(entry.dimension(), entry.pos(), entry.customName(), newStations));
         
         refreshWidgets();
     }
@@ -590,7 +611,7 @@ public class BroadcastHostScreen extends Screen {
         if (this.presetTokens.isEmpty()) return;
         int size = this.presetTokens.size();
         this.presetIndex = (this.presetIndex + delta + size) % size;
-        this.init(); // Rebuild to update text
+        this.currentPresetBtn.setMessage(Component.literal("当前选中: " + currentPresetToken()));
     }
 
     private void refreshAudioIndex() {

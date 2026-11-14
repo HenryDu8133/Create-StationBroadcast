@@ -48,6 +48,7 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
             if (be instanceof BroadcastHostBlockEntity hostBe) {
                 hostBe.setStationId(packet.stationId());
                 hostBe.setChineseName(packet.chineseName());
+                level.sendBlockUpdated(packet.pos(), be.getBlockState(), be.getBlockState(), 3);
             }
         });
     }

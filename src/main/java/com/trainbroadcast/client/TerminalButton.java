@@ -12,16 +12,14 @@ import net.neoforged.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 public class TerminalButton extends Button {
 
-    private static final int BG_IDLE = 0xFF16202A;
-    private static final int BG_HOVER = 0xFF1F3140;
-    private static final int BG_ACTIVE = 0xFF20384B;
-    private static final int BG_DISABLED = 0xFF11161C;
-    private static final int BORDER_IDLE = 0xFF355064;
-    private static final int BORDER_HOVER = 0xFF67C6F3;
-    private static final int BORDER_ACTIVE = 0xFF7EE0FF;
-    private static final int BORDER_DISABLED = 0xFF2A333B;
-    private static final int TEXT_IDLE = 0xFFEAF4FB;
-    private static final int TEXT_DISABLED = 0xFF69737C;
+    private static final int BG_IDLE = 0xFF1E222B;
+    private static final int BG_HOVER = 0xFF2A2F3A;
+    private static final int BG_DISABLED = 0xFF14161C;
+    private static final int BORDER_IDLE = 0xFF3A3F4A;
+    private static final int BORDER_PRESSED = 0xFFE0A040;
+    private static final int BORDER_DISABLED = 0xFF23262D;
+    private static final int TEXT_IDLE = 0xFFD6D9E0;
+    private static final int TEXT_DISABLED = 0xFF8A8F9A;
 
     protected TerminalButton(Builder builder) {
         super(builder);
@@ -39,10 +37,12 @@ public class TerminalButton extends Button {
         int bottom = top + this.height;
 
         boolean hovered = this.isHoveredOrFocused();
-        boolean activeState = this.active && hovered;
+        boolean pressed = hovered && org.lwjgl.glfw.GLFW.glfwGetMouseButton(
+            Minecraft.getInstance().getWindow().getWindow(),
+            org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
 
-        int bg = !this.active ? BG_DISABLED : activeState ? BG_HOVER : BG_IDLE;
-        int border = !this.active ? BORDER_DISABLED : activeState ? BORDER_HOVER : BORDER_IDLE;
+        int bg = !this.active ? BG_DISABLED : hovered ? BG_HOVER : BG_IDLE;
+        int border = !this.active ? BORDER_DISABLED : pressed ? BORDER_PRESSED : BORDER_IDLE;
         int text = !this.active ? TEXT_DISABLED : TEXT_IDLE;
 
         guiGraphics.fill(left, top, right, bottom, bg);
@@ -51,11 +51,13 @@ public class TerminalButton extends Button {
         guiGraphics.fill(left, top, left + 1, bottom, border);
         guiGraphics.fill(right - 1, top, right, bottom, border);
 
-        if (this.isHovered) {
-            guiGraphics.fill(left + 1, top + 1, right - 1, top + 3, 0x2235D0FF);
-        }
-
         int alphaText = text | Mth.ceil(this.alpha * 255.0F) << 24;
-        this.renderScrollingString(guiGraphics, Minecraft.getInstance().font, 6, alphaText);
+        
+        // Center text with 2px vertical padding visually adjusted
+        int textWidth = Minecraft.getInstance().font.width(this.getMessage());
+        int textX = left + (this.width - textWidth) / 2;
+        int textY = top + (this.height - 8) / 2 + 1; // +1 to push it down slightly
+        
+        guiGraphics.drawString(Minecraft.getInstance().font, this.getMessage(), textX, textY, alphaText, false);
     }
 }

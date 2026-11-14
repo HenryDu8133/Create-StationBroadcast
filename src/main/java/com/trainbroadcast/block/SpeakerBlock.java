@@ -128,7 +128,7 @@ public class SpeakerBlock extends HorizontalDirectionalBlock implements EntityBl
         if (player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(pos) instanceof SpeakerBlockEntity be) {
             PacketDistributor.sendToPlayer(serverPlayer, new SpeakerConfigOpenPacket(
-                pos, List.copyOf(be.getBoundStations()), be.getMinCorner(), be.getMaxCorner()));
+                pos, be.getCustomName(), List.copyOf(be.getBoundStations()), be.getMinCorner(), be.getMaxCorner()));
         }
         return ItemInteractionResult.SUCCESS;
     }
