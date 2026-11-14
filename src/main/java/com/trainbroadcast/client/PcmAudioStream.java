@@ -44,8 +44,12 @@ final class PcmAudioStream implements FloatSampleSource {
     public boolean readChunk(FloatConsumer out) throws IOException {
         // Always request an even number of bytes: the format is guaranteed to be
         // 16-bit PCM, so dropping a half sample would desync the whole remainder.
-        int n = this.in.read(this.buffer, 0, this.buffer.length & ~1);
-        if (n <= 0) return false;
+        int n;
+        do {
+            n = this.in.read(this.buffer, 0, this.buffer.length & ~1);
+        } while (n == 0);
+
+        if (n < 0) return false;
         for (int i = 0; i + 1 < n; i += 2) {
             short s = (short) ((this.buffer[i] & 0xFF) | (this.buffer[i + 1] << 8));
             out.accept(s / 32768.0F);
@@ -58,3 +62,4 @@ final class PcmAudioStream implements FloatSampleSource {
         this.in.close();
     }
 }
+

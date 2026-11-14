@@ -82,6 +82,11 @@ final class PrefetchInputStream extends InputStream {
     }
 
     @Override
+    public int available() throws IOException {
+        return this.bufferedBytes;
+    }
+
+    @Override
     public int read() throws IOException {
         byte[] one = new byte[1];
         int n = read(one, 0, 1);
@@ -128,3 +133,4 @@ final class PrefetchInputStream extends InputStream {
         this.source.close();
     }
 }
+
