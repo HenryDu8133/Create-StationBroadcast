@@ -16,11 +16,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speakers,
-                                      String remoteAudioUrl, boolean canConfigureRemoteAudio)
+                                      List<String> createStations, String remoteAudioUrl, boolean canConfigureRemoteAudio)
         implements CustomPacketPayload {
 
     private static final int MAX_SPEAKERS = 4096;
     private static final int MAX_STATIONS_PER_SPEAKER = 32;
+    private static final int MAX_CREATE_STATIONS = 1024;
 
     public static final Type<BroadcastHostOpenPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_open"));
@@ -30,12 +31,16 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
 
     public BroadcastHostOpenPacket {
         speakers = List.copyOf(speakers);
+        createStations = List.copyOf(createStations);
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, BroadcastHostOpenPacket packet) {
         buf.writeBlockPos(packet.hostPos());
         buf.writeUtf(packet.remoteAudioUrl(), 512);
         buf.writeBoolean(packet.canConfigureRemoteAudio());
+        buf.writeVarInt(packet.createStations().size());
+        for (String station : packet.createStations())
+            buf.writeUtf(station, 128);
         buf.writeVarInt(packet.speakers().size());
         for (SpeakerEntry entry : packet.speakers()) {
             buf.writeUtf(entry.dimension().toString(), 256);
@@ -50,6 +55,10 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         BlockPos hostPos = buf.readBlockPos();
         String remoteAudioUrl = buf.readUtf(512);
         boolean canConfigureRemoteAudio = buf.readBoolean();
+        int createStationCount = readCount(buf, MAX_CREATE_STATIONS, "create-station");
+        List<String> createStations = new ArrayList<>(createStationCount);
+        for (int i = 0; i < createStationCount; i++)
+            createStations.add(buf.readUtf(128));
         int speakerCount = readCount(buf, MAX_SPEAKERS, "speaker");
         List<SpeakerEntry> speakers = new ArrayList<>(speakerCount);
         for (int i = 0; i < speakerCount; i++) {
@@ -61,7 +70,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                 stations.add(buf.readUtf(128));
             speakers.add(new SpeakerEntry(dimension, pos, stations));
         }
-        return new BroadcastHostOpenPacket(hostPos, speakers, remoteAudioUrl, canConfigureRemoteAudio);
+        return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio);
     }
 
     private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {

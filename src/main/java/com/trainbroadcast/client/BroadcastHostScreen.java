@@ -2,13 +2,14 @@ package com.trainbroadcast.client;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import com.trainbroadcast.network.BroadcastHostAudioIndexDataPacket;
 import com.trainbroadcast.network.BroadcastHostAudioIndexRequestPacket;
+import com.trainbroadcast.network.BroadcastHostBindSpeakersPacket;
 import com.trainbroadcast.network.BroadcastHostOpenPacket;
 import com.trainbroadcast.network.BroadcastHostPlayPacket;
 
@@ -16,6 +17,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -36,13 +38,14 @@ public class BroadcastHostScreen extends Screen {
     private static final int TEXT_DIM = 0x9FB1C0;
     private static final int TEXT_MAIN = 0xF2F7FB;
     private static final int TEXT_ACCENT = 0x7ED7FF;
+    private static final int TEXT_WARN = 0xFFD37E;
 
     private final BlockPos hostPos;
     private final List<BroadcastHostOpenPacket.SpeakerEntry> speakers;
-    private final List<String> stations;
+    private final List<String> createStations;
     private final String remoteAudioUrl;
     private final boolean canConfigureRemoteAudio;
-    private final Set<String> selectedSpeakers = new HashSet<>();
+    private final Set<String> selectedSpeakers = new LinkedHashSet<>();
     private final List<Button> speakerRows = new ArrayList<>();
 
     private Map<String, List<String>> audioTokens = Map.of();
@@ -50,11 +53,16 @@ public class BroadcastHostScreen extends Screen {
 
     private int page;
     private int presetIndex;
+    private int stationIndex;
     private EditBox audioUrlBox;
-    private EditBox stationBox;
     private Button previousButton;
     private Button nextButton;
     private Button syncButton;
+    private Button stationButton;
+    private Button stationPrevButton;
+    private Button stationNextButton;
+    private Button bindButton;
+    private Button unbindButton;
     private Button presetButton;
     private Button presetPrevButton;
     private Button presetNextButton;
@@ -66,14 +74,18 @@ public class BroadcastHostScreen extends Screen {
     public BroadcastHostScreen(BroadcastHostOpenPacket packet) {
         super(Component.literal("广播主机"));
         this.hostPos = packet.hostPos();
-        this.speakers = packet.speakers();
+        this.speakers = new ArrayList<>(packet.speakers());
         this.remoteAudioUrl = packet.remoteAudioUrl();
         this.canConfigureRemoteAudio = packet.canConfigureRemoteAudio();
-        this.stations = packet.speakers().stream()
-            .flatMap(entry -> entry.stations().stream())
-            .distinct()
-            .sorted(Comparator.naturalOrder())
-            .toList();
+
+        LinkedHashSet<String> stations = new LinkedHashSet<>(packet.createStations());
+        if (stations.isEmpty()) {
+            packet.speakers().stream()
+                .flatMap(entry -> entry.stations().stream())
+                .sorted(Comparator.naturalOrder())
+                .forEach(stations::add);
+        }
+        this.createStations = new ArrayList<>(stations);
     }
 
     public static void open(BroadcastHostOpenPacket packet) {
@@ -105,19 +117,27 @@ public class BroadcastHostScreen extends Screen {
         this.audioUrlBox.setMaxLength(512);
         this.audioUrlBox.setValue(this.remoteAudioUrl);
         this.audioUrlBox.setEditable(this.canConfigureRemoteAudio);
-        if (!this.canConfigureRemoteAudio) {
+        if (!this.canConfigureRemoteAudio)
             this.audioUrlBox.setTooltip(Tooltip.create(Component.literal("需 OP 2 级以上权限才能同步远端音频库")));
-        }
         this.addRenderableWidget(this.audioUrlBox);
 
         this.syncButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("同步音频库"), button -> refreshAudioIndex())
             .bounds(rightX + 12, 74, rightWidth - 24, 22).build(TerminalButton::new));
 
-        this.stationBox = new EditBox(this.font, rightX + 12, 126, rightWidth - 24, 20, Component.literal("车站编号"));
-        this.stationBox.setMaxLength(128);
-        this.stationBox.setValue(this.stations.isEmpty() ? "" : this.stations.get(0));
-        this.stationBox.setResponder(value -> refreshSpeakerRows());
-        this.addRenderableWidget(this.stationBox);
+        int stationY = 126;
+        this.stationPrevButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), button -> shiftStation(-1))
+            .bounds(rightX + 12, stationY, 24, 20).build(TerminalButton::new));
+        this.stationButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("未发现 Create 站点"), button -> shiftStation(1))
+            .bounds(rightX + 42, stationY, rightWidth - 108, 20).build(TerminalButton::new));
+        this.stationNextButton = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), button -> shiftStation(1))
+            .bounds(rightX + rightWidth - 36, stationY, 24, 20).build(TerminalButton::new));
+
+        int bindY = 154;
+        int bindWidth = (rightWidth - 30) / 2;
+        this.bindButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("绑定所选音箱到当前站点"), button -> bindSelected(false))
+            .bounds(rightX + 12, bindY, bindWidth, 22).build(TerminalButton::new));
+        this.unbindButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("解绑所选音箱当前站点"), button -> bindSelected(true))
+            .bounds(rightX + 18 + bindWidth, bindY, bindWidth, 22).build(TerminalButton::new));
 
         int listTop = 66;
         for (int row = 0; row < PAGE_SIZE; row++) {
@@ -141,10 +161,10 @@ public class BroadcastHostScreen extends Screen {
             refreshSpeakerRows();
         }).bounds(leftX + leftWidth - 36, pageY, 24, 20).build(TerminalButton::new));
 
-        int presetY = 184;
+        int presetY = 212;
         this.presetPrevButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), button -> shiftPreset(-1))
             .bounds(rightX + 12, presetY, 24, 20).build(TerminalButton::new));
-        this.presetButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("未同步 Presets"), button -> shiftPreset(1))
+        this.presetButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("未同步 presets"), button -> shiftPreset(1))
             .bounds(rightX + 42, presetY, rightWidth - 108, 20).build(TerminalButton::new));
         this.presetNextButton = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), button -> shiftPreset(1))
             .bounds(rightX + rightWidth - 36, presetY, 24, 20).build(TerminalButton::new));
@@ -152,6 +172,7 @@ public class BroadcastHostScreen extends Screen {
         this.playBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("测试播放"), button -> play())
             .bounds(rightX + 12, this.height - 56, rightWidth - 24, 24).build(TerminalButton::new));
 
+        refreshStationWidgets();
         refreshSpeakerRows();
         refreshPresetWidgets();
         if (!this.remoteAudioUrl.isBlank() && this.canConfigureRemoteAudio) {
@@ -174,34 +195,37 @@ public class BroadcastHostScreen extends Screen {
         drawPanel(guiGraphics, rightX, 24, rightWidth, this.height - 48);
 
         guiGraphics.drawString(this.font, this.title, leftX + 12, 34, TEXT_MAIN, false);
-        guiGraphics.drawString(this.font, "选择要接收测试广播的音箱", leftX + 12, 50, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "远端音频与手动试播", rightX + 12, 34, TEXT_MAIN, false);
-        guiGraphics.drawString(this.font, "只从 presets 分类直放，不再经过模板拼接", rightX + 12, 50, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "勾选音箱，然后把它们绑定到 Create 列车站点", leftX + 12, 50, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "Create 站点与远端音频", rightX + 12, 34, TEXT_MAIN, false);
+        guiGraphics.drawString(this.font, "流程：选站点 -> 选音箱 -> 绑定 -> 测试当前 preset", rightX + 12, 50, TEXT_DIM, false);
 
-        guiGraphics.drawString(this.font, "目标音箱", leftX + 12, 66 - 16, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "音频服务根地址", rightX + 12, 32 + 16, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "车站编号", rightX + 12, 112, TEXT_DIM, false);
-        guiGraphics.drawString(this.font, "预设音频（presets）", rightX + 12, 168, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "目标音箱", leftX + 12, 50, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "音频服务根地址", rightX + 12, 62, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "Create 站点", rightX + 12, 112, TEXT_DIM, false);
+        guiGraphics.drawString(this.font, "预设音频（presets）", rightX + 12, 198, TEXT_DIM, false);
 
         guiGraphics.drawString(this.font,
-            "已选 " + selectedCount() + " / " + matchedSpeakerCount() + " 个音箱",
+            "当前站点：" + (currentStation().isEmpty() ? "(未发现)" : currentStation()),
+            leftX + 12, this.height - 100, TEXT_DIM, false);
+        guiGraphics.drawString(this.font,
+            "已选音箱 " + selectedCount() + " 个  |  已绑定到当前站点 " + boundSpeakerCount() + " 个",
             leftX + 12, this.height - 86, TEXT_ACCENT, false);
 
         String versionText = this.audioVersion.isBlank() ? "未同步" : this.audioVersion;
         guiGraphics.drawString(this.font,
-            "音频库版本: " + versionText + "  |  Presets: " + this.presetTokens.size(),
-            rightX + 12, 214, TEXT_ACCENT, false);
+            "音频库版本: " + versionText + "  |  presets: " + this.presetTokens.size(),
+            rightX + 12, 242, TEXT_ACCENT, false);
 
         String selectedPreset = currentPresetToken();
         guiGraphics.drawString(this.font,
-            selectedPreset.isEmpty() ? "当前未选中预设音频" : "当前预设: " + selectedPreset,
-            rightX + 12, 228, TEXT_MAIN, false);
+            selectedPreset.isEmpty() ? "当前未选中 preset" : "当前 preset: " + selectedPreset,
+            rightX + 12, 256, TEXT_MAIN, false);
 
-        if (!this.status.isEmpty()) {
-            guiGraphics.drawString(this.font, this.status, rightX + 12, this.height - 82, 0xFFD37E, false);
-        }
+        if (!this.status.isEmpty())
+            guiGraphics.drawString(this.font, this.status, rightX + 12, this.height - 82, TEXT_WARN, false);
 
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
+        for (Renderable renderable : this.renderables)
+            renderable.render(guiGraphics, mouseX, mouseY, partialTick);
     }
 
     private void drawPanel(GuiGraphics guiGraphics, int x, int y, int width, int height) {
@@ -224,19 +248,39 @@ public class BroadcastHostScreen extends Screen {
                 continue;
             }
             button.visible = true;
+            button.active = true;
             BroadcastHostOpenPacket.SpeakerEntry entry = this.speakers.get(index);
             String key = speakerKey(entry);
-            boolean matchesStation = entry.stations().contains(station);
-            button.active = matchesStation;
-            String marker = this.selectedSpeakers.contains(key) ? "● " : "○ ";
+            boolean matchesStation = !station.isEmpty() && entry.stations().contains(station);
+            String marker = this.selectedSpeakers.contains(key) ? "已选" : "可选";
             String coords = entry.pos().getX() + " " + entry.pos().getY() + " " + entry.pos().getZ();
-            String channels = String.join(",", entry.stations());
-            if (channels.isEmpty())
-                channels = "(无名称)";
-            button.setMessage(Component.literal(marker + channels + " @ " + coords));
+            String channels = entry.stations().isEmpty() ? "(未绑定站点)" : String.join(" / ", entry.stations());
+            String stationTag = matchesStation ? "已绑定当前站点" : "未绑定当前站点";
+            button.setMessage(Component.literal(marker + " | " + stationTag + " | " + channels + " | @ " + coords));
         }
         this.previousButton.active = this.page > 0;
         this.nextButton.active = this.page + 1 < pageCount();
+    }
+
+    private void refreshStationWidgets() {
+        if (this.createStations.isEmpty()) {
+            this.stationIndex = 0;
+            this.stationButton.setMessage(Component.literal("未发现 Create 站点"));
+            this.stationButton.active = false;
+            this.stationPrevButton.active = false;
+            this.stationNextButton.active = false;
+            this.bindButton.active = false;
+            this.unbindButton.active = false;
+            return;
+        }
+        this.stationIndex = Math.max(0, Math.min(this.stationIndex, this.createStations.size() - 1));
+        this.stationButton.setMessage(Component.literal(
+            (this.stationIndex + 1) + "/" + this.createStations.size() + "  " + this.createStations.get(this.stationIndex)));
+        this.stationButton.active = true;
+        this.stationPrevButton.active = this.createStations.size() > 1;
+        this.stationNextButton.active = this.createStations.size() > 1;
+        this.bindButton.active = true;
+        this.unbindButton.active = true;
     }
 
     private void refreshPresetWidgets() {
@@ -258,6 +302,15 @@ public class BroadcastHostScreen extends Screen {
         this.presetNextButton.active = this.presetTokens.size() > 1;
     }
 
+    private void shiftStation(int delta) {
+        if (this.createStations.isEmpty())
+            return;
+        int size = this.createStations.size();
+        this.stationIndex = (this.stationIndex + delta + size) % size;
+        refreshStationWidgets();
+        refreshSpeakerRows();
+    }
+
     private void shiftPreset(int delta) {
         if (this.presetTokens.isEmpty())
             return;
@@ -271,8 +324,6 @@ public class BroadcastHostScreen extends Screen {
         if (index >= this.speakers.size())
             return;
         BroadcastHostOpenPacket.SpeakerEntry entry = this.speakers.get(index);
-        if (!entry.stations().contains(currentStation()))
-            return;
         String key = speakerKey(entry);
         if (!this.selectedSpeakers.add(key))
             this.selectedSpeakers.remove(key);
@@ -284,21 +335,17 @@ public class BroadcastHostScreen extends Screen {
         int end = Math.min(start + PAGE_SIZE, this.speakers.size());
         boolean allSelected = true;
         for (int i = start; i < end; i++) {
-            BroadcastHostOpenPacket.SpeakerEntry entry = this.speakers.get(i);
-            if (entry.stations().contains(currentStation())
-                    && !this.selectedSpeakers.contains(speakerKey(entry))) {
+            if (!this.selectedSpeakers.contains(speakerKey(this.speakers.get(i)))) {
                 allSelected = false;
                 break;
             }
         }
         for (int i = start; i < end; i++) {
-            BroadcastHostOpenPacket.SpeakerEntry entry = this.speakers.get(i);
-            if (!entry.stations().contains(currentStation()))
-                continue;
+            String key = speakerKey(this.speakers.get(i));
             if (allSelected)
-                this.selectedSpeakers.remove(speakerKey(entry));
+                this.selectedSpeakers.remove(key);
             else
-                this.selectedSpeakers.add(speakerKey(entry));
+                this.selectedSpeakers.add(key);
         }
         refreshSpeakerRows();
     }
@@ -317,11 +364,43 @@ public class BroadcastHostScreen extends Screen {
         PacketDistributor.sendToServer(new BroadcastHostAudioIndexRequestPacket(this.hostPos, url));
     }
 
+    private void bindSelected(boolean remove) {
+        String station = currentStation();
+        if (station.isEmpty()) {
+            this.status = "当前没有可绑定的 Create 站点";
+            return;
+        }
+        List<BroadcastHostPlayPacket.SpeakerTarget> targets = selectedTargets();
+        if (targets.isEmpty()) {
+            this.status = "请先选择至少一个音箱";
+            return;
+        }
+
+        PacketDistributor.sendToServer(new BroadcastHostBindSpeakersPacket(this.hostPos, station, remove, targets));
+        for (BroadcastHostOpenPacket.SpeakerEntry entry : new ArrayList<>(this.speakers)) {
+            if (!this.selectedSpeakers.contains(speakerKey(entry)))
+                continue;
+            List<String> stations = new ArrayList<>(entry.stations());
+            if (remove) {
+                stations.removeIf(station::equals);
+            } else if (!stations.contains(station)) {
+                stations.add(station);
+                stations.sort(String.CASE_INSENSITIVE_ORDER);
+            }
+            this.speakers.set(this.speakers.indexOf(entry),
+                new BroadcastHostOpenPacket.SpeakerEntry(entry.dimension(), entry.pos(), stations));
+        }
+        refreshSpeakerRows();
+        this.status = remove
+            ? "已请求从所选音箱解绑当前 Create 站点"
+            : "已请求把所选音箱绑定到当前 Create 站点";
+    }
+
     private void play() {
         String station = currentStation();
         String preset = currentPresetToken();
         if (station.isEmpty()) {
-            this.status = "请先输入车站编号";
+            this.status = "请先选择一个 Create 站点";
             return;
         }
         if (preset.isEmpty()) {
@@ -329,19 +408,22 @@ public class BroadcastHostScreen extends Screen {
             return;
         }
 
-        List<BroadcastHostPlayPacket.SpeakerTarget> targets = new ArrayList<>();
-        for (BroadcastHostOpenPacket.SpeakerEntry entry : this.speakers) {
-            if (this.selectedSpeakers.contains(speakerKey(entry))
-                    && entry.stations().contains(station)) {
-                targets.add(new BroadcastHostPlayPacket.SpeakerTarget(entry.dimension(), entry.pos()));
-            }
-        }
+        List<BroadcastHostPlayPacket.SpeakerTarget> targets = selectedTargets();
         if (targets.isEmpty()) {
-            this.status = "请选择至少一个绑定该车站编号的音箱";
+            this.status = "请先选择至少一个音箱";
             return;
         }
         PacketDistributor.sendToServer(new BroadcastHostPlayPacket(this.hostPos, station, preset, targets));
-        this.status = "已发送预设音频播放请求: " + preset;
+        this.status = "已发送当前站点的 preset 试播请求: " + preset;
+    }
+
+    private List<BroadcastHostPlayPacket.SpeakerTarget> selectedTargets() {
+        List<BroadcastHostPlayPacket.SpeakerTarget> targets = new ArrayList<>();
+        for (BroadcastHostOpenPacket.SpeakerEntry entry : this.speakers) {
+            if (this.selectedSpeakers.contains(speakerKey(entry)))
+                targets.add(new BroadcastHostPlayPacket.SpeakerTarget(entry.dimension(), entry.pos()));
+        }
+        return targets;
     }
 
     private void applyAudioIndex(BroadcastHostAudioIndexDataPacket packet) {
@@ -362,7 +444,10 @@ public class BroadcastHostScreen extends Screen {
     }
 
     private String currentStation() {
-        return this.stationBox == null ? "" : this.stationBox.getValue().trim();
+        if (this.createStations.isEmpty())
+            return "";
+        int idx = Math.max(0, Math.min(this.stationIndex, this.createStations.size() - 1));
+        return this.createStations.get(idx);
     }
 
     private String currentPresetToken() {
@@ -376,7 +461,7 @@ public class BroadcastHostScreen extends Screen {
         return Math.max(1, (this.speakers.size() + PAGE_SIZE - 1) / PAGE_SIZE);
     }
 
-    private int matchedSpeakerCount() {
+    private int boundSpeakerCount() {
         String station = currentStation();
         return (int) this.speakers.stream()
             .filter(entry -> entry.stations().contains(station))
@@ -384,18 +469,13 @@ public class BroadcastHostScreen extends Screen {
     }
 
     private int selectedCount() {
-        String station = currentStation();
-        return (int) this.speakers.stream()
-            .filter(entry -> entry.stations().contains(station))
-            .filter(entry -> this.selectedSpeakers.contains(speakerKey(entry)))
-            .count();
+        return this.selectedSpeakers.size();
     }
 
     private static List<String> lookupPresets(Map<String, List<String>> categorizedTokens) {
         for (Map.Entry<String, List<String>> entry : categorizedTokens.entrySet()) {
-            if ("presets".equalsIgnoreCase(entry.getKey()) || "preset".equalsIgnoreCase(entry.getKey())) {
+            if ("presets".equalsIgnoreCase(entry.getKey()) || "preset".equalsIgnoreCase(entry.getKey()))
                 return entry.getValue().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
-            }
         }
         return List.of();
     }
@@ -417,7 +497,7 @@ public class BroadcastHostScreen extends Screen {
     }
 
     protected void saveTemplate() {
-        this.status = "模板手动播放已停用，请改用 Presets 直放";
+        this.status = "模板手动播放已停用，请改用 presets 直放";
     }
 
     public static String eventName(Object ignored) {

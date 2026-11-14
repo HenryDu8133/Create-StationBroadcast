@@ -9,6 +9,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,6 +31,12 @@ import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 
 import org.slf4j.Logger;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 
 import net.neoforged.fml.loading.FMLPaths;
 
@@ -55,6 +63,7 @@ public final class RemoteAudioIndexManager {
         .connectTimeout(Duration.ofSeconds(8))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build();
+    private static final HttpClient INSECURE_HTTP = buildInsecureClient();
 
     private static volatile Cache cache = loadCache();
     private static volatile long lastRefreshTime = 0;
@@ -135,8 +144,7 @@ public final class RemoteAudioIndexManager {
         }
 
         try {
-            HttpResponse<String> response = HTTP.send(request,
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<String> response = sendIndexRequest(request);
             if (response.statusCode() < 200 || response.statusCode() >= 300)
                 return failure(rawUrl, "清单请求失败，HTTP " + response.statusCode());
 
@@ -146,7 +154,8 @@ public final class RemoteAudioIndexManager {
 
             String version = stringValue(root, "version");
             String sourceUrl = stringValue(root, "sourceUrl");
-            String assetBase = sourceUrl.isBlank() ? base : normalizeAssetBase(sourceUrl, base);
+            String effectiveBase = normalizedSourceBase(request.uri(), base);
+            String assetBase = sourceUrl.isBlank() ? effectiveBase : normalizeAssetBase(sourceUrl, effectiveBase);
             boolean unchanged = root.has("unchanged") && root.get("unchanged").getAsBoolean();
             if (unchanged && sameSource && !previous.files().isEmpty()) {
                 Cache next = new Cache(assetBase, version.isBlank() ? previous.version() : version, previous.files());
@@ -313,6 +322,83 @@ public final class RemoteAudioIndexManager {
     private static String stringValue(JsonObject object, String key) {
         JsonElement value = object.get(key);
         return value == null || value.isJsonNull() ? "" : value.getAsString();
+    }
+
+    private static HttpResponse<String> sendIndexRequest(HttpRequest request) throws IOException, InterruptedException {
+        try {
+            return HTTP.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (SSLHandshakeException e) {
+            URI downgraded = downgradeToHttp(request.uri());
+            if (downgraded == null)
+                throw e;
+            LOGGER.warn("TLS trust failed for {}, retrying over plain HTTP {}", request.uri(), downgraded);
+            HttpRequest retry = HttpRequest.newBuilder(downgraded)
+                .timeout(Duration.ofSeconds(20))
+                .header("Accept", "application/json")
+                .header("User-Agent", "TrainBroadcast/" + com.trainbroadcast.TrainBroadcast.VERSION)
+                .GET()
+                .build();
+            return HTTP.send(retry, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static URI downgradeToHttp(URI uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()))
+            return null;
+        try {
+            return new URI(
+                "http",
+                uri.getUserInfo(),
+                uri.getHost(),
+                uri.getPort(),
+                uri.getPath(),
+                uri.getQuery(),
+                uri.getFragment());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String normalizedSourceBase(URI requestUri, String fallback) {
+        if (requestUri == null || requestUri.getScheme() == null || requestUri.getHost() == null)
+            return fallback;
+        try {
+            URI base = new URI(requestUri.getScheme(), requestUri.getUserInfo(), requestUri.getHost(),
+                requestUri.getPort(), null, null, null);
+            return normalizeBaseUrl(base.toString());
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static HttpClient buildInsecureClient() {
+        try {
+            SSLContext sslContext = SSLContext.getInstance("TLS");
+            sslContext.init(null, new TrustManager[]{new X509TrustManager() {
+                @Override
+                public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String authType) {
+                }
+
+                @Override
+                public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String authType) {
+                }
+
+                @Override
+                public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                    return new java.security.cert.X509Certificate[0];
+                }
+            }}, new SecureRandom());
+            SSLParameters params = new SSLParameters();
+            params.setEndpointIdentificationAlgorithm(null);
+            return HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(8))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .sslContext(sslContext)
+                .sslParameters(params)
+                .build();
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Unable to create insecure HTTP client", e);
+        }
     }
 
     private static Cache loadCache() {

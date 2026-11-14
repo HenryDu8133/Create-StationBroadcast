@@ -117,6 +117,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
 
         long session = NEXT_SESSION.incrementAndGet();
         int listeners = 0;
+        boolean operatorHeard = false;
         for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
             SpeakerBlockEntity nearest = null;
             double nearestDistance = Double.MAX_VALUE;
@@ -142,9 +143,20 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, String station, String a
                 TrainBroadcastConfig.PITCH.get().floatValue(),
                 true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));
             listeners++;
+            if (player == operator)
+                operatorHeard = true;
+        }
+
+        if (!operatorHeard) {
+            PacketDistributor.sendToPlayer(operator, new PlayAnnouncementPacket(
+                session, tokens,
+                TrainBroadcastConfig.VOLUME.get().floatValue(),
+                TrainBroadcastConfig.PITCH.get().floatValue(),
+                false, 0.0, 0.0, 0.0, 0.0F, audioSources));
         }
         operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-            "已向 " + speakers.size() + " 个音箱覆盖区域广播，在线听众：" + listeners), true);
+            "已向 " + speakers.size() + " 个音箱覆盖区域广播，在线听众：" + listeners
+                + (operatorHeard ? "" : "，并向你发送了主机试听")), true);
     }
 
     public record SpeakerTarget(ResourceLocation dimension, BlockPos pos) {

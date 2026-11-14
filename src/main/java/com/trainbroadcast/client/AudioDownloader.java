@@ -2,9 +2,6 @@ package com.trainbroadcast.client;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,7 +9,10 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 
+import javax.net.ssl.SSLHandshakeException;
 import com.mojang.logging.LogUtils;
 import com.trainbroadcast.TrainBroadcastConfig;
 
@@ -207,7 +208,7 @@ public final class AudioDownloader {
 
         HttpResponse<InputStream> resp;
         try {
-            resp = client().send(req, HttpResponse.BodyHandlers.ofInputStream());
+            resp = sendWithTlsFallback(req, HttpResponse.BodyHandlers.ofInputStream());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
@@ -395,7 +396,7 @@ public final class AudioDownloader {
                 .GET()
                 .build();
 
-            HttpResponse<java.nio.file.Path> resp = client().send(req,
+            HttpResponse<java.nio.file.Path> resp = sendWithTlsFallback(req,
                 HttpResponse.BodyHandlers.ofFile(out,
                     java.nio.file.StandardOpenOption.CREATE,
                     java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
@@ -446,6 +447,40 @@ public final class AudioDownloader {
             }
         }
         return h;
+    }
+
+    private static <T> HttpResponse<T> sendWithTlsFallback(HttpRequest request, HttpResponse.BodyHandler<T> handler)
+            throws IOException, InterruptedException {
+        try {
+            return client().send(request, handler);
+        } catch (SSLHandshakeException e) {
+            URI downgraded = downgradeToHttp(request.uri());
+            if (downgraded == null)
+                throw e;
+            LOGGER.warn("TLS trust failed for {}, retrying over plain HTTP {}", request.uri(), downgraded);
+            HttpRequest.Builder retry = HttpRequest.newBuilder(downgraded)
+                .timeout(Duration.ofSeconds(TrainBroadcastConfig.DOWNLOAD_TIMEOUT_SEC.get()))
+                .header("User-Agent", "TrainBroadcast/" + com.trainbroadcast.TrainBroadcast.VERSION)
+                .GET();
+            return client().send(retry.build(), handler);
+        }
+    }
+
+    private static URI downgradeToHttp(URI uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()))
+            return null;
+        try {
+            return new URI(
+                "http",
+                uri.getUserInfo(),
+                uri.getHost(),
+                uri.getPort(),
+                uri.getPath(),
+                uri.getQuery(),
+                uri.getFragment());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     static URI buildUri(String token) {

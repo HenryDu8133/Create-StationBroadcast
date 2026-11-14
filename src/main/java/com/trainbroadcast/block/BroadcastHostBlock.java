@@ -1,6 +1,7 @@
 package com.trainbroadcast.block;
 
 import com.mojang.serialization.MapCodec;
+import com.trainbroadcast.CreateStationResolver;
 import com.trainbroadcast.ModBlocks;
 import com.trainbroadcast.SpeakerRegistry;
 import com.trainbroadcast.announcement.RemoteAudioIndexManager;
@@ -70,7 +71,8 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock {
                 be.getLevel().dimension().location(), be.getBlockPos(),
                 java.util.List.copyOf(be.getBoundStations())))
             .toList();
+        var createStations = CreateStationResolver.collectStationNames(serverPlayer.server);
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
-            pos, entries, RemoteAudioIndexManager.sourceUrl(), serverPlayer.hasPermissions(2)));
+            pos, entries, createStations, RemoteAudioIndexManager.sourceUrl(), serverPlayer.hasPermissions(2)));
     }
 }
