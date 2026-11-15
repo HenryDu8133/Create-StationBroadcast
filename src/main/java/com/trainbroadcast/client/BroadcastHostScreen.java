@@ -289,9 +289,12 @@ public class BroadcastHostScreen extends Screen {
             .bounds(x2 + rightW / 2 + 4, controlY, rightW / 2 - 12, 24).build(TerminalButton::new));
     }
 
+    public static BroadcastHostOpenPacket.SpeakerEntry hoveredSpeaker = null;
+
     @Override
     public void onClose() {
         flushHostConfigSave(false);
+        hoveredSpeaker = null;
         super.onClose();
     }
 
@@ -422,7 +425,7 @@ public class BroadcastHostScreen extends Screen {
         switch (this.currentTab) {
             case ALLOCATION -> renderPage1(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case PLAYBACK -> renderPage2(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
-            case TOPOLOGY -> renderTopologyPage(gui, contentY, contentHeight);
+            case TOPOLOGY -> renderTopologyPage(gui, contentY, contentHeight, mouseX, mouseY);
             case TRAIN_STATUS -> renderTrainStatusPage(gui, contentY, contentHeight);
         }
 
@@ -508,8 +511,13 @@ public class BroadcastHostScreen extends Screen {
 
         if (AnnouncementSequencer.isPlaying()) {
             float progress = AnnouncementSequencer.getProgress();
+            String currentToken = AnnouncementSequencer.getCurrentToken();
             int controlY = y + height - 34;
             int barY = controlY - 10;
+            
+            String displayTxt = currentToken.isEmpty() ? "正在播放" : "正在播放: " + currentToken;
+            gui.drawString(this.font, displayTxt, x2 + 8, barY - 12, TEXT_GREEN, false);
+
             gui.fill(x2 + 8, barY, x2 + rightW - 8, barY + 4, 0xFF1E222B);
             if (progress >= 0.0F) {
                 gui.fill(x2 + 8, barY, x2 + 8 + (int)((rightW - 16) * progress), barY + 4, 0xFFE0A040);
@@ -528,13 +536,15 @@ public class BroadcastHostScreen extends Screen {
         }
     }
 
-    private void renderTopologyPage(GuiGraphics gui, int y, int height) {
+    private void renderTopologyPage(GuiGraphics gui, int y, int height, int mouseX, int mouseY) {
         drawPanel(gui, 20, y, this.width - 40, height);
         gui.enableScissor(22, y + 2, this.width - 22, y + height - 2);
 
         int rowY = y + 10 - this.topologyScroll;
         gui.drawString(this.font, "网络拓补图", 30, rowY, TEXT_WARN, false);
         rowY += 20;
+
+        hoveredSpeaker = null;
 
         List<String> stations = getFilteredStations();
         if (stations.isEmpty()) {
@@ -554,7 +564,15 @@ public class BroadcastHostScreen extends Screen {
                         int dz = speaker.maxCorner().getZ() - speaker.minCorner().getZ() + 1;
                         String text = String.format("  └─ 音箱 [%d, %d, %d]%s (范围: %dx%dx%d)", 
                             speaker.pos().getX(), speaker.pos().getY(), speaker.pos().getZ(), name, dx, dy, dz);
-                        gui.drawString(this.font, text, 30, rowY, TEXT_MAIN, false);
+                        
+                        boolean hovered = mouseX >= 30 && mouseX <= 30 + this.font.width(text) && mouseY >= rowY && mouseY < rowY + 14;
+                        if (hovered && mouseY >= y && mouseY < y + height) {
+                            hoveredSpeaker = speaker;
+                            gui.drawString(this.font, text, 30, rowY, TEXT_WARN, false);
+                        } else {
+                            gui.drawString(this.font, text, 30, rowY, TEXT_MAIN, false);
+                        }
+                        
                         rowY += 14;
                     }
                 }

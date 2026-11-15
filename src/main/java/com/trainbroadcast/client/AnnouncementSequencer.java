@@ -120,6 +120,14 @@ public final class AnnouncementSequencer {
         return Math.min(1.0F, Math.max(0.0F, job.ownElapsedSeconds() / total));
     }
 
+    public static synchronized String getCurrentToken() {
+        if (job == null || job.isFinished()) return "";
+        if (job.index >= 0 && job.index < job.tokens.size()) {
+            return job.tokens.get(job.index);
+        }
+        return "";
+    }
+
     private static void stop(Minecraft mc) {
         if (job != null) job.stopClip();
     }
