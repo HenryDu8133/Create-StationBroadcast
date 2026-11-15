@@ -115,8 +115,7 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
             BroadcastHostProfileManager.INSTANCE.saveSnapshot(
                 operator.server, hostBe.getStationId(), hostBe.getChineseName(),
                 profile == null ? "" : profile.sourceUrl,
-                profile == null ? List.of() : profile.selectedStations,
-                profile == null ? "" : profile.selectedPresetToken);
+                hostBe.getSelectedStations(), hostBe.getSelectedPresetToken());
         }
         operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
             action + "完成：已处理 " + changed + " 个音箱，目标站点 " + station), true);

@@ -58,6 +58,7 @@ public final class BroadcastHostProfileManager {
                                                           String selectedPresetToken) {
         loadIfNeeded();
         String normalizedStationId = normalize(stationId);
+        String oldStationId = normalize(hostBe.getStationId());
         String requestedChineseName = normalize(chineseName);
         String requestedSourceUrl = normalize(sourceUrl);
         List<String> requestedStations = normalizeStations(selectedStations);
@@ -66,6 +67,8 @@ public final class BroadcastHostProfileManager {
             hostAssignments.remove(hostKey(hostBe));
             hostBe.setStationId("");
             hostBe.setChineseName(requestedChineseName);
+            hostBe.setSelectedStations(requestedStations);
+            hostBe.setSelectedPresetToken(requestedPreset);
             LOGGER.info("Cleared broadcast host profile assignment for host {} chineseName='{}'",
                 hostKey(hostBe), requestedChineseName);
             writeFile();
@@ -74,21 +77,31 @@ public final class BroadcastHostProfileManager {
 
         HostProfile existing = profiles.get(key(normalizedStationId));
         boolean reused = existing != null;
-        String resolvedChineseName = !requestedChineseName.isEmpty()
-            ? requestedChineseName
-            : existing != null ? normalize(existing.chineseName) : "";
-        String resolvedSourceUrl = !requestedSourceUrl.isEmpty()
-            ? requestedSourceUrl
-            : existing != null ? normalize(existing.sourceUrl) : "";
-        List<String> resolvedStations = !requestedStations.isEmpty()
-            ? requestedStations
-            : existing != null ? new ArrayList<>(normalizeStations(existing.selectedStations)) : List.of();
-        String resolvedPreset = !requestedPreset.isEmpty()
-            ? requestedPreset
-            : existing != null ? normalize(existing.selectedPresetToken) : "";
+        boolean idChanged = !normalizedStationId.equalsIgnoreCase(oldStationId);
+        
+        String resolvedChineseName;
+        String resolvedSourceUrl;
+        List<String> resolvedStations;
+        String resolvedPreset;
+        
+        if (idChanged && existing != null) {
+            // User changed ID to an existing one. Load the existing profile!
+            resolvedChineseName = normalize(existing.chineseName);
+            resolvedSourceUrl = normalize(existing.sourceUrl);
+            resolvedStations = new ArrayList<>(normalizeStations(existing.selectedStations));
+            resolvedPreset = normalize(existing.selectedPresetToken);
+        } else {
+            // Editing current profile, OR creating a new profile. Use exact client values.
+            resolvedChineseName = requestedChineseName;
+            resolvedSourceUrl = !requestedSourceUrl.isEmpty() ? requestedSourceUrl : (existing != null ? normalize(existing.sourceUrl) : "");
+            resolvedStations = requestedStations;
+            resolvedPreset = requestedPreset;
+        }
 
         hostBe.setStationId(normalizedStationId);
         hostBe.setChineseName(resolvedChineseName);
+        hostBe.setSelectedStations(resolvedStations);
+        hostBe.setSelectedPresetToken(resolvedPreset);
         rememberHost(hostBe, normalizedStationId);
 
         if (existing != null)
@@ -108,15 +121,15 @@ public final class BroadcastHostProfileManager {
             stationId = normalize(hostAssignments.get(hostKey(hostBe)));
         if (stationId.isEmpty()) {
             LOGGER.info("No broadcast host profile found for host {}", hostKey(hostBe));
-            return new AppliedProfile("", normalize(hostBe.getChineseName()), "", List.of(), "", false);
+            return new AppliedProfile("", normalize(hostBe.getChineseName()), "", hostBe.getSelectedStations(), normalize(hostBe.getSelectedPresetToken()), false);
         }
 
         HostProfile existing = profiles.get(key(stationId));
         if (existing == null) {
             rememberHost(hostBe, stationId);
             hostBe.setStationId(stationId);
-            saveSnapshot(server, stationId, normalize(hostBe.getChineseName()), "", List.of(), "");
-            return new AppliedProfile(stationId, normalize(hostBe.getChineseName()), "", List.of(), "", false);
+            saveSnapshot(server, stationId, normalize(hostBe.getChineseName()), "", hostBe.getSelectedStations(), normalize(hostBe.getSelectedPresetToken()));
+            return new AppliedProfile(stationId, normalize(hostBe.getChineseName()), "", hostBe.getSelectedStations(), normalize(hostBe.getSelectedPresetToken()), false);
         }
 
         String chineseName = normalize(existing.chineseName);
@@ -128,6 +141,8 @@ public final class BroadcastHostProfileManager {
             hostBe.setStationId(stationId);
         if (!chineseName.equals(hostBe.getChineseName()))
             hostBe.setChineseName(chineseName);
+        hostBe.setSelectedStations(selectedStations);
+        hostBe.setSelectedPresetToken(selectedPresetToken);
         applySpeakerBindings(server, stationId, existing);
         saveSnapshot(server, stationId, chineseName, sourceUrl, selectedStations, selectedPresetToken);
         LOGGER.info("Refreshed broadcast host from profile host={} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",

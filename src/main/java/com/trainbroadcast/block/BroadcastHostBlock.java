@@ -106,7 +106,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         LOGGER.info("Opening broadcast host at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
             pos, hostStationId, hostChineseName, sourceUrl, selectedStations.size(), selectedPresetToken);
         
-        var entries = SpeakerRegistry.getConfiguredSpeakers(serverPlayer.server).stream()
+        var entries = SpeakerRegistry.getLoadedSpeakers(serverPlayer.server).stream()
             .map(be -> new BroadcastHostOpenPacket.SpeakerEntry(
                 be.getLevel().dimension().location(), be.getBlockPos(),
                 be.getCustomName(),
@@ -116,5 +116,11 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
             pos, entries, createStations, sourceUrl, serverPlayer.hasPermissions(2),
             hostStationId, hostChineseName, selectedStations, selectedPresetToken));
+            
+        // 自动发送服务端缓存的音频索引，无需等待 HTTP 请求，也让非 OP 玩家能看到 preset 列表
+        PacketDistributor.sendToPlayer(serverPlayer, new com.trainbroadcast.network.BroadcastHostAudioIndexDataPacket(
+            pos, true, sourceUrl, RemoteAudioIndexManager.version(),
+            RemoteAudioIndexManager.categorizedTokens(), "已加载缓存的音频清单"));
+
     }
 }

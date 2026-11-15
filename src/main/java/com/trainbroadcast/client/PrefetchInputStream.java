@@ -44,6 +44,19 @@ final class PrefetchInputStream extends InputStream {
         this.pump.setDaemon(true);
         this.pump.setPriority(Thread.NORM_PRIORITY - 1);
         this.pump.start();
+        
+        // Block the async loader thread until we have a healthy buffer (e.g. 128KB)
+        // or the stream ends/fails. This prevents SoundEngine thread stalls later.
+        synchronized (this.lock) {
+            while (!this.eof && this.failure == null && this.bufferedBytes < 128 * 1024) {
+                try {
+                    this.lock.wait(50L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
     }
 
     private void pump() {

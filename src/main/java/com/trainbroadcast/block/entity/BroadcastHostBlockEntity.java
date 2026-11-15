@@ -12,6 +12,8 @@ public class BroadcastHostBlockEntity extends BlockEntity {
 
     private String stationId = "";
     private String chineseName = "";
+    private java.util.List<String> selectedStations = new java.util.ArrayList<>();
+    private String selectedPresetToken = "";
 
     public BroadcastHostBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.BROADCAST_HOST_BE.get(), pos, state);
@@ -35,11 +37,36 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    public java.util.List<String> getSelectedStations() {
+        return java.util.List.copyOf(selectedStations);
+    }
+
+    public void setSelectedStations(java.util.List<String> selectedStations) {
+        this.selectedStations = selectedStations == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(selectedStations);
+        setChanged();
+    }
+
+    public String getSelectedPresetToken() {
+        return selectedPresetToken;
+    }
+
+    public void setSelectedPresetToken(String selectedPresetToken) {
+        this.selectedPresetToken = selectedPresetToken == null ? "" : selectedPresetToken;
+        setChanged();
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putString("StationId", this.stationId);
         tag.putString("ChineseName", this.chineseName);
+        
+        net.minecraft.nbt.ListTag stationsList = new net.minecraft.nbt.ListTag();
+        for (String s : this.selectedStations) {
+            stationsList.add(net.minecraft.nbt.StringTag.valueOf(s));
+        }
+        tag.put("SelectedStations", stationsList);
+        tag.putString("SelectedPresetToken", this.selectedPresetToken);
     }
 
     @Override
@@ -47,6 +74,15 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         this.stationId = tag.getString("StationId");
         this.chineseName = tag.getString("ChineseName");
+        
+        this.selectedStations.clear();
+        if (tag.contains("SelectedStations", 9)) {
+            net.minecraft.nbt.ListTag stationsList = tag.getList("SelectedStations", 8);
+            for (int i = 0; i < stationsList.size(); i++) {
+                this.selectedStations.add(stationsList.getString(i));
+            }
+        }
+        this.selectedPresetToken = tag.getString("SelectedPresetToken");
     }
 
     @Override

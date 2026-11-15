@@ -32,7 +32,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class BroadcastHostScreen extends Screen {
 
     private static final int PAGE_SIZE = 6;
-    private static final int PRESET_PAGE_SIZE = 6;
+    private static final int PRESET_PAGE_SIZE = 12; // 更紧凑的文件列表
     private static final int SCREEN_BG = 0xFF0B0B0F;
     private static final int PANEL_BG = 0xFF14161C;
     private static final int PANEL_BORDER = 0xFF3A3F4A;
@@ -275,17 +275,10 @@ public class BroadcastHostScreen extends Screen {
             .bounds(x2 + rightW - 68, audioY, 60, 20).build(TerminalButton::new));
 
         int listY = audioY + 34;
-        for (int i = 0; i < PRESET_PAGE_SIZE; i++) {
-            final int row = i;
-            Button btn = TerminalButton.builder(Component.empty(), b -> selectPreset(row))
-                .bounds(x2 + 8, listY + i * 22, rightW - 16, 20).build(TerminalButton::new);
-            this.presetBtns.add(btn);
-            this.addRenderableWidget(btn);
-        }
         this.presetPrevBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.presetPage--; refreshWidgets(); })
-            .bounds(x2 + 8, listY + PRESET_PAGE_SIZE * 22 + 4, 24, 20).build(TerminalButton::new));
+            .bounds(x2 + 8, listY + PRESET_PAGE_SIZE * 12 + 4, 24, 20).build(TerminalButton::new));
         this.presetNextBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.presetPage++; refreshWidgets(); })
-            .bounds(x2 + rightW - 32, listY + PRESET_PAGE_SIZE * 22 + 4, 24, 20).build(TerminalButton::new));
+            .bounds(x2 + rightW - 32, listY + PRESET_PAGE_SIZE * 12 + 4, 24, 20).build(TerminalButton::new));
 
         int controlY = y + height - 34;
         this.playBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("▶ 即点即播"), btn -> play())
@@ -332,7 +325,10 @@ public class BroadcastHostScreen extends Screen {
         this.hostStationId = stationId;
         this.hostChineseName = chineseName;
         this.selectedStationPage1 = "";
-        this.selectedStationsPage2.removeIf(station -> !station.contains(this.hostStationId));
+        
+        final String lowerHostId = this.hostStationId.toLowerCase(java.util.Locale.ROOT);
+        this.selectedStationsPage2.removeIf(station -> !station.toLowerCase(java.util.Locale.ROOT).contains(lowerHostId));
+        
         this.status = manual ? "正在保存配置..." : "正在自动保存配置...";
         PacketDistributor.sendToServer(new BroadcastHostUpdateConfigPacket(
             this.hostPos,
@@ -359,15 +355,35 @@ public class BroadcastHostScreen extends Screen {
         this.selectedStationsPage2.addAll(packet.selectedStations());
         this.selectedPresetToken = this.savedSelectedPresetToken;
         this.suppressHostResponders = true;
-        if (this.hostStationIdBox != null)
+        if (this.hostStationIdBox != null && !this.hostStationIdBox.isFocused())
             this.hostStationIdBox.setValue(this.hostStationId);
-        if (this.hostChineseNameBox != null)
+        if (this.hostChineseNameBox != null && !this.hostChineseNameBox.isFocused())
             this.hostChineseNameBox.setValue(this.hostChineseName);
-        if (this.audioUrlBox != null)
+        if (this.audioUrlBox != null && !this.audioUrlBox.isFocused())
             this.audioUrlBox.setValue(this.savedRemoteAudioUrl);
         this.suppressHostResponders = false;
         this.status = packet.notice();
         refreshWidgets();
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.currentTab == Tab.PLAYBACK) {
+            int y = 72;
+            int leftW = 150;
+            int x1 = 20;
+            int x2 = x1 + leftW + 16;
+            int rightW = this.width - x2 - 20;
+            int audioY = y + 48;
+            int listY = audioY + 34;
+
+            if (mouseX >= x2 + 8 && mouseX <= x2 + rightW - 8 && mouseY >= listY && mouseY < listY + PRESET_PAGE_SIZE * 12) {
+                int row = ((int) mouseY - listY) / 12;
+                selectPreset(row);
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
@@ -443,7 +459,28 @@ public class BroadcastHostScreen extends Screen {
         gui.drawString(this.font, "库版本: " + (this.audioVersion.isEmpty() ? "未同步" : this.audioVersion), x2 + 110, y + 56, TEXT_DIM, false);
 
         renderButtons(gui, this.p2StationBtns, mouseX, mouseY, partialTick);
-        renderButtons(gui, this.presetBtns, mouseX, mouseY, partialTick);
+
+        // 渲染 preset 文件列表
+        int listY = y + 82;
+        int start = this.presetPage * PRESET_PAGE_SIZE;
+        for (int i = 0; i < PRESET_PAGE_SIZE; i++) {
+            int index = start + i;
+            if (index >= this.presetTokens.size()) break;
+            String token = this.presetTokens.get(index);
+            int rowY = listY + i * 12;
+            
+            boolean hovered = mouseX >= x2 + 8 && mouseX <= x2 + rightW - 8 && mouseY >= rowY && mouseY < rowY + 12;
+            boolean selected = token.equals(currentPresetToken());
+
+            if (selected) {
+                gui.fill(x2 + 8, rowY, x2 + rightW - 8, rowY + 12, 0x40E0A040); // 选中高亮
+            } else if (hovered) {
+                gui.fill(x2 + 8, rowY, x2 + rightW - 8, rowY + 12, 0x408A8F9A); // 悬停高亮
+            }
+
+            gui.drawString(this.font, (selected ? "▶ " : "  ") + token + ".wav", x2 + 12, rowY + 2, selected ? TEXT_WARN : TEXT_MAIN, false);
+        }
+
         this.p2StationPrev.render(gui, mouseX, mouseY, partialTick);
         this.p2StationNext.render(gui, mouseX, mouseY, partialTick);
         this.audioUrlBox.render(gui, mouseX, mouseY, partialTick);
@@ -511,7 +548,7 @@ public class BroadcastHostScreen extends Screen {
         List<String> stations = getFilteredStations();
         if (!stations.contains(this.selectedStationPage1))
             this.selectedStationPage1 = "";
-        this.selectedStationsPage2.removeIf(station -> !stations.contains(station));
+        // 不要在这里清理 selectedStationsPage2，因为过滤列表变化不代表用户的选择要被强制清除
 
         if (isP1) {
             this.p1StationPage = clampPage(this.p1StationPage, stations.size(), PAGE_SIZE);
@@ -548,8 +585,6 @@ public class BroadcastHostScreen extends Screen {
             this.presetTokens = lookupPresets(this.audioTokens);
             ensureSelectedPreset();
             this.presetPage = clampPage(this.presetPage, this.presetTokens.size(), PRESET_PAGE_SIZE);
-            applyTextPage(this.presetBtns, this.presetTokens, this.presetPage, PRESET_PAGE_SIZE,
-                token -> Component.literal((token.equals(currentPresetToken()) ? "> " : "  ") + token));
             setPager(this.presetPrevBtn, this.presetNextBtn, this.presetPage, this.presetTokens.size(), PRESET_PAGE_SIZE);
         }
     }
@@ -605,8 +640,9 @@ public class BroadcastHostScreen extends Screen {
         String filter = this.hostStationIdBox != null ? this.hostStationIdBox.getValue().trim() : this.hostStationId;
         if (filter.isEmpty())
             return List.of();
+        String lowerFilter = filter.toLowerCase(java.util.Locale.ROOT);
         return this.allCreateStations.stream()
-            .filter(station -> station.contains(filter))
+            .filter(station -> station.toLowerCase(java.util.Locale.ROOT).contains(lowerFilter))
             .toList();
     }
 
@@ -759,11 +795,13 @@ public class BroadcastHostScreen extends Screen {
     private void ensureSelectedPreset() {
         this.presetTokens = lookupPresets(this.audioTokens);
         if (this.presetTokens.isEmpty()) {
-            this.selectedPresetToken = "";
             return;
         }
-        if (!this.presetTokens.contains(this.selectedPresetToken))
-            this.selectedPresetToken = this.presetTokens.get(0);
+        if (this.selectedPresetToken.isEmpty() || !this.presetTokens.contains(this.selectedPresetToken)) {
+            this.selectedPresetToken = this.presetTokens.contains(this.savedSelectedPresetToken) 
+                ? this.savedSelectedPresetToken 
+                : this.presetTokens.get(0);
+        }
     }
 
     private String currentPresetToken() {
