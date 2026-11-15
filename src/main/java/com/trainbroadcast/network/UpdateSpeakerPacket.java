@@ -3,6 +3,7 @@ package com.trainbroadcast.network;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.TrainBroadcast;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 
@@ -83,10 +84,22 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
                     break;
             }
 
+            List<String> previousStations = List.copyOf(be.getBoundStations());
             be.setCustomName(payload.customName());
             be.setBoundStations(stations);
             be.setCoverage(payload.corner1(), payload.corner2());
             level.sendBlockUpdated(payload.pos(), be.getBlockState(), be.getBlockState(), 3);
+
+            for (String stationId : BroadcastHostProfileManager.INSTANCE.stationIds()) {
+                boolean related = stations.stream().anyMatch(station -> station.contains(stationId))
+                    || previousStations.stream().anyMatch(station -> station.contains(stationId));
+                if (related) {
+                    BroadcastHostProfileManager.HostProfile profile =
+                        BroadcastHostProfileManager.INSTANCE.getProfile(stationId);
+                    BroadcastHostProfileManager.INSTANCE.saveSnapshot(
+                        player.getServer(), stationId, profile == null ? "" : profile.chineseName);
+                }
+            }
         });
     }
 }

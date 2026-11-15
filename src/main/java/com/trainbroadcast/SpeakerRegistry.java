@@ -82,6 +82,28 @@ public final class SpeakerRegistry {
         return result;
     }
 
+    /** All loaded speakers currently present on this server, including unbound ones. */
+    public static List<SpeakerBlockEntity> getLoadedSpeakers(MinecraftServer server) {
+        if (server == null)
+            return List.of();
+        List<SpeakerBlockEntity> result = new ArrayList<>();
+        for (SpeakerBlockEntity be : ALL) {
+            if (be.isRemoved())
+                continue;
+            if (be.getLevel() instanceof ServerLevel level && level.getServer() == server)
+                result.add(be);
+        }
+        result.sort((a, b) -> {
+            ServerLevel levelA = (ServerLevel) a.getLevel();
+            ServerLevel levelB = (ServerLevel) b.getLevel();
+            int dimension = levelA.dimension().location().toString()
+                .compareTo(levelB.dimension().location().toString());
+            return dimension != 0 ? dimension
+                : Long.compare(a.getBlockPos().asLong(), b.getBlockPos().asLong());
+        });
+        return result;
+    }
+
     /** Finds a registered speaker without loading its chunk. */
     public static SpeakerBlockEntity findLoaded(MinecraftServer server, ResourceLocation dimension, BlockPos pos) {
         for (SpeakerBlockEntity be : ALL) {

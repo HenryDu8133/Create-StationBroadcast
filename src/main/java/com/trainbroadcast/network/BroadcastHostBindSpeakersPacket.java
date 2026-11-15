@@ -5,9 +5,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.SpeakerRegistry;
 import com.trainbroadcast.TrainBroadcast;
 import com.trainbroadcast.block.SpeakerBlockEntity;
+import com.trainbroadcast.block.entity.BroadcastHostBlockEntity;
 
 import io.netty.handler.codec.DecoderException;
 
@@ -106,6 +108,11 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
         }
 
         String action = packet.remove() ? "解绑" : "绑定";
+        if (operator.level().getBlockEntity(packet.hostPos()) instanceof BroadcastHostBlockEntity hostBe
+                && !hostBe.getStationId().isBlank()) {
+            BroadcastHostProfileManager.INSTANCE.saveSnapshot(
+                operator.server, hostBe.getStationId(), hostBe.getChineseName());
+        }
         operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
             action + "完成：已处理 " + changed + " 个音箱，目标站点 " + station), true);
     }

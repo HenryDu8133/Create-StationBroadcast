@@ -2,6 +2,7 @@ package com.trainbroadcast.network;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -103,7 +104,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             return;
         }
 
-        List<SpeakerBlockEntity> speakers = new ArrayList<>();
+        Map<String, SpeakerBlockEntity> resolvedSpeakers = new LinkedHashMap<>();
         Set<String> seen = new HashSet<>();
         for (SpeakerTarget target : packet.targets()) {
             String key = target.dimension() + "|" + target.pos().asLong();
@@ -112,8 +113,15 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             SpeakerBlockEntity speaker = SpeakerRegistry.findLoaded(
                 operator.server, target.dimension(), target.pos());
             if (speaker != null && stations.stream().anyMatch(speaker::isBoundTo))
-                speakers.add(speaker);
+                resolvedSpeakers.put(key, speaker);
         }
+        for (String station : stations) {
+            for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(station)) {
+                String key = speaker.getLevel().dimension().location() + "|" + speaker.getBlockPos().asLong();
+                resolvedSpeakers.putIfAbsent(key, speaker);
+            }
+        }
+        List<SpeakerBlockEntity> speakers = new ArrayList<>(resolvedSpeakers.values());
 
         List<String> tokens = List.of(audioToken);
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();

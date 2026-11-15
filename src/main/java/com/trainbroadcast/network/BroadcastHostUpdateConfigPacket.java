@@ -1,5 +1,6 @@
 package com.trainbroadcast.network;
 
+import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.TrainBroadcast;
 import com.trainbroadcast.block.entity.BroadcastHostBlockEntity;
 
@@ -47,11 +48,16 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
             
             BlockEntity be = level.getBlockEntity(packet.pos());
             if (be instanceof BroadcastHostBlockEntity hostBe) {
-                hostBe.setStationId(packet.stationId());
-                hostBe.setChineseName(packet.chineseName());
+                BroadcastHostProfileManager.AppliedProfile applied =
+                    BroadcastHostProfileManager.INSTANCE.applyProfileToHost(
+                        player.getServer(), hostBe, packet.stationId(), packet.chineseName());
                 level.sendBlockUpdated(packet.pos(), be.getBlockState(), be.getBlockState(), 3);
                 PacketDistributor.sendToPlayer((net.minecraft.server.level.ServerPlayer) player,
-                    new BroadcastHostConfigDataPacket(packet.pos(), hostBe.getStationId(), hostBe.getChineseName(), "配置已保存"));
+                    new BroadcastHostConfigDataPacket(
+                        packet.pos(),
+                        applied.stationId,
+                        applied.chineseName,
+                        applied.reusedExistingProfile ? "已读取同编号主机配置并同步到音箱" : "配置已保存到站点配置文件"));
             }
         });
     }

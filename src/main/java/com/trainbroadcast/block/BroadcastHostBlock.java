@@ -1,6 +1,7 @@
 package com.trainbroadcast.block;
 
 import com.mojang.serialization.MapCodec;
+import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.CreateStationResolver;
 import com.trainbroadcast.ModBlocks;
 import com.trainbroadcast.SpeakerRegistry;
@@ -77,8 +78,10 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         String hostStationId = "";
         String hostChineseName = "";
         if (level.getBlockEntity(pos) instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity be) {
-            hostStationId = be.getStationId();
-            hostChineseName = be.getChineseName();
+            BroadcastHostProfileManager.AppliedProfile applied =
+                BroadcastHostProfileManager.INSTANCE.refreshHostFromProfile(serverPlayer.server, be);
+            hostStationId = applied.stationId;
+            hostChineseName = applied.chineseName;
         }
         
         var entries = SpeakerRegistry.getConfiguredSpeakers(serverPlayer.server).stream()
