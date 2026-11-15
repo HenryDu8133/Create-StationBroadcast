@@ -101,6 +101,25 @@ public final class AnnouncementSequencer {
         job = null;
     }
 
+    public static synchronized boolean isPlaying() {
+        return job != null && !job.isFinished();
+    }
+
+    public static synchronized float getProgress() {
+        if (job == null || job.isFinished()) return 0.0F;
+        float total = 0.0F;
+        boolean hasUnknown = false;
+        for (float d : job.durations) {
+            if (d > 0.0F) {
+                total += d;
+            } else {
+                hasUnknown = true;
+            }
+        }
+        if (total <= 0.0F && hasUnknown) return -1.0F; // Unknown duration
+        return Math.min(1.0F, Math.max(0.0F, job.ownElapsedSeconds() / total));
+    }
+
     private static void stop(Minecraft mc) {
         if (job != null) job.stopClip();
     }
@@ -240,7 +259,7 @@ public final class AnnouncementSequencer {
                 } else {
                     this.eofTailTicks = -1;
                 }
-                if (this.ticksInClip > (int) ((duration + 8.0F) * 20.0F)) {
+                if (this.durations[this.index] > 0.0F && this.ticksInClip > (int) ((duration + 8.0F) * 20.0F)) {
                     advance(); // channel died without reporting EOF (device lost, …)
                 }
             } else if (this.ticksInClip > START_GRACE_TICKS) {

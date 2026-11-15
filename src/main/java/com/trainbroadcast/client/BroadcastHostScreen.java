@@ -70,6 +70,8 @@ public class BroadcastHostScreen extends Screen {
     private String savedSelectedPresetToken;
     private String status = "";
     private Tab currentTab = Tab.ALLOCATION;
+    private int topologyScroll = 0;
+    private int trainStatusScroll = 0;
 
     private String selectedStationPage1 = "";
     private int p1StationPage = 0;
@@ -367,6 +369,20 @@ public class BroadcastHostScreen extends Screen {
     }
 
     @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.currentTab == Tab.TOPOLOGY) {
+            this.topologyScroll -= (int) (scrollY * 10);
+            this.topologyScroll = Math.max(0, this.topologyScroll);
+            return true;
+        } else if (this.currentTab == Tab.TRAIN_STATUS) {
+            this.trainStatusScroll -= (int) (scrollY * 10);
+            this.trainStatusScroll = Math.max(0, this.trainStatusScroll);
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (this.currentTab == Tab.PLAYBACK) {
             int y = 72;
@@ -489,25 +505,101 @@ public class BroadcastHostScreen extends Screen {
         this.presetNextBtn.render(gui, mouseX, mouseY, partialTick);
         this.playBtn.render(gui, mouseX, mouseY, partialTick);
         this.stopBtn.render(gui, mouseX, mouseY, partialTick);
+
+        if (AnnouncementSequencer.isPlaying()) {
+            float progress = AnnouncementSequencer.getProgress();
+            int controlY = y + height - 34;
+            int barY = controlY - 10;
+            gui.fill(x2 + 8, barY, x2 + rightW - 8, barY + 4, 0xFF1E222B);
+            if (progress >= 0.0F) {
+                gui.fill(x2 + 8, barY, x2 + 8 + (int)((rightW - 16) * progress), barY + 4, 0xFFE0A040);
+            } else {
+                long time = net.minecraft.Util.getMillis();
+                int offset = (int) ((time / 10L) % (rightW - 16));
+                int w = 20;
+                int startX = x2 + 8 + offset;
+                if (startX + w > x2 + rightW - 8) {
+                    gui.fill(startX, barY, x2 + rightW - 8, barY + 4, 0xFFE0A040);
+                    gui.fill(x2 + 8, barY, x2 + 8 + (startX + w - (x2 + rightW - 8)), barY + 4, 0xFFE0A040);
+                } else {
+                    gui.fill(startX, barY, startX + w, barY + 4, 0xFFE0A040);
+                }
+            }
+        }
     }
 
     private void renderTopologyPage(GuiGraphics gui, int y, int height) {
         drawPanel(gui, 20, y, this.width - 40, height);
-        gui.drawString(this.font, "拓补图", 30, y + 10, TEXT_MAIN, false);
-        gui.drawString(this.font, "后续会在这里按站点 -> 音箱的关系绘制节点和连线，并标注在线/离线状态。", 30, y + 30, TEXT_DIM, false);
-        gui.drawString(this.font, "当前已识别站点: " + getFilteredStations().size(), 30, y + 56, TEXT_GREEN, false);
-        gui.drawString(this.font, "当前已识别音箱: " + this.speakers.size(), 30, y + 72, TEXT_GREEN, false);
+        gui.enableScissor(22, y + 2, this.width - 22, y + height - 2);
+
+        int rowY = y + 10 - this.topologyScroll;
+        gui.drawString(this.font, "网络拓补图", 30, rowY, TEXT_WARN, false);
+        rowY += 20;
+
+        List<String> stations = getFilteredStations();
+        if (stations.isEmpty()) {
+            gui.drawString(this.font, "当前无匹配站点", 30, rowY, TEXT_DIM, false);
+        } else {
+            for (String station : stations) {
+                gui.drawString(this.font, "▼ 站点: " + station, 30, rowY, TEXT_GREEN, false);
+                rowY += 16;
+                
+                boolean hasSpeaker = false;
+                for (BroadcastHostOpenPacket.SpeakerEntry speaker : this.speakers) {
+                    if (containsIgnoreCase(speaker.stations(), station)) {
+                        hasSpeaker = true;
+                        String name = speaker.customName() != null && !speaker.customName().isBlank() ? " - " + speaker.customName() : "";
+                        int dx = speaker.maxCorner().getX() - speaker.minCorner().getX() + 1;
+                        int dy = speaker.maxCorner().getY() - speaker.minCorner().getY() + 1;
+                        int dz = speaker.maxCorner().getZ() - speaker.minCorner().getZ() + 1;
+                        String text = String.format("  └─ 音箱 [%d, %d, %d]%s (范围: %dx%dx%d)", 
+                            speaker.pos().getX(), speaker.pos().getY(), speaker.pos().getZ(), name, dx, dy, dz);
+                        gui.drawString(this.font, text, 30, rowY, TEXT_MAIN, false);
+                        rowY += 14;
+                    }
+                }
+                if (!hasSpeaker) {
+                    gui.drawString(this.font, "  └─ (无绑定音箱)", 30, rowY, TEXT_DIM, false);
+                    rowY += 14;
+                }
+                rowY += 6;
+            }
+        }
+
+        gui.disableScissor();
+        
+        // 限制最大滚动高度
+        int contentHeight = rowY + this.topologyScroll - y;
+        int maxScroll = Math.max(0, contentHeight - height + 20);
+        this.topologyScroll = Math.min(this.topologyScroll, maxScroll);
     }
 
     private void renderTrainStatusPage(GuiGraphics gui, int y, int height) {
         drawPanel(gui, 20, y, this.width - 40, height);
-        gui.drawString(this.font, "各站点列车运行状态", 30, y + 10, TEXT_MAIN, false);
-        gui.drawString(this.font, "后续会在这里列出当前筛选站点的进站、待发、晚点和通过状态。", 30, y + 30, TEXT_DIM, false);
-        int rowY = y + 60;
-        for (String station : paginate(getFilteredStations(), 0, Math.min(8, getFilteredStations().size()))) {
-            gui.drawString(this.font, "- " + station + "  状态待接入", 30, rowY, TEXT_DIM, false);
+        gui.enableScissor(22, y + 2, this.width - 22, y + height - 2);
+
+        int rowY = y + 10 - this.trainStatusScroll;
+        gui.drawString(this.font, "各站点列车运行状态", 30, rowY, TEXT_MAIN, false);
+        gui.drawString(this.font, "后续会在这里列出当前筛选站点的进站、待发、晚点和通过状态。", 30, rowY + 20, TEXT_DIM, false);
+        rowY += 50;
+
+        List<String> stations = getFilteredStations();
+        if (stations.isEmpty()) {
+            gui.drawString(this.font, "当前无匹配站点", 30, rowY, TEXT_DIM, false);
             rowY += 16;
+        } else {
+            for (String station : stations) {
+                gui.drawString(this.font, "▶ " + station, 30, rowY, TEXT_MAIN, false);
+                gui.drawString(this.font, "暂无列车数据 (Create API 待接入)", 150, rowY, TEXT_DIM, false);
+                rowY += 16;
+            }
         }
+
+        gui.disableScissor();
+
+        int contentHeight = rowY + this.trainStatusScroll - y;
+        int maxScroll = Math.max(0, contentHeight - height + 20);
+        this.trainStatusScroll = Math.min(this.trainStatusScroll, maxScroll);
     }
 
     private static void renderButtons(GuiGraphics gui, List<Button> buttons, int mouseX, int mouseY, float partialTick) {
@@ -703,7 +795,7 @@ public class BroadcastHostScreen extends Screen {
         int replaceIndex = this.speakers.indexOf(entry);
         if (replaceIndex >= 0) {
             this.speakers.set(replaceIndex, new BroadcastHostOpenPacket.SpeakerEntry(
-                entry.dimension(), entry.pos(), entry.customName(), updatedStations));
+                entry.dimension(), entry.pos(), entry.customName(), updatedStations, entry.minCorner(), entry.maxCorner()));
         }
         refreshWidgets();
     }

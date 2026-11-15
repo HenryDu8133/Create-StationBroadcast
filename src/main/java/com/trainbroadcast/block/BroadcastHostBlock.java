@@ -110,7 +110,9 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
             .map(be -> new BroadcastHostOpenPacket.SpeakerEntry(
                 be.getLevel().dimension().location(), be.getBlockPos(),
                 be.getCustomName(),
-                java.util.List.copyOf(be.getBoundStations())))
+                java.util.List.copyOf(be.getBoundStations()),
+                be.getMinCorner() == null ? be.getBlockPos() : be.getMinCorner(),
+                be.getMaxCorner() == null ? be.getBlockPos() : be.getMaxCorner()))
             .toList();
         var createStations = CreateStationResolver.collectStationNames(serverPlayer.server);
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
