@@ -1,11 +1,11 @@
 {
   "textures": {
-    "side_wood": "trainbroadcast:block/mixer_side_wood",
+    "side_wood": "trainbroadcast:block/mixer_side_metal",
     "front": "trainbroadcast:block/mixer_front",
     "back": "trainbroadcast:block/mixer_back",
     "top": "trainbroadcast:block/mixer_top",
     "meter": "trainbroadcast:block/mixer_meter",
-    "particle": "trainbroadcast:block/mixer_side_wood"
+    "particle": "trainbroadcast:block/mixer_side_metal"
   },
   "elements": [
     {
