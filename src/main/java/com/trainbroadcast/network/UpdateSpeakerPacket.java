@@ -97,7 +97,11 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
                     BroadcastHostProfileManager.HostProfile profile =
                         BroadcastHostProfileManager.INSTANCE.getProfile(stationId);
                     BroadcastHostProfileManager.INSTANCE.saveSnapshot(
-                        player.getServer(), stationId, profile == null ? "" : profile.chineseName);
+                        player.getServer(), stationId,
+                        profile == null ? "" : profile.chineseName,
+                        profile == null ? "" : profile.sourceUrl,
+                        profile == null ? List.of() : profile.selectedStations,
+                        profile == null ? "" : profile.selectedPresetToken);
                 }
             }
         });

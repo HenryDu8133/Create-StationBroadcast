@@ -77,11 +77,18 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
             
         String hostStationId = "";
         String hostChineseName = "";
+        String sourceUrl = RemoteAudioIndexManager.sourceUrl();
+        java.util.List<String> selectedStations = java.util.List.of();
+        String selectedPresetToken = "";
         if (level.getBlockEntity(pos) instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity be) {
             BroadcastHostProfileManager.AppliedProfile applied =
                 BroadcastHostProfileManager.INSTANCE.refreshHostFromProfile(serverPlayer.server, be);
             hostStationId = applied.stationId;
             hostChineseName = applied.chineseName;
+            if (!applied.sourceUrl.isBlank())
+                sourceUrl = applied.sourceUrl;
+            selectedStations = applied.selectedStations;
+            selectedPresetToken = applied.selectedPresetToken;
         }
         
         var entries = SpeakerRegistry.getConfiguredSpeakers(serverPlayer.server).stream()
@@ -92,6 +99,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
             .toList();
         var createStations = CreateStationResolver.collectStationNames(serverPlayer.server);
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
-            pos, entries, createStations, RemoteAudioIndexManager.sourceUrl(), serverPlayer.hasPermissions(2), hostStationId, hostChineseName));
+            pos, entries, createStations, sourceUrl, serverPlayer.hasPermissions(2),
+            hostStationId, hostChineseName, selectedStations, selectedPresetToken));
     }
 }

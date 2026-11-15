@@ -63,6 +63,9 @@ public class BroadcastHostScreen extends Screen {
 
     private String hostStationId;
     private String hostChineseName;
+    private String savedRemoteAudioUrl;
+    private final Set<String> savedSelectedStations = new LinkedHashSet<>();
+    private String savedSelectedPresetToken;
     private String status = "";
     private Tab currentTab = Tab.ALLOCATION;
 
@@ -116,6 +119,11 @@ public class BroadcastHostScreen extends Screen {
         this.canConfigureRemoteAudio = packet.canConfigureRemoteAudio();
         this.hostStationId = packet.hostStationId() == null ? "" : packet.hostStationId();
         this.hostChineseName = packet.hostChineseName() == null ? "" : packet.hostChineseName();
+        this.savedRemoteAudioUrl = this.remoteAudioUrl == null ? "" : this.remoteAudioUrl;
+        this.savedSelectedStations.addAll(packet.selectedStations());
+        this.savedSelectedPresetToken = packet.selectedPresetToken() == null ? "" : packet.selectedPresetToken();
+        this.selectedStationsPage2.addAll(packet.selectedStations());
+        this.selectedPresetToken = this.savedSelectedPresetToken;
 
         LinkedHashSet<String> stations = new LinkedHashSet<>(packet.createStations());
         if (stations.isEmpty()) {
@@ -308,7 +316,13 @@ public class BroadcastHostScreen extends Screen {
             return;
         String stationId = this.hostStationIdBox.getValue().trim();
         String chineseName = this.hostChineseNameBox.getValue().trim();
-        if (stationId.equals(this.hostStationId) && chineseName.equals(this.hostChineseName))
+        String sourceUrl = currentAudioSourceUrl();
+        String selectedPreset = this.selectedPresetToken == null ? "" : this.selectedPresetToken;
+        if (stationId.equals(this.hostStationId)
+            && chineseName.equals(this.hostChineseName)
+            && sourceUrl.equals(this.savedRemoteAudioUrl)
+            && this.savedSelectedStations.equals(this.selectedStationsPage2)
+            && selectedPreset.equals(this.savedSelectedPresetToken))
             return;
 
         this.hostStationId = stationId;
@@ -316,7 +330,13 @@ public class BroadcastHostScreen extends Screen {
         this.selectedStationPage1 = "";
         this.selectedStationsPage2.removeIf(station -> !station.contains(this.hostStationId));
         this.status = manual ? "正在保存配置..." : "正在自动保存配置...";
-        PacketDistributor.sendToServer(new BroadcastHostUpdateConfigPacket(this.hostPos, this.hostStationId, this.hostChineseName));
+        PacketDistributor.sendToServer(new BroadcastHostUpdateConfigPacket(
+            this.hostPos,
+            this.hostStationId,
+            this.hostChineseName,
+            sourceUrl,
+            List.copyOf(this.selectedStationsPage2),
+            selectedPreset));
         refreshWidgets();
     }
 
@@ -325,11 +345,20 @@ public class BroadcastHostScreen extends Screen {
             return;
         this.hostStationId = packet.stationId() == null ? "" : packet.stationId();
         this.hostChineseName = packet.chineseName() == null ? "" : packet.chineseName();
+        this.savedRemoteAudioUrl = packet.sourceUrl() == null ? "" : packet.sourceUrl();
+        this.savedSelectedStations.clear();
+        this.savedSelectedStations.addAll(packet.selectedStations());
+        this.savedSelectedPresetToken = packet.selectedPresetToken() == null ? "" : packet.selectedPresetToken();
+        this.selectedStationsPage2.clear();
+        this.selectedStationsPage2.addAll(packet.selectedStations());
+        this.selectedPresetToken = this.savedSelectedPresetToken;
         this.suppressHostResponders = true;
         if (this.hostStationIdBox != null)
             this.hostStationIdBox.setValue(this.hostStationId);
         if (this.hostChineseNameBox != null)
             this.hostChineseNameBox.setValue(this.hostChineseName);
+        if (this.audioUrlBox != null)
+            this.audioUrlBox.setValue(this.savedRemoteAudioUrl);
         this.suppressHostResponders = false;
         this.status = packet.notice();
         refreshWidgets();
@@ -636,6 +665,7 @@ public class BroadcastHostScreen extends Screen {
             String station = stations.get(index);
             if (!this.selectedStationsPage2.add(station))
                 this.selectedStationsPage2.remove(station);
+            flushHostConfigSave(false);
             refreshWidgets();
         }
     }
@@ -644,6 +674,7 @@ public class BroadcastHostScreen extends Screen {
         int index = this.presetPage * PRESET_PAGE_SIZE + row;
         if (index < this.presetTokens.size()) {
             this.selectedPresetToken = this.presetTokens.get(index);
+            flushHostConfigSave(false);
             refreshWidgets();
         }
     }
@@ -709,6 +740,7 @@ public class BroadcastHostScreen extends Screen {
             if (this.audioUrlBox != null)
                 this.audioUrlBox.setValue(packet.sourceUrl());
             ensureSelectedPreset();
+            flushHostConfigSave(false);
             if (!this.presetTokens.isEmpty())
                 this.status = "已识别 " + this.presetTokens.size() + " 个 preset 音频";
         } else {
@@ -758,6 +790,12 @@ public class BroadcastHostScreen extends Screen {
         return speaker.customName() != null && !speaker.customName().isBlank()
             ? speaker.customName()
             : speaker.pos().toShortString();
+    }
+
+    private String currentAudioSourceUrl() {
+        if (this.audioUrlBox != null)
+            return this.audioUrlBox.getValue().trim();
+        return this.savedRemoteAudioUrl == null ? "" : this.savedRemoteAudioUrl.trim();
     }
 
     private static List<String> lookupPresets(Map<String, List<String>> categorizedTokens) {

@@ -16,7 +16,14 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, String chineseName) implements CustomPacketPayload {
+import java.util.ArrayList;
+import java.util.List;
+
+public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, String chineseName,
+                                              String sourceUrl, List<String> selectedStations,
+                                              String selectedPresetToken) implements CustomPacketPayload {
+
+    private static final int MAX_SELECTED_STATIONS = 64;
 
     public static final Type<BroadcastHostUpdateConfigPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_update_config"));
@@ -28,10 +35,24 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
         buf.writeBlockPos(packet.pos());
         buf.writeUtf(packet.stationId(), 256);
         buf.writeUtf(packet.chineseName(), 256);
+        buf.writeUtf(packet.sourceUrl(), 512);
+        buf.writeVarInt(packet.selectedStations().size());
+        for (String station : packet.selectedStations())
+            buf.writeUtf(station, 128);
+        buf.writeUtf(packet.selectedPresetToken(), 256);
     }
 
     private static BroadcastHostUpdateConfigPacket decode(RegistryFriendlyByteBuf buf) {
-        return new BroadcastHostUpdateConfigPacket(buf.readBlockPos(), buf.readUtf(256), buf.readUtf(256));
+        BlockPos pos = buf.readBlockPos();
+        String stationId = buf.readUtf(256);
+        String chineseName = buf.readUtf(256);
+        String sourceUrl = buf.readUtf(512);
+        int count = Math.max(0, Math.min(buf.readVarInt(), MAX_SELECTED_STATIONS));
+        List<String> selectedStations = new ArrayList<>(count);
+        for (int i = 0; i < count; i++)
+            selectedStations.add(buf.readUtf(128));
+        String selectedPresetToken = buf.readUtf(256);
+        return new BroadcastHostUpdateConfigPacket(pos, stationId, chineseName, sourceUrl, selectedStations, selectedPresetToken);
     }
 
     @Override
@@ -50,13 +71,17 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
             if (be instanceof BroadcastHostBlockEntity hostBe) {
                 BroadcastHostProfileManager.AppliedProfile applied =
                     BroadcastHostProfileManager.INSTANCE.applyProfileToHost(
-                        player.getServer(), hostBe, packet.stationId(), packet.chineseName());
+                        player.getServer(), hostBe, packet.stationId(), packet.chineseName(),
+                        packet.sourceUrl(), packet.selectedStations(), packet.selectedPresetToken());
                 level.sendBlockUpdated(packet.pos(), be.getBlockState(), be.getBlockState(), 3);
                 PacketDistributor.sendToPlayer((net.minecraft.server.level.ServerPlayer) player,
                     new BroadcastHostConfigDataPacket(
                         packet.pos(),
                         applied.stationId,
                         applied.chineseName,
+                        applied.sourceUrl,
+                        applied.selectedStations,
+                        applied.selectedPresetToken,
                         applied.reusedExistingProfile ? "已读取同编号主机配置并同步到音箱" : "配置已保存到站点配置文件"));
             }
         });

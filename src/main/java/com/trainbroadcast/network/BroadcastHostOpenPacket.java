@@ -17,12 +17,14 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speakers,
                                       List<String> createStations, String remoteAudioUrl, boolean canConfigureRemoteAudio,
-                                      String hostStationId, String hostChineseName)
+                                      String hostStationId, String hostChineseName,
+                                      List<String> selectedStations, String selectedPresetToken)
         implements CustomPacketPayload {
 
     private static final int MAX_SPEAKERS = 4096;
     private static final int MAX_STATIONS_PER_SPEAKER = 32;
     private static final int MAX_CREATE_STATIONS = 1024;
+    private static final int MAX_SELECTED_STATIONS = 256;
 
     public static final Type<BroadcastHostOpenPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_open"));
@@ -33,6 +35,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
     public BroadcastHostOpenPacket {
         speakers = List.copyOf(speakers);
         createStations = List.copyOf(createStations);
+        selectedStations = List.copyOf(selectedStations);
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, BroadcastHostOpenPacket packet) {
@@ -41,6 +44,10 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         buf.writeBoolean(packet.canConfigureRemoteAudio());
         buf.writeUtf(packet.hostStationId(), 256);
         buf.writeUtf(packet.hostChineseName(), 256);
+        buf.writeVarInt(packet.selectedStations().size());
+        for (String station : packet.selectedStations())
+            buf.writeUtf(station, 128);
+        buf.writeUtf(packet.selectedPresetToken(), 256);
         buf.writeVarInt(packet.createStations().size());
         for (String station : packet.createStations())
             buf.writeUtf(station, 128);
@@ -61,6 +68,11 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         boolean canConfigureRemoteAudio = buf.readBoolean();
         String hostStationId = buf.readUtf(256);
         String hostChineseName = buf.readUtf(256);
+        int selectedStationCount = readCount(buf, MAX_SELECTED_STATIONS, "selected-station");
+        List<String> selectedStations = new ArrayList<>(selectedStationCount);
+        for (int i = 0; i < selectedStationCount; i++)
+            selectedStations.add(buf.readUtf(128));
+        String selectedPresetToken = buf.readUtf(256);
         int createStationCount = readCount(buf, MAX_CREATE_STATIONS, "create-station");
         List<String> createStations = new ArrayList<>(createStationCount);
         for (int i = 0; i < createStationCount; i++)
@@ -77,7 +89,8 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                 stations.add(buf.readUtf(128));
             speakers.add(new SpeakerEntry(dimension, pos, customName, stations));
         }
-        return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio, hostStationId, hostChineseName);
+        return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio,
+            hostStationId, hostChineseName, selectedStations, selectedPresetToken);
     }
 
     private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {

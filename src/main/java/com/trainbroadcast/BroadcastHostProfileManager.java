@@ -53,16 +53,21 @@ public final class BroadcastHostProfileManager {
     }
 
     public synchronized AppliedProfile applyProfileToHost(MinecraftServer server, BroadcastHostBlockEntity hostBe,
-                                                          String stationId, String chineseName) {
+                                                          String stationId, String chineseName,
+                                                          String sourceUrl, List<String> selectedStations,
+                                                          String selectedPresetToken) {
         loadIfNeeded();
         String normalizedStationId = normalize(stationId);
         String requestedChineseName = normalize(chineseName);
+        String requestedSourceUrl = normalize(sourceUrl);
+        List<String> requestedStations = normalizeStations(selectedStations);
+        String requestedPreset = normalize(selectedPresetToken);
         if (normalizedStationId.isEmpty()) {
             hostAssignments.remove(hostKey(hostBe));
             hostBe.setStationId("");
             hostBe.setChineseName(requestedChineseName);
             writeFile();
-            return new AppliedProfile("", requestedChineseName, false);
+            return new AppliedProfile("", requestedChineseName, requestedSourceUrl, requestedStations, requestedPreset, false);
         }
 
         HostProfile existing = profiles.get(key(normalizedStationId));
@@ -70,6 +75,15 @@ public final class BroadcastHostProfileManager {
         String resolvedChineseName = !requestedChineseName.isEmpty()
             ? requestedChineseName
             : existing != null ? normalize(existing.chineseName) : "";
+        String resolvedSourceUrl = !requestedSourceUrl.isEmpty()
+            ? requestedSourceUrl
+            : existing != null ? normalize(existing.sourceUrl) : "";
+        List<String> resolvedStations = !requestedStations.isEmpty()
+            ? requestedStations
+            : existing != null ? new ArrayList<>(normalizeStations(existing.selectedStations)) : List.of();
+        String resolvedPreset = !requestedPreset.isEmpty()
+            ? requestedPreset
+            : existing != null ? normalize(existing.selectedPresetToken) : "";
 
         hostBe.setStationId(normalizedStationId);
         hostBe.setChineseName(resolvedChineseName);
@@ -78,8 +92,8 @@ public final class BroadcastHostProfileManager {
         if (existing != null)
             applySpeakerBindings(server, normalizedStationId, existing);
 
-        saveSnapshot(server, normalizedStationId, resolvedChineseName);
-        return new AppliedProfile(normalizedStationId, resolvedChineseName, reused);
+        saveSnapshot(server, normalizedStationId, resolvedChineseName, resolvedSourceUrl, resolvedStations, resolvedPreset);
+        return new AppliedProfile(normalizedStationId, resolvedChineseName, resolvedSourceUrl, resolvedStations, resolvedPreset, reused);
     }
 
     public synchronized AppliedProfile refreshHostFromProfile(MinecraftServer server, BroadcastHostBlockEntity hostBe) {
@@ -88,36 +102,46 @@ public final class BroadcastHostProfileManager {
         if (stationId.isEmpty())
             stationId = normalize(hostAssignments.get(hostKey(hostBe)));
         if (stationId.isEmpty())
-            return new AppliedProfile("", normalize(hostBe.getChineseName()), false);
+            return new AppliedProfile("", normalize(hostBe.getChineseName()), "", List.of(), "", false);
 
         HostProfile existing = profiles.get(key(stationId));
         if (existing == null) {
             rememberHost(hostBe, stationId);
             hostBe.setStationId(stationId);
-            saveSnapshot(server, stationId, normalize(hostBe.getChineseName()));
-            return new AppliedProfile(stationId, normalize(hostBe.getChineseName()), false);
+            saveSnapshot(server, stationId, normalize(hostBe.getChineseName()), "", List.of(), "");
+            return new AppliedProfile(stationId, normalize(hostBe.getChineseName()), "", List.of(), "", false);
         }
 
         String chineseName = normalize(existing.chineseName);
+        String sourceUrl = normalize(existing.sourceUrl);
+        List<String> selectedStations = normalizeStations(existing.selectedStations);
+        String selectedPresetToken = normalize(existing.selectedPresetToken);
         rememberHost(hostBe, stationId);
         if (!stationId.equals(hostBe.getStationId()))
             hostBe.setStationId(stationId);
         if (!chineseName.equals(hostBe.getChineseName()))
             hostBe.setChineseName(chineseName);
         applySpeakerBindings(server, stationId, existing);
-        saveSnapshot(server, stationId, chineseName);
-        return new AppliedProfile(stationId, chineseName, true);
+        saveSnapshot(server, stationId, chineseName, sourceUrl, selectedStations, selectedPresetToken);
+        return new AppliedProfile(stationId, chineseName, sourceUrl, selectedStations, selectedPresetToken, true);
     }
 
-    public synchronized void saveSnapshot(MinecraftServer server, String stationId, String chineseName) {
+    public synchronized void saveSnapshot(MinecraftServer server, String stationId, String chineseName,
+                                          String sourceUrl, List<String> selectedStations,
+                                          String selectedPresetToken) {
         loadIfNeeded();
         String normalizedStationId = normalize(stationId);
         if (normalizedStationId.isEmpty())
             return;
 
-        HostProfile profile = new HostProfile();
+        HostProfile profile = copy(profiles.get(key(normalizedStationId)));
+        if (profile == null)
+            profile = new HostProfile();
         profile.stationId = normalizedStationId;
         profile.chineseName = normalize(chineseName);
+        profile.sourceUrl = normalize(sourceUrl);
+        profile.selectedStations = new ArrayList<>(normalizeStations(selectedStations));
+        profile.selectedPresetToken = normalize(selectedPresetToken);
         profile.speakerBindings = snapshotBindings(server, normalizedStationId);
         profiles.put(key(normalizedStationId), profile);
         writeFile();
@@ -242,6 +266,9 @@ public final class BroadcastHostProfileManager {
         HostProfile copy = new HostProfile();
         copy.stationId = source.stationId;
         copy.chineseName = source.chineseName;
+        copy.sourceUrl = source.sourceUrl;
+        copy.selectedStations = new ArrayList<>(normalizeStations(source.selectedStations));
+        copy.selectedPresetToken = source.selectedPresetToken;
         copy.speakerBindings = new ArrayList<>();
         if (source.speakerBindings != null) {
             for (SpeakerBinding binding : source.speakerBindings) {
@@ -263,14 +290,34 @@ public final class BroadcastHostProfileManager {
         return value == null ? "" : value.trim();
     }
 
+    private static List<String> normalizeStations(List<String> stations) {
+        if (stations == null || stations.isEmpty())
+            return List.of();
+        LinkedHashSet<String> normalized = new LinkedHashSet<>();
+        for (String station : stations) {
+            String value = normalize(station);
+            if (!value.isEmpty())
+                normalized.add(value);
+        }
+        return List.copyOf(normalized);
+    }
+
     public static final class AppliedProfile {
         public final String stationId;
         public final String chineseName;
+        public final String sourceUrl;
+        public final List<String> selectedStations;
+        public final String selectedPresetToken;
         public final boolean reusedExistingProfile;
 
-        public AppliedProfile(String stationId, String chineseName, boolean reusedExistingProfile) {
+        public AppliedProfile(String stationId, String chineseName, String sourceUrl,
+                             List<String> selectedStations, String selectedPresetToken,
+                             boolean reusedExistingProfile) {
             this.stationId = stationId;
             this.chineseName = chineseName;
+            this.sourceUrl = sourceUrl;
+            this.selectedStations = List.copyOf(selectedStations);
+            this.selectedPresetToken = selectedPresetToken;
             this.reusedExistingProfile = reusedExistingProfile;
         }
     }
@@ -278,6 +325,9 @@ public final class BroadcastHostProfileManager {
     public static final class HostProfile {
         public String stationId = "";
         public String chineseName = "";
+        public String sourceUrl = "";
+        public List<String> selectedStations = new ArrayList<>();
+        public String selectedPresetToken = "";
         public List<SpeakerBinding> speakerBindings = new ArrayList<>();
     }
 
