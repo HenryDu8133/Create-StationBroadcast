@@ -93,10 +93,10 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
                 continue;
 
             List<String> stations = new ArrayList<>(speaker.getBoundStations());
-            boolean had = stations.contains(station);
+            boolean had = stations.stream().anyMatch(s -> s.equalsIgnoreCase(station));
             if (packet.remove()) {
                 if (had) {
-                    stations.removeIf(station::equals);
+                    stations.removeIf(s -> s.equalsIgnoreCase(station));
                     speaker.setBoundStations(stations);
                     changed++;
                 }

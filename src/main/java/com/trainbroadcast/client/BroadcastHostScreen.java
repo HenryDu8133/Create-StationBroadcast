@@ -557,14 +557,14 @@ public class BroadcastHostScreen extends Screen {
             setPager(this.p1StationPrev, this.p1StationNext, this.p1StationPage, stations.size(), PAGE_SIZE);
 
             List<BroadcastHostOpenPacket.SpeakerEntry> bound = this.speakers.stream()
-                .filter(speaker -> !this.selectedStationPage1.isEmpty() && speaker.stations().contains(this.selectedStationPage1))
+                .filter(speaker -> !this.selectedStationPage1.isEmpty() && containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
                 .toList();
             this.p1MiddlePage = clampPage(this.p1MiddlePage, bound.size(), PAGE_SIZE);
             applySpeakerPage(this.p1MiddleBtns, bound, this.p1MiddlePage, false);
             setPager(this.p1MiddlePrev, this.p1MiddleNext, this.p1MiddlePage, bound.size(), PAGE_SIZE);
 
             List<BroadcastHostOpenPacket.SpeakerEntry> unbound = this.speakers.stream()
-                .filter(speaker -> this.selectedStationPage1.isEmpty() || !speaker.stations().contains(this.selectedStationPage1))
+                .filter(speaker -> this.selectedStationPage1.isEmpty() || !containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
                 .toList();
             this.p1RightPage = clampPage(this.p1RightPage, unbound.size(), PAGE_SIZE);
             applySpeakerPage(this.p1RightBtns, unbound, this.p1RightPage, true);
@@ -661,7 +661,7 @@ public class BroadcastHostScreen extends Screen {
         if (this.selectedStationPage1.isEmpty())
             return;
         List<BroadcastHostOpenPacket.SpeakerEntry> bound = this.speakers.stream()
-            .filter(speaker -> speaker.stations().contains(this.selectedStationPage1))
+            .filter(speaker -> containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
             .toList();
         int index = this.p1MiddlePage * PAGE_SIZE + row;
         if (index < bound.size())
@@ -672,25 +672,33 @@ public class BroadcastHostScreen extends Screen {
         if (this.selectedStationPage1.isEmpty())
             return;
         List<BroadcastHostOpenPacket.SpeakerEntry> unbound = this.speakers.stream()
-            .filter(speaker -> !speaker.stations().contains(this.selectedStationPage1))
+            .filter(speaker -> !containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
             .toList();
         int index = this.p1RightPage * PAGE_SIZE + row;
         if (index < unbound.size())
             toggleSpeakerBind(unbound.get(index), true);
     }
 
+    private static boolean containsIgnoreCase(List<String> list, String value) {
+        if (value == null) return false;
+        for (String s : list) {
+            if (s != null && s.equalsIgnoreCase(value)) return true;
+        }
+        return false;
+    }
+
     private void toggleSpeakerBind(BroadcastHostOpenPacket.SpeakerEntry entry, boolean bind) {
         PacketDistributor.sendToServer(new BroadcastHostBindSpeakersPacket(
             this.hostPos,
             this.selectedStationPage1,
-            bind,
+            !bind, // if bind is true, remove is false
             List.of(new BroadcastHostPlayPacket.SpeakerTarget(entry.dimension(), entry.pos()))));
 
         List<String> updatedStations = new ArrayList<>(entry.stations());
-        if (bind && !updatedStations.contains(this.selectedStationPage1))
+        if (bind && !containsIgnoreCase(updatedStations, this.selectedStationPage1))
             updatedStations.add(this.selectedStationPage1);
         if (!bind)
-            updatedStations.remove(this.selectedStationPage1);
+            updatedStations.removeIf(s -> s.equalsIgnoreCase(this.selectedStationPage1));
 
         int replaceIndex = this.speakers.indexOf(entry);
         if (replaceIndex >= 0) {
@@ -749,7 +757,7 @@ public class BroadcastHostScreen extends Screen {
         List<BroadcastHostPlayPacket.SpeakerTarget> targets = new ArrayList<>();
         for (BroadcastHostOpenPacket.SpeakerEntry entry : this.speakers) {
             for (String station : this.selectedStationsPage2) {
-                if (entry.stations().contains(station)) {
+                if (containsIgnoreCase(entry.stations(), station)) {
                     targets.add(new BroadcastHostPlayPacket.SpeakerTarget(entry.dimension(), entry.pos()));
                     break;
                 }
@@ -813,7 +821,7 @@ public class BroadcastHostScreen extends Screen {
         int count = 0;
         for (BroadcastHostOpenPacket.SpeakerEntry entry : this.speakers) {
             for (String station : this.selectedStationsPage2) {
-                if (entry.stations().contains(station)) {
+                if (containsIgnoreCase(entry.stations(), station)) {
                     count++;
                     break;
                 }

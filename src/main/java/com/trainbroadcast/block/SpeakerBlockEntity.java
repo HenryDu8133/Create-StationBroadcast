@@ -60,7 +60,7 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     public boolean isBoundTo(String stationName) {
         for (String s : boundStations)
-            if (s.equals(stationName))
+            if (s.equalsIgnoreCase(stationName))
                 return true;
         return false;
     }
