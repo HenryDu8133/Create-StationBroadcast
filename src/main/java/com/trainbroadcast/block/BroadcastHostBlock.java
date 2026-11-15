@@ -1,6 +1,7 @@
 package com.trainbroadcast.block;
 
 import com.mojang.serialization.MapCodec;
+import com.mojang.logging.LogUtils;
 import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.CreateStationResolver;
 import com.trainbroadcast.ModBlocks;
@@ -29,9 +30,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.BlockGetter;
 
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.slf4j.Logger;
 
 public class BroadcastHostBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
+    private static final Logger LOGGER = LogUtils.getLogger();
     protected static final VoxelShape SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 8.0D, 16.0D);
 
     public BroadcastHostBlock(Properties properties) {
@@ -100,6 +103,8 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
             selectedStations = applied.selectedStations;
             selectedPresetToken = applied.selectedPresetToken;
         }
+        LOGGER.info("Opening broadcast host at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
+            pos, hostStationId, hostChineseName, sourceUrl, selectedStations.size(), selectedPresetToken);
         
         var entries = SpeakerRegistry.getConfiguredSpeakers(serverPlayer.server).stream()
             .map(be -> new BroadcastHostOpenPacket.SpeakerEntry(

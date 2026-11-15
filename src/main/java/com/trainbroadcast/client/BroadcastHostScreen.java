@@ -604,7 +604,7 @@ public class BroadcastHostScreen extends Screen {
     private List<String> getFilteredStations() {
         String filter = this.hostStationIdBox != null ? this.hostStationIdBox.getValue().trim() : this.hostStationId;
         if (filter.isEmpty())
-            return this.allCreateStations;
+            return List.of();
         return this.allCreateStations.stream()
             .filter(station -> station.contains(filter))
             .toList();
