@@ -241,6 +241,8 @@ public final class BroadcastHostProfileManager {
             root.add("profiles", GSON.toJsonTree(profiles));
             root.add("hostAssignments", GSON.toJsonTree(hostAssignments));
             Files.writeString(PROFILE_FILE, GSON.toJson(root));
+            LOGGER.info("Saved broadcast host profiles to {} (profiles={}, assignments={})",
+                PROFILE_FILE, profiles.size(), hostAssignments.size());
         } catch (Exception e) {
             LOGGER.warn("Failed to write broadcast host profiles to {}", PROFILE_FILE, e);
         }

@@ -3,6 +3,7 @@ package com.trainbroadcast.network;
 import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.TrainBroadcast;
 import com.trainbroadcast.block.entity.BroadcastHostBlockEntity;
+import com.mojang.logging.LogUtils;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -18,12 +19,14 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
 
 public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, String chineseName,
                                               String sourceUrl, List<String> selectedStations,
                                               String selectedPresetToken) implements CustomPacketPayload {
 
     private static final int MAX_SELECTED_STATIONS = 64;
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     public static final Type<BroadcastHostUpdateConfigPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_update_config"));
@@ -65,10 +68,16 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
             Player player = context.player();
             if (player == null) return;
             Level level = player.level();
-            if (level == null || !level.isLoaded(packet.pos())) return;
+            if (level == null || !level.isLoaded(packet.pos())) {
+                LOGGER.warn("Broadcast host save ignored: level unavailable or host chunk not loaded at {}", packet.pos());
+                return;
+            }
             
             BlockEntity be = level.getBlockEntity(packet.pos());
             if (be instanceof BroadcastHostBlockEntity hostBe) {
+                LOGGER.info("Saving broadcast host config at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
+                    packet.pos(), packet.stationId(), packet.chineseName(), packet.sourceUrl(),
+                    packet.selectedStations().size(), packet.selectedPresetToken());
                 BroadcastHostProfileManager.AppliedProfile applied =
                     BroadcastHostProfileManager.INSTANCE.applyProfileToHost(
                         player.getServer(), hostBe, packet.stationId(), packet.chineseName(),
@@ -83,6 +92,9 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
                         applied.selectedStations,
                         applied.selectedPresetToken,
                         applied.reusedExistingProfile ? "已读取同编号主机配置并同步到音箱" : "配置已保存到站点配置文件"));
+            } else {
+                LOGGER.warn("Broadcast host save ignored: block entity at {} is {}", packet.pos(),
+                    be == null ? "null" : be.getClass().getName());
             }
         });
     }

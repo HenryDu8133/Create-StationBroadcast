@@ -63,6 +63,8 @@ public class BroadcastHostScreen extends Screen {
 
     private String hostStationId;
     private String hostChineseName;
+    private String savedHostStationId;
+    private String savedHostChineseName;
     private String savedRemoteAudioUrl;
     private final Set<String> savedSelectedStations = new LinkedHashSet<>();
     private String savedSelectedPresetToken;
@@ -119,6 +121,8 @@ public class BroadcastHostScreen extends Screen {
         this.canConfigureRemoteAudio = packet.canConfigureRemoteAudio();
         this.hostStationId = packet.hostStationId() == null ? "" : packet.hostStationId();
         this.hostChineseName = packet.hostChineseName() == null ? "" : packet.hostChineseName();
+        this.savedHostStationId = this.hostStationId;
+        this.savedHostChineseName = this.hostChineseName;
         this.savedRemoteAudioUrl = this.remoteAudioUrl == null ? "" : this.remoteAudioUrl;
         this.savedSelectedStations.addAll(packet.selectedStations());
         this.savedSelectedPresetToken = packet.selectedPresetToken() == null ? "" : packet.selectedPresetToken();
@@ -318,8 +322,8 @@ public class BroadcastHostScreen extends Screen {
         String chineseName = this.hostChineseNameBox.getValue().trim();
         String sourceUrl = currentAudioSourceUrl();
         String selectedPreset = this.selectedPresetToken == null ? "" : this.selectedPresetToken;
-        if (stationId.equals(this.hostStationId)
-            && chineseName.equals(this.hostChineseName)
+        if (stationId.equals(this.savedHostStationId)
+            && chineseName.equals(this.savedHostChineseName)
             && sourceUrl.equals(this.savedRemoteAudioUrl)
             && this.savedSelectedStations.equals(this.selectedStationsPage2)
             && selectedPreset.equals(this.savedSelectedPresetToken))
@@ -345,6 +349,8 @@ public class BroadcastHostScreen extends Screen {
             return;
         this.hostStationId = packet.stationId() == null ? "" : packet.stationId();
         this.hostChineseName = packet.chineseName() == null ? "" : packet.chineseName();
+        this.savedHostStationId = this.hostStationId;
+        this.savedHostChineseName = this.hostChineseName;
         this.savedRemoteAudioUrl = packet.sourceUrl() == null ? "" : packet.sourceUrl();
         this.savedSelectedStations.clear();
         this.savedSelectedStations.addAll(packet.selectedStations());
