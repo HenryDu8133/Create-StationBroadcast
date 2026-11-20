@@ -75,7 +75,7 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
             
             BlockEntity be = level.getBlockEntity(packet.pos());
             if (be instanceof BroadcastHostBlockEntity hostBe) {
-                LOGGER.info("Saving broadcast host config at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
+                LOGGER.debug("Saving broadcast host config at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
                     packet.pos(), packet.stationId(), packet.chineseName(), packet.sourceUrl(),
                     packet.selectedStations().size(), packet.selectedPresetToken());
                 BroadcastHostProfileManager.AppliedProfile applied =

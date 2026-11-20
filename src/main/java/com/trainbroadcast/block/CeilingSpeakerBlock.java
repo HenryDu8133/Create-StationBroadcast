@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class CeilingSpeakerBlock extends SpeakerBlock {
 
-    private static final VoxelShape SHAPE = Block.box(1, 11, 1, 15, 16, 15);
+    private static final VoxelShape SHAPE = Block.box(1, 14.5, 1, 15, 16, 15);
 
     public CeilingSpeakerBlock(Properties properties) {
         super(properties);

@@ -33,4 +33,9 @@ public class AnnouncementSoundPlayer {
     public static void updateVolume(long session, float volume) {
         AnnouncementSequencer.updateVolume(session, volume);
     }
+
+    /** 离开收听范围时停止本场播报，重新进入时再按进度续播。 */
+    public static void stopSession(long session) {
+        AnnouncementSequencer.stopSession(session);
+    }
 }

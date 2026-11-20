@@ -29,14 +29,15 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<BroadcastHostBlockEntity> {
 
     private static final int SEGMENTS = 12;
-    private static final float SEG_HEIGHT = 0.18F / 16.0F;
-    private static final float SEG_PITCH = 0.23F / 16.0F;
-    private static final float METER_Y0 = 1.55F / 16.0F;
-    private static final float METER_Z = 0.17F / 16.0F;
+    private static final float SEG_HEIGHT = 0.16F / 16.0F;
+    private static final float SEG_PITCH = 0.20F / 16.0F;
+    private static final float METER_Y0 = 2.1F / 16.0F;
+    /** 贴面绘制：略前于正面面板（z=0.5），只绘制 LED 本身，不铺底板，避免遮挡模型细节。 */
+    private static final float METER_Z = 0.49F;
     /** 两列 LED 的横向范围（左、右）。 */
     private static final float[][] COLUMNS = {
-        {10.55F / 16.0F, 11.45F / 16.0F},
-        {12.55F / 16.0F, 13.45F / 16.0F}
+        {10.7F / 16.0F, 11.5F / 16.0F},
+        {12.5F / 16.0F, 13.3F / 16.0F}
     };
 
     public BroadcastHostBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
@@ -65,9 +66,10 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
         VertexConsumer vc = buffer.getBuffer(RenderType.debugQuads());
         Matrix4f pose = poseStack.last().pose();
+        // 只画 LED 段：未点亮的段用暗色，点亮段按电平变色。
         for (float[] column : COLUMNS) {
-            for (int i = 0; i < lit; i++) {
-                int[] color = segmentColor(i);
+            for (int i = 0; i < SEGMENTS; i++) {
+                int[] color = i < lit ? segmentColor(i) : new int[]{0x18, 0x1B, 0x20, 200};
                 float y0 = METER_Y0 + i * SEG_PITCH;
                 quad(vc, pose, column[0], column[1], y0, y0 + SEG_HEIGHT, color);
             }
@@ -86,10 +88,15 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
     private static void quad(VertexConsumer vc, Matrix4f pose, float x0, float x1,
                              float y0, float y1, int[] c) {
-        vc.addVertex(pose, x0, y0, METER_Z).setColor(c[0], c[1], c[2], c[3]);
-        vc.addVertex(pose, x0, y1, METER_Z).setColor(c[0], c[1], c[2], c[3]);
-        vc.addVertex(pose, x1, y1, METER_Z).setColor(c[0], c[1], c[2], c[3]);
-        vc.addVertex(pose, x1, y0, METER_Z).setColor(c[0], c[1], c[2], c[3]);
+        quadZ(vc, pose, x0, x1, y0, y1, METER_Z, c);
+    }
+
+    private static void quadZ(VertexConsumer vc, Matrix4f pose, float x0, float x1,
+                              float y0, float y1, float z, int[] c) {
+        vc.addVertex(pose, x0, y0, z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x0, y1, z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x1, y1, z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x1, y0, z).setColor(c[0], c[1], c[2], c[3]);
     }
 
     /** 多段正弦模拟电平，0~1，和调音台保持一致的表头手感。 */

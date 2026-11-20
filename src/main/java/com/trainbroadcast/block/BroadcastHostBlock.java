@@ -126,7 +126,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
             masterVolume = be.getMasterVolume();
             stationTokens = be.getStationTokens();
         }
-        LOGGER.info("Opening broadcast host at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
+        LOGGER.debug("Opening broadcast host at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
             pos, hostStationId, hostChineseName, sourceUrl, selectedStations.size(), selectedPresetToken);
         
         var entries = SpeakerRegistry.getLoadedSpeakers(serverPlayer.server).stream()

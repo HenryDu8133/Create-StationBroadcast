@@ -2,11 +2,9 @@ package com.trainbroadcast;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -18,6 +16,8 @@ import com.simibubi.create.content.trains.schedule.destination.DestinationInstru
 import com.simibubi.create.content.trains.station.GlobalStation;
 import de.mrjulsen.crn.api.event.RailwayBackendEvents;
 import de.mrjulsen.crn.api.event.RailwayBackendListener;
+import de.mrjulsen.crn.api.core.RailwayBackendApi;
+import de.mrjulsen.crn.api.core.ref.StationRef;
 import de.mrjulsen.crn.api.core.snapshot.TrainSnapshot;
 import de.mrjulsen.crn.api.core.snapshot.StopSnapshot;
 
@@ -30,11 +30,9 @@ import com.trainbroadcast.block.SpeakerBlockEntity;
 import com.trainbroadcast.network.PlayAnnouncementPacket;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
 
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Server-side detector: walks all Create trains each tick and fires any of the
@@ -72,11 +70,15 @@ public class AnnouncementDetector implements RailwayBackendListener {
         String terminal = train.destinationText();
         String next = train.nextStation() != null ? train.nextStation().name() : terminal;
         String trainName = train.trainName();
-        
+
+        String lineName = train.hasLine() ? train.line().nameOr("") : "";
+        String platform = crnPlatform(train);
+
         AnnouncementContext ctx = AnnouncementContext.builder()
             .trainName(trainName).trainId(train.trainId())
             .currentStation("")
             .nextStation(next != null ? next : "").terminal(terminal != null ? terminal : "")
+            .line(lineName).platform(platform)
             .delayMinutes(minutes).delayReason("signal")
             .build();
             
@@ -115,12 +117,24 @@ public class AnnouncementDetector implements RailwayBackendListener {
         String next = getNext(train, destination);
         String trainName = train.name == null ? train.id.toString() : train.name.getString();
 
+        // 站台号 / 线路：模板里的 {platform}、{line} 之前一直没有填充，
+        // 渲染出来的 "ja-"、"ch-" 这类空 token 在音频库里不存在，所以不播。
+        TrainSnapshot crn = crnSnapshot(train);
+        String lineName = crn != null && crn.hasLine() ? crn.line().nameOr("") : "";
+        String platform = crnPlatform(crn);
+        if (crn != null && crn.destination() != null && crn.destination().isKnown()) {
+            String destName = crn.destination().name();
+            if (destName != null && !destName.isBlank())
+                terminal = destName;
+        }
+
         // --- Derailment -------------------------------------------------------
         if (train.derailed != state.wasDerailed) {
             state.wasDerailed = train.derailed;
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
                 .currentStation(current != null ? current.name : terminal)
+                .line(lineName).platform(platform)
                 .customText(train.derailed ? "derailed" : "recovered")
                 .build();
             announce(server, pickStation(current, destination, terminal),
@@ -136,6 +150,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
                 .terminal(terminal).nextStation(next)
+                .line(lineName).platform(platform)
                 .build();
             announce(server, terminal, AnnouncementType.END_OF_TRACKS, ctx);
         }
@@ -151,6 +166,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
                     .trainName(trainName).trainId(train.id)
                     .currentStation(current != null ? current.name : terminal)
                     .nextStation(next).terminal(terminal)
+                    .line(lineName).platform(platform)
                     .customText(noPath ? "lost" : "recovered")
                     .build();
                 announce(server, pickStation(current, destination, terminal),
@@ -176,6 +192,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
                     AnnouncementContext ctx = AnnouncementContext.builder()
                         .trainName(trainName).trainId(train.id)
                         .currentStation(current.name).nextStation(next).terminal(terminal)
+                        .line(lineName).platform(platform)
                         .delayMinutes(Math.max(1, state.scheduleWaitTicks / 1200))
                         .build();
                     announce(server, current.name, AnnouncementType.SCHEDULE_WAIT, ctx);
@@ -196,6 +213,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
                 .currentStation(current.name).terminal(terminal)
+                .line(lineName).platform(platform)
                 .build();
             announce(server, current.name, AnnouncementType.SCHEDULE_COMPLETE, ctx);
         }
@@ -214,6 +232,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 .trainName(trainName).trainId(train.id)
                 .currentStation(current != null ? current.name : "")
                 .nextStation(destination.name).terminal(terminal)
+                .line(lineName).platform(platform)
                 .build();
             announce(server, destination.name, AnnouncementType.APPROACHING, ctx);
             StationUplinkManager.reportEvent(destination.name, "approaching", trainName);
@@ -225,7 +244,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
             state.approachedStation = null;
             AnnouncementContext.Builder cb = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
-                .currentStation(current.name).nextStation(next).terminal(terminal);
+                .currentStation(current.name).nextStation(next).terminal(terminal)
+                .line(lineName).platform(platform);
             boolean isTerminal = terminal.equals(current.name) || next.isEmpty();
             announce(server, current.name,
                 isTerminal ? AnnouncementType.ARRIVAL_TERMINAL : AnnouncementType.ARRIVAL,
@@ -240,6 +260,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
                 .currentStation(from).nextStation(next).terminal(terminal)
+                .line(lineName).platform(platform)
                 .build();
             announce(server, from, AnnouncementType.DEPARTURE, ctx);
             StationUplinkManager.reportEvent(from, "departing", trainName);
@@ -327,17 +348,15 @@ public class AnnouncementDetector implements RailwayBackendListener {
             speakers, now,
             Math.max(20L, (long) tokens.size() * ASSUMED_CLIP_TICKS));
         broadcasts.put(broadcast.session, broadcast);
-
-        retarget(server, broadcast, now);
     }
 
     // ------------------------------------------------------------------
-    // Server timeline: keep a playing broadcast alive so players that only
-    // enter a speaker's coverage box halfway through are re-synced to the
-    // matching position instead of hearing it from the top.
+    // Server timeline: keep a playing broadcast alive long enough for the
+    // per-tick listening logic in {@link SpeakerEvents} to drive volume.
+    // 玩家听到的声音完全由 SpeakerEvents 负责，这里不再重复下发播放包。
     // ------------------------------------------------------------------
 
-    /** Drops expired broadcasts and re-syncs players whose coverage changed. */
+    /** Drops expired broadcasts so the speakers stop reporting as active. */
     private void tickBroadcasts(MinecraftServer server) {
         if (broadcasts.isEmpty()) return;
         long now = server.getTickCount();
@@ -350,27 +369,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
                     if (speaker.getActiveSession() == broadcast.session)
                         speaker.clearActivePlayback();
                 }
-                continue;
             }
-            retarget(server, broadcast, now);
         }
-    }
-
-    /**
-     * Sends the broadcast to every player that can now hear it but has not been
-     * sent this session yet (with the current timeline offset), and forgets the
-     * ones that left the coverage.
-     */
-    private void retarget(MinecraftServer server, ActiveBroadcast broadcast, long now) {
-        float elapsed = broadcast.elapsedSeconds(now);
-        Set<UUID> listeners = new HashSet<>();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (!broadcast.canHear(player)) continue;
-            listeners.add(player.getUUID());
-            if (broadcast.receivers.add(player.getUUID()))
-                PacketDistributor.sendToPlayer(player, broadcast.packetFor(player, elapsed));
-        }
-        broadcast.receivers.retainAll(listeners);
     }
 
     /** One announcement in flight, as seen by the server. */
@@ -385,7 +385,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
         final List<SpeakerBlockEntity> speakers;
         final long startTick;
         final long maxTicks;
-        final Set<UUID> receivers = new HashSet<>();
 
         ActiveBroadcast(long session, List<String> tokens, Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch,
                         List<SpeakerBlockEntity> speakers, long startTick, long maxTicks) {
@@ -402,47 +401,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
         boolean expired(long now) {
             return now - this.startTick > this.maxTicks;
         }
-
-        float elapsedSeconds(long now) {
-            return (now - this.startTick) / 20.0F;
-        }
-
-        boolean canHear(ServerPlayer player) {
-            if (this.speakers.isEmpty()) return true;
-            return nearestSpeaker(player) != null;
-        }
-
-        /** 听觉范围内权重最高的音箱（矩形范围，靠近边缘时衰减）。 */
-        private SpeakerBlockEntity nearestSpeaker(ServerPlayer player) {
-            SpeakerBlockEntity nearest = null;
-            float best = 0.0F;
-            for (SpeakerBlockEntity speaker : this.speakers) {
-                if (speaker.getLevel() != player.level())
-                    continue;
-                float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
-                if (factor > best) {
-                    nearest = speaker;
-                    best = factor;
-                }
-            }
-            return nearest;
-        }
-
-        PlayAnnouncementPacket packetFor(ServerPlayer player, float elapsed) {
-            SpeakerBlockEntity speaker = nearestSpeaker(player);
-            if (speaker != null) {
-                var pos = speaker.getBlockPos();
-                float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
-                return new PlayAnnouncementPacket(this.session, this.tokens,
-                    this.volume * speaker.getVolume() * factor, this.pitch,
-                    true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsed,
-                    this.audioSources);
-            }
-            // No speaker covers this player: fall back to a global, non-positional
-            // broadcast so the mod stays usable without speaker placement.
-            return new PlayAnnouncementPacket(this.session, this.tokens, this.volume, this.pitch,
-                false, 0.0, 0.0, 0.0, elapsed, this.audioSources);
-        }
     }
 
     /** 只有“站点播报”类事件才使用站点音频映射。 */
@@ -457,6 +415,31 @@ public class AnnouncementDetector implements RailwayBackendListener {
         if (current != null) return current.name;
         if (destination != null) return destination.name;
         return terminal;
+    }
+
+    /** 读取 CRN 快照；后端未启用或没跟踪该列车时返回 null。 */
+    private static TrainSnapshot crnSnapshot(Train train) {
+        if (train == null) return null;
+        try {
+            if (!RailwayBackendApi.isActive()) return null;
+            return RailwayBackendApi.getTrain(train.id).orElse(null);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 站台号：优先当前停靠站，否则下一站；都没有时返回空串。 */
+    private static String crnPlatform(TrainSnapshot snap) {
+        if (snap == null) return "";
+        String p = platformOf(snap.currentStation());
+        if (!p.isEmpty()) return p;
+        return platformOf(snap.nextStation());
+    }
+
+    private static String platformOf(StationRef ref) {
+        if (ref == null || !ref.hasPlatform()) return "";
+        String p = ref.platform();
+        return p == null ? "" : p.trim();
     }
 
     // ------------------------------------------------------------------

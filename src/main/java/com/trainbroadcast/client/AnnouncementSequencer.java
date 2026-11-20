@@ -115,6 +115,15 @@ public final class AnnouncementSequencer {
             current.instance.setVolume(volume);
     }
 
+    /** 停止指定 session（离开收听范围时由服务端下发）。 */
+    public static synchronized void stopSession(long session) {
+        Job current = job;
+        if (current == null || current.session != session)
+            return;
+        current.stopClip();
+        job = null;
+    }
+
     public static synchronized float getProgress() {
         if (job == null || job.isFinished()) return 0.0F;
         float total = 0.0F;
@@ -253,7 +262,7 @@ public final class AnnouncementSequencer {
                         } else {
                             this.eofTailTicks = EOF_TAIL_GRACE_TICKS;
                         }
-                        LOGGER.info("TrainBroadcast token={} stream reached EOF, waiting {} ticks for queued audio tail",
+                        LOGGER.debug("TrainBroadcast token={} stream reached EOF, waiting {} ticks for queued audio tail",
                             this.tokens.get(this.index), this.eofTailTicks);
                     } else if (--this.eofTailTicks <= 0) {
                         advance();
@@ -302,7 +311,7 @@ public final class AnnouncementSequencer {
             this.ticksInClip = 0;
             this.eofTailTicks = -1;
             this.instance = created;
-            LOGGER.info("TrainBroadcast start token={} positional={} session={} index={}/{}",
+            LOGGER.debug("TrainBroadcast start token={} positional={} session={} index={}/{}",
                 token, this.positional, this.session, this.index + 1, this.tokens.size());
             this.mc.getSoundManager().play(created);
         }

@@ -100,7 +100,7 @@ public class TemplateManager {
 
         String template = resolveTemplate(stationName, type);
         if (template != null && !template.isBlank()) {
-            List<String> rendered = AnnouncementTemplateEngine.render(template, ctx);
+            List<String> rendered = dropEmptyTokens(AnnouncementTemplateEngine.render(template, ctx));
             if (!rendered.isEmpty())
                 return rendered;
         }
@@ -111,11 +111,29 @@ public class TemplateManager {
     public List<String> buildManualTokens(String stationName, AnnouncementType type, AnnouncementContext ctx) {
         String template = resolveTemplate(stationName, type);
         if (template != null && !template.isBlank()) {
-            List<String> rendered = AnnouncementTemplateEngine.render(template, ctx);
+            List<String> rendered = dropEmptyTokens(AnnouncementTemplateEngine.render(template, ctx));
             if (!rendered.isEmpty())
                 return rendered;
         }
         return legacyFallback(type, ctx);
+    }
+
+    /**
+     * 丢弃占位符为空时留下的残片（例如 "ja-"、"ch-"）。
+     * 这些 token 在音频库里不存在，如果保留会让整段播报出现静默/顺序错乱。
+     */
+    private static List<String> dropEmptyTokens(List<String> rendered) {
+        if (rendered == null || rendered.isEmpty())
+            return List.of();
+        List<String> out = new ArrayList<>(rendered.size());
+        for (String token : rendered) {
+            if (token == null) continue;
+            String value = token.trim();
+            if (value.isEmpty() || value.endsWith("-") || value.endsWith("_"))
+                continue;
+            out.add(value);
+        }
+        return out;
     }
 
     // -------------------------------

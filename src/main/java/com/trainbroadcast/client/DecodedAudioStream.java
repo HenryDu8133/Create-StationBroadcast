@@ -60,13 +60,13 @@ final class DecodedAudioStream {
 
         FloatSampleSource decoded;
         if (ogg) {
-            LOGGER.info("TrainBroadcast detected Ogg/Vorbis announcement stream");
+            LOGGER.debug("TrainBroadcast detected Ogg/Vorbis announcement stream");
             decoded = new JOrbisAudioStream(in);
         } else if (mp4) {
-            LOGGER.info("TrainBroadcast detected MP4/M4A announcement stream");
+            LOGGER.debug("TrainBroadcast detected MP4/M4A announcement stream");
             decoded = openAac(in);
         } else {
-            LOGGER.info("TrainBroadcast detected PCM-compatible announcement stream");
+            LOGGER.debug("TrainBroadcast detected PCM-compatible announcement stream");
             decoded = openPcm(in);
         }
 

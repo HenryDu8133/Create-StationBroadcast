@@ -36,6 +36,8 @@ public class SpeakerEvents {
     private record Listening(long session, BlockPos speakerPos) {}
 
     private static final Map<UUID, Listening> PLAYER_SESSIONS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 已经下发过“静音”的播报 id，避免每 5 tick 重复发包。 */
+    private static final Map<UUID, Long> MUTED_SESSIONS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** 播放中调整音量时，按每个听众与音箱的相对位置推送新的有效音量。 */
     public static void pushVolume(SpeakerBlockEntity speaker, float activeVolume) {
@@ -102,10 +104,14 @@ public class SpeakerEvents {
                 // 同一音箱：只更新音量，实现随距离衰减
                 PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(session, volume));
             }
-        } else if (listening != null) {
-            // 走出所有听觉范围：静音并清除记录
-            PLAYER_SESSIONS.remove(player.getUUID());
-            PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(listening.session(), 0.0F));
+            MUTED_SESSIONS.remove(player.getUUID());
+        } else if (listening != null
+                && !Long.valueOf(listening.session()).equals(MUTED_SESSIONS.get(player.getUUID()))) {
+            // 走出所有听觉范围：本机继续按原进度静音播放，重新进入范围时直接恢复音量，
+            // 因此既不会“离开后还在响”，也不会“回来后又从头播”或彻底听不到。
+            MUTED_SESSIONS.put(player.getUUID(), listening.session());
+            PacketDistributor.sendToPlayer(player,
+                new AnnouncementVolumePacket(listening.session(), 0.0F));
         }
     }
 

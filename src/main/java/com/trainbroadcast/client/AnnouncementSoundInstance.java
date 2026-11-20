@@ -94,7 +94,7 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound sound, boolean looping) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                LOGGER.info("TrainBroadcast open clip stream source={} positional={} skip={}s volume={} pitch={}",
+                LOGGER.debug("TrainBroadcast open clip stream source={} positional={} skip={}s volume={} pitch={}",
                     SOUND_LOCATION, this.positional, this.skipSeconds, this.volume, this.pitch);
                 EofTrackingStream s = DecodedAudioStream.open(this.opener.open(), this.skipSeconds);
                 this.stream = s;

@@ -69,7 +69,7 @@ public final class BroadcastHostProfileManager {
             hostBe.setChineseName(requestedChineseName);
             hostBe.setSelectedStations(requestedStations);
             hostBe.setSelectedPresetToken(requestedPreset);
-            LOGGER.info("Cleared broadcast host profile assignment for host {} chineseName='{}'",
+            LOGGER.debug("Cleared broadcast host profile assignment for host {} chineseName='{}'",
                 hostKey(hostBe), requestedChineseName);
             writeFile();
             return new AppliedProfile("", requestedChineseName, requestedSourceUrl, requestedStations, requestedPreset, false);
@@ -108,7 +108,7 @@ public final class BroadcastHostProfileManager {
             applySpeakerBindings(server, normalizedStationId, existing);
 
         saveSnapshot(server, normalizedStationId, resolvedChineseName, resolvedSourceUrl, resolvedStations, resolvedPreset);
-        LOGGER.info("Applied broadcast host profile host={} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}' reusedProfile={}",
+        LOGGER.debug("Applied broadcast host profile host={} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}' reusedProfile={}",
             hostKey(hostBe), normalizedStationId, resolvedChineseName, resolvedSourceUrl,
             resolvedStations.size(), resolvedPreset, reused);
         return new AppliedProfile(normalizedStationId, resolvedChineseName, resolvedSourceUrl, resolvedStations, resolvedPreset, reused);
@@ -120,7 +120,7 @@ public final class BroadcastHostProfileManager {
         if (stationId.isEmpty())
             stationId = normalize(hostAssignments.get(hostKey(hostBe)));
         if (stationId.isEmpty()) {
-            LOGGER.info("No broadcast host profile found for host {}", hostKey(hostBe));
+            LOGGER.debug("No broadcast host profile found for host {}", hostKey(hostBe));
             return new AppliedProfile("", normalize(hostBe.getChineseName()), "", hostBe.getSelectedStations(), normalize(hostBe.getSelectedPresetToken()), false);
         }
 
@@ -145,7 +145,7 @@ public final class BroadcastHostProfileManager {
         hostBe.setSelectedPresetToken(selectedPresetToken);
         applySpeakerBindings(server, stationId, existing);
         saveSnapshot(server, stationId, chineseName, sourceUrl, selectedStations, selectedPresetToken);
-        LOGGER.info("Refreshed broadcast host from profile host={} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
+        LOGGER.debug("Refreshed broadcast host from profile host={} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
             hostKey(hostBe), stationId, chineseName, sourceUrl, selectedStations.size(), selectedPresetToken);
         return new AppliedProfile(stationId, chineseName, sourceUrl, selectedStations, selectedPresetToken, true);
     }
@@ -265,7 +265,7 @@ public final class BroadcastHostProfileManager {
             root.add("profiles", GSON.toJsonTree(profiles));
             root.add("hostAssignments", GSON.toJsonTree(hostAssignments));
             Files.writeString(PROFILE_FILE, GSON.toJson(root));
-            LOGGER.info("Saved broadcast host profiles to {} (profiles={}, assignments={})",
+            LOGGER.debug("Saved broadcast host profiles to {} (profiles={}, assignments={})",
                 PROFILE_FILE, profiles.size(), hostAssignments.size());
         } catch (Exception e) {
             LOGGER.warn("Failed to write broadcast host profiles to {}", PROFILE_FILE, e);

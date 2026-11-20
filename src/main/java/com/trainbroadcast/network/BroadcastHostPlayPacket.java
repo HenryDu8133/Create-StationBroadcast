@@ -178,7 +178,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             listeners++;
         }
 
-        LOGGER.info("TrainBroadcast host preview session={} stations={} token={} speakers={} listeners={}",
+        LOGGER.debug("TrainBroadcast host preview session={} stations={} token={} speakers={} listeners={}",
             session, stations, audioToken, speakers.size(), listeners);
         operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
             (speakers.isEmpty()
