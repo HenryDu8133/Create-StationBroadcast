@@ -13,6 +13,7 @@ import com.trainbroadcast.network.BroadcastHostBindSpeakersPacket;
 import com.trainbroadcast.network.BroadcastHostConfigDataPacket;
 import com.trainbroadcast.network.BroadcastHostOpenPacket;
 import com.trainbroadcast.network.BroadcastHostPlayPacket;
+import com.trainbroadcast.network.BroadcastHostSetVolumePacket;
 import com.trainbroadcast.network.BroadcastHostSpeakerStatusPacket;
 import com.trainbroadcast.network.BroadcastHostSpeakerStatusRequestPacket;
 import com.trainbroadcast.network.BroadcastHostUpdateConfigPacket;
@@ -48,6 +49,7 @@ public class BroadcastHostScreen extends Screen {
         ALLOCATION("音箱分配"),
         PLAYBACK("音频播控"),
         TOPOLOGY("拓补图"),
+        MIXER("调音台"),
         TRAIN_STATUS("列车状态");
 
         final String title;
@@ -115,10 +117,20 @@ public class BroadcastHostScreen extends Screen {
     private Button syncButton;
     private Button playBtn;
     private Button stopBtn;
-    private MixerFader masterFader;
-    private MixerFader speakerFader;
-    private int lastSentMasterPercent = -1;
-    private int lastSentSpeakerPercent = -1;
+    private MixerChannelStrip masterStrip;
+    private MixerChannelStrip draggingStrip;
+    private final List<MixerChannelStrip> mixerStrips = new ArrayList<>();
+    private int mixerPage = 0;
+    private int mixerPages = 1;
+    private int mixerStripY;
+    private int mixerStripH;
+    private int mixerAreaX;
+    private int mixerAreaW;
+    private int mixerStripW;
+    private int mixerMasterX;
+    private int mixerMasterW;
+    private Button mixerPrevBtn;
+    private Button mixerNextBtn;
 
     private final List<Button> tabButtons = new ArrayList<>();
     private final List<Button> p1StationBtns = new ArrayList<>();
@@ -243,11 +255,12 @@ public class BroadcastHostScreen extends Screen {
         this.suppressHostResponders = false;
 
         int tabY = topY + 28;
-        int tabWidth = 72;
-        for (int i = 0; i < Tab.values().length; i++) {
+        int tabCount = Tab.values().length;
+        int tabWidth = Math.min(68, (this.width - 40 - (tabCount - 1) * 4) / tabCount);
+        for (int i = 0; i < tabCount; i++) {
             Tab tab = Tab.values()[i];
             Button btn = TerminalButton.builder(Component.literal(tab.title), b -> switchTab(tab))
-                .bounds(20 + i * (tabWidth + 5), tabY, tabWidth, 20)
+                .bounds(20 + i * (tabWidth + 4), tabY, tabWidth, 20)
                 .build(TerminalButton::new);
             this.tabButtons.add(btn);
             this.addRenderableWidget(btn);
@@ -258,11 +271,10 @@ public class BroadcastHostScreen extends Screen {
         initPage1(contentY, contentHeight);
         initPage2(contentY, contentHeight);
 
-        // 拓补图底部的单音箱推子
-        int barY = contentY + contentHeight - 26;
-        this.speakerFader = this.addRenderableWidget(new MixerFader(
-            this.width - 172, barY + 3, 136, 14, 0.5, this::onSpeakerVolumeChanged));
-        this.speakerFader.visible = false;
+        this.mixerPrevBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.mixerPage--; refreshWidgets(); })
+            .bounds(0, 0, 24, 18).build(TerminalButton::new));
+        this.mixerNextBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.mixerPage++; refreshWidgets(); })
+            .bounds(0, 0, 24, 18).build(TerminalButton::new));
 
         refreshWidgets();
 
@@ -349,35 +361,77 @@ public class BroadcastHostScreen extends Screen {
             .bounds(x2 + 8, controlY, rightW / 2 - 12, 24).build(TerminalButton::new));
         this.stopBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("■ 停止播放"), btn -> stopPlay())
             .bounds(x2 + rightW / 2 + 4, controlY, rightW / 2 - 12, 24).build(TerminalButton::new));
-
-        int volumeY = controlY - 26;
-        this.masterFader = this.addRenderableWidget(new MixerFader(
-            x2 + 90, volumeY + 3, rightW - 100, 16,
-            this.masterVolume / 2.0, this::onMasterVolumeChanged));
     }
 
-    private void onMasterVolumeChanged() {
-        if (this.masterFader == null)
-            return;
-        this.masterVolume = (float) (this.masterFader.faderValue() * 2.0);
-        int percent = Math.round(this.masterVolume * 100);
-        if (percent == this.lastSentMasterPercent)
-            return;
-        this.lastSentMasterPercent = percent;
-        PacketDistributor.sendToServer(new com.trainbroadcast.network.BroadcastHostSetVolumePacket(
-            this.hostPos, null, this.masterVolume));
+    /** 按当前面板尺寸重建调音台通道，通道值来自服务端同步的音箱数据。 */
+    private void rebuildMixer(int y, int height) {
+        int panelX = 20;
+        int panelW = this.width - 40;
+        this.mixerMasterW = 72;
+        this.mixerMasterX = panelX + panelW - this.mixerMasterW - 10;
+        this.mixerStripY = y + 28;
+        this.mixerStripH = Math.max(70, height - 38);
+        this.mixerAreaX = panelX + 10;
+        this.mixerAreaW = Math.max(60, this.mixerMasterX - 12 - this.mixerAreaX);
+
+        int gap = 4;
+        int perPage = Math.max(1, (this.mixerAreaW + gap) / 60);
+        this.mixerStripW = Math.max(40, (this.mixerAreaW - gap * (perPage - 1)) / perPage);
+        this.mixerPages = Math.max(1, (this.speakers.size() + perPage - 1) / perPage);
+        this.mixerPage = Math.max(0, Math.min(this.mixerPage, this.mixerPages - 1));
+
+        this.masterStrip = new MixerChannelStrip(this.mixerMasterX, this.mixerStripY,
+            this.mixerMasterW, this.mixerStripH, "总输出", "MASTER", true);
+        this.masterStrip.setValue(this.masterVolume / 2.0);
+
+        this.mixerStrips.clear();
+        int start = this.mixerPage * perPage;
+        for (int i = 0; i < perPage; i++) {
+            int index = start + i;
+            if (index >= this.speakers.size())
+                break;
+            BroadcastHostOpenPacket.SpeakerEntry entry = this.speakers.get(index);
+            MixerChannelStrip strip = new MixerChannelStrip(
+                this.mixerAreaX + i * (this.mixerStripW + gap), this.mixerStripY,
+                this.mixerStripW, this.mixerStripH,
+                displaySpeakerName(entry), "CH " + (index + 1), false);
+            strip.setSpeakerPos(entry.pos());
+            strip.setPlaying(entry.isPlaying());
+            strip.setValue(entry.volume() / 2.0);
+            this.mixerStrips.add(strip);
+        }
+
+        if (this.mixerPrevBtn != null) {
+            this.mixerPrevBtn.setX(this.mixerAreaX + this.mixerAreaW - 56);
+            this.mixerPrevBtn.setY(y + 5);
+            this.mixerNextBtn.setX(this.mixerAreaX + this.mixerAreaW - 28);
+            this.mixerNextBtn.setY(y + 5);
+        }
     }
 
-    private void onSpeakerVolumeChanged() {
-        BroadcastHostOpenPacket.SpeakerEntry selected = findSpeaker(this.selectedSpeakerPos);
-        if (selected == null || this.speakerFader == null)
+    private MixerChannelStrip stripAt(double mouseX, double mouseY) {
+        for (MixerChannelStrip strip : this.mixerStrips)
+            if (strip.contains(mouseX, mouseY))
+                return strip;
+        if (this.masterStrip != null && this.masterStrip.contains(mouseX, mouseY))
+            return this.masterStrip;
+        return null;
+    }
+
+    private void onMixerStripChanged(MixerChannelStrip strip) {
+        int percent = (int) Math.round(strip.value() * 200.0);
+        if (percent == strip.lastSentPercent())
             return;
-        float volume = (float) (this.speakerFader.faderValue() * 2.0);
-        int percent = Math.round(volume * 100);
-        if (percent == this.lastSentSpeakerPercent)
-            return;
-        this.lastSentSpeakerPercent = percent;
-        applySpeakerVolume(selected, volume);
+        strip.setLastSentPercent(percent);
+        float volume = (float) (strip.value() * 2.0);
+        if (strip.isMaster()) {
+            this.masterVolume = volume;
+            PacketDistributor.sendToServer(new BroadcastHostSetVolumePacket(this.hostPos, null, volume));
+        } else if (strip.speakerPos() != null) {
+            BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(strip.speakerPos());
+            if (entry != null)
+                applySpeakerVolume(entry, volume);
+        }
     }
 
     private void applySpeakerVolume(BroadcastHostOpenPacket.SpeakerEntry entry, float volume) {
@@ -495,6 +549,11 @@ public class BroadcastHostScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.currentTab == Tab.MIXER && this.draggingStrip != null) {
+            this.draggingStrip.setValue(this.draggingStrip.valueAt(mouseY));
+            onMixerStripChanged(this.draggingStrip);
+            return true;
+        }
         if (this.currentTab == Tab.TOPOLOGY && (button == 0 || button == 2)) { // 左键或中键拖拽
             this.topologyPanX += dragX;
             this.topologyPanY += dragY;
@@ -504,7 +563,26 @@ public class BroadcastHostScreen extends Screen {
     }
 
     @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (this.draggingStrip != null) {
+            this.draggingStrip = null;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.currentTab == Tab.MIXER && button == 0) {
+            MixerChannelStrip strip = stripAt(mouseX, mouseY);
+            if (strip != null) {
+                this.draggingStrip = strip;
+                strip.setValue(strip.valueAt(mouseY));
+                onMixerStripChanged(strip);
+                return true;
+            }
+        }
+
         if (this.currentTab == Tab.PLAYBACK) {
             int y = 72;
             int leftW = 150;
@@ -539,11 +617,6 @@ public class BroadcastHostScreen extends Screen {
 
     private void selectTopologySpeaker(BroadcastHostOpenPacket.SpeakerEntry entry) {
         this.selectedSpeakerPos = entry.pos();
-        this.lastSentSpeakerPercent = Math.round(entry.volume() * 100);
-        if (this.speakerFader != null) {
-            this.speakerFader.setFaderValue(entry.volume() / 2.0);
-            this.speakerFader.visible = true;
-        }
     }
 
     private TopologyNode hitTestSpeaker(TopologyNode node, double localX, double localY) {
@@ -582,6 +655,7 @@ public class BroadcastHostScreen extends Screen {
             case ALLOCATION -> renderPage1(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case PLAYBACK -> renderPage2(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case TOPOLOGY -> renderTopologyPage(gui, contentY, contentHeight, mouseX, mouseY);
+            case MIXER -> renderMixerPage(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case TRAIN_STATUS -> renderTrainStatusPage(gui, contentY, contentHeight);
         }
 
@@ -665,11 +739,6 @@ public class BroadcastHostScreen extends Screen {
         this.playBtn.render(gui, mouseX, mouseY, partialTick);
         this.stopBtn.render(gui, mouseX, mouseY, partialTick);
 
-        int volumeY = y + height - 34 - 26;
-        gui.drawString(this.font, "总音量 " + Math.round(this.masterVolume * 100) + "%",
-            x2 + 8, volumeY + 8, TEXT_MAIN, false);
-        this.masterFader.render(gui, mouseX, mouseY, partialTick);
-
         if (AnnouncementSequencer.isPlaying()) {
             float progress = AnnouncementSequencer.getProgress();
             String currentToken = AnnouncementSequencer.getCurrentToken();
@@ -739,32 +808,52 @@ public class BroadcastHostScreen extends Screen {
             gui.renderTooltip(this.font, Component.literal("音箱: " + name), mouseX, mouseY);
         }
 
-        renderSelectedSpeakerVolume(gui, y, height, mouseX, mouseY);
+        renderSelectedSpeakerInfo(gui, y, height);
     }
 
-    /** 拓补图底部的“选中音箱音量”栏。 */
-    private void renderSelectedSpeakerVolume(GuiGraphics gui, int y, int height, int mouseX, int mouseY) {
+    /** 拓补图底部的选中音箱信息（音量调整统一在调音台页）。 */
+    private void renderSelectedSpeakerInfo(GuiGraphics gui, int y, int height) {
         BroadcastHostOpenPacket.SpeakerEntry selected = findSpeaker(this.selectedSpeakerPos);
         int barY = y + height - 26;
         drawPanel(gui, 24, barY, this.width - 48, 20);
 
         if (selected == null) {
-            gui.drawString(this.font, "点击拓补图中的音箱节点可单独调整该音箱音量",
+            gui.drawString(this.font, "点击拓补图中的音箱节点可查看，音量请到「调音台」页调整",
                 32, barY + 6, TEXT_DIM, false);
-            if (this.speakerFader != null)
-                this.speakerFader.visible = false;
             return;
-        }
-
-        if (this.speakerFader != null) {
-            this.speakerFader.visible = true;
-            this.speakerFader.render(gui, mouseX, mouseY, 0.0F);
         }
 
         String name = selected.customName() != null && !selected.customName().isBlank()
             ? selected.customName() : selected.pos().toShortString();
-        gui.drawString(this.font, "音箱 " + name + "  音量 " + Math.round(selected.volume() * 100) + "%",
+        gui.drawString(this.font, "已选中: " + name + "  音量 " + Math.round(selected.volume() * 100) + "%",
             32, barY + 6, TEXT_MAIN, false);
+        gui.drawString(this.font, "可在「调音台」页拖动对应通道的推子调整",
+            200, barY + 6, TEXT_DIM, false);
+    }
+
+    private void renderMixerPage(GuiGraphics gui, int y, int height, int mouseX, int mouseY, float partialTick) {
+        drawPanel(gui, 20, y, this.width - 40, height);
+        gui.drawString(this.font, "调音台", 30, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, "拖动推子调节音量  0% - 200%", 76, y + 8, TEXT_DIM, false);
+
+        if (this.mixerPages > 1)
+            gui.drawString(this.font, (this.mixerPage + 1) + "/" + this.mixerPages,
+                this.mixerAreaX + this.mixerAreaW - 84, y + 10, TEXT_DIM, false);
+
+        // 通道区与总输出之间的分隔线
+        gui.fill(this.mixerMasterX - 7, this.mixerStripY, this.mixerMasterX - 6,
+            this.mixerStripY + this.mixerStripH, PANEL_BORDER);
+
+        if (this.mixerStrips.isEmpty())
+            gui.drawString(this.font, "还没有绑定音箱", this.mixerAreaX + 4, this.mixerStripY + 10, TEXT_DIM, false);
+
+        for (MixerChannelStrip strip : this.mixerStrips)
+            strip.render(gui, mouseX, mouseY);
+        if (this.masterStrip != null)
+            this.masterStrip.render(gui, mouseX, mouseY);
+
+        this.mixerPrevBtn.render(gui, mouseX, mouseY, partialTick);
+        this.mixerNextBtn.render(gui, mouseX, mouseY, partialTick);
     }
 
     private BroadcastHostOpenPacket.SpeakerEntry findSpeaker(BlockPos pos) {
@@ -853,6 +942,10 @@ public class BroadcastHostScreen extends Screen {
             if (isPlaying) {
                 // 外圈再描一层，便于一眼辨认
                 gui.renderOutline(left - 2, top - 2, w + 4, h + 4, 0xFF00FF66);
+            }
+            if (node.speakerEntry != null && node.speakerEntry.pos().equals(this.selectedSpeakerPos)) {
+                // 当前选中的音箱用橙色外框
+                gui.renderOutline(left - 4, top - 4, w + 8, h + 8, 0xFFE0A040);
             }
 
             gui.renderItem(node.icon, node.x - 8, node.y - 8); // renderItem 默认是16x16，我们在中心绘制
@@ -949,8 +1042,8 @@ public class BroadcastHostScreen extends Screen {
         this.presetPrevBtn.visible = this.presetNextBtn.visible = false;
         this.audioUrlBox.visible = this.syncButton.visible = false;
         this.playBtn.visible = this.stopBtn.visible = false;
-        this.masterFader.visible = false;
-        this.speakerFader.visible = false;
+        if (this.mixerPrevBtn != null)
+            this.mixerPrevBtn.visible = this.mixerNextBtn.visible = false;
 
         List<String> stations = getFilteredStations();
         if (!stations.contains(this.selectedStationPage1))
@@ -988,8 +1081,6 @@ public class BroadcastHostScreen extends Screen {
             this.syncButton.visible = true;
             this.playBtn.visible = true;
             this.stopBtn.visible = true;
-            this.masterFader.visible = true;
-            this.masterFader.setFaderValue(this.masterVolume / 2.0);
 
             this.presetTokens = lookupPresets(this.audioTokens);
             ensureSelectedPreset();
@@ -997,11 +1088,13 @@ public class BroadcastHostScreen extends Screen {
             setPager(this.presetPrevBtn, this.presetNextBtn, this.presetPage, this.presetTokens.size(), PRESET_PAGE_SIZE);
         }
 
-        if (this.currentTab == Tab.TOPOLOGY) {
-            BroadcastHostOpenPacket.SpeakerEntry selected = findSpeaker(this.selectedSpeakerPos);
-            this.speakerFader.visible = selected != null;
-            if (selected != null)
-                this.speakerFader.setFaderValue(selected.volume() / 2.0);
+        if (this.currentTab == Tab.MIXER && this.mixerPrevBtn != null) {
+            rebuildMixer(72, this.height - 72 - 24);
+            boolean paged = this.mixerPages > 1;
+            this.mixerPrevBtn.visible = paged;
+            this.mixerNextBtn.visible = paged;
+            this.mixerPrevBtn.active = this.mixerPage > 0;
+            this.mixerNextBtn.active = this.mixerPage < this.mixerPages - 1;
         }
     }
 
