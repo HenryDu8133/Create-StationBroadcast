@@ -301,13 +301,17 @@ public class AnnouncementDetector implements RailwayBackendListener {
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
 
+        long startMs = System.currentTimeMillis();
         List<SpeakerBlockEntity> speakers = SpeakerRegistry.getSpeakersFor(stationName);
-        for (SpeakerBlockEntity speaker : speakers)
+        long session = NEXT_SESSION.getAndIncrement();
+        for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
+            speaker.setActivePlayback(session, tokens, audioSources, startMs);
+        }
 
         long now = server.getTickCount();
         ActiveBroadcast broadcast = new ActiveBroadcast(
-            NEXT_SESSION.getAndIncrement(), tokens, audioSources,
+            session, tokens, audioSources,
             TrainBroadcastConfig.VOLUME.get().floatValue(),
             TrainBroadcastConfig.PITCH.get().floatValue(),
             speakers, now,
@@ -332,6 +336,10 @@ public class AnnouncementDetector implements RailwayBackendListener {
             ActiveBroadcast broadcast = it.next().getValue();
             if (broadcast.expired(now)) {
                 it.remove();
+                for (SpeakerBlockEntity speaker : broadcast.speakers) {
+                    if (speaker.getActiveSession() == broadcast.session)
+                        speaker.clearActivePlayback();
+                }
                 continue;
             }
             retarget(server, broadcast, now);
@@ -403,7 +411,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 if (speaker.getLevel() == player.level() && speaker.contains(player.blockPosition())) {
                     var pos = speaker.getBlockPos();
                     return new PlayAnnouncementPacket(this.session, this.tokens, this.volume, this.pitch,
-                        true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsed, this.audioSources);
+                        true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsed,
+                        this.audioSources, speaker.getMinCorner(), speaker.getMaxCorner());
                 }
             }
             // No speaker covers this player: fall back to a global, non-positional

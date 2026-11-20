@@ -44,9 +44,10 @@ public class AnnouncementClientEvents {
                 AABB aabb = new AABB(
                     hovered.minCorner().getX(), hovered.minCorner().getY(), hovered.minCorner().getZ(),
                     hovered.maxCorner().getX() + 1, hovered.maxCorner().getY() + 1, hovered.maxCorner().getZ() + 1
-                ).move(-cameraPos.x, -cameraPos.y, -cameraPos.z);
+                ).move(-cameraPos.x, -cameraPos.y, -cameraPos.z).inflate(0.02);
 
                 LevelRenderer.renderLineBox(poseStack, vertexConsumer, aabb, 1.0F, 0.5F, 0.0F, 1.0F); // Orange outline
+                Minecraft.getInstance().renderBuffers().bufferSource().endBatch(RenderType.lines());
             }
         }
     }

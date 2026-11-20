@@ -21,11 +21,12 @@ public class AnnouncementSoundPlayer {
     public static void play(long session, List<String> tokens,
                             Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                             float volume, float pitch,
-                            boolean positional, double x, double y, double z, float elapsedSeconds) {
+                            boolean positional, double x, double y, double z, float elapsedSeconds,
+                            net.minecraft.core.BlockPos minCorner, net.minecraft.core.BlockPos maxCorner) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null)
             return;
         AnnouncementSequencer.play(session, tokens, audioSources, volume, pitch,
-            positional, x, y, z, elapsedSeconds);
+            positional, x, y, z, elapsedSeconds, minCorner, maxCorner);
     }
 }

@@ -61,6 +61,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                 buf.writeUtf(station, 128);
             buf.writeBlockPos(entry.minCorner() == null ? entry.pos() : entry.minCorner());
             buf.writeBlockPos(entry.maxCorner() == null ? entry.pos() : entry.maxCorner());
+            buf.writeBoolean(entry.isPlaying());
         }
     }
 
@@ -91,7 +92,8 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                 stations.add(buf.readUtf(128));
             BlockPos minCorner = buf.readBlockPos();
             BlockPos maxCorner = buf.readBlockPos();
-            speakers.add(new SpeakerEntry(dimension, pos, customName, stations, minCorner, maxCorner));
+            boolean isPlaying = buf.readBoolean();
+            speakers.add(new SpeakerEntry(dimension, pos, customName, stations, minCorner, maxCorner, isPlaying));
         }
         return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio,
             hostStationId, hostChineseName, selectedStations, selectedPresetToken);
@@ -113,7 +115,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         context.enqueueWork(() -> com.trainbroadcast.client.BroadcastHostScreen.open(packet));
     }
 
-    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, String customName, List<String> stations, BlockPos minCorner, BlockPos maxCorner) {
+    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, String customName, List<String> stations, BlockPos minCorner, BlockPos maxCorner, boolean isPlaying) {
         public SpeakerEntry {
             stations = List.copyOf(stations);
         }

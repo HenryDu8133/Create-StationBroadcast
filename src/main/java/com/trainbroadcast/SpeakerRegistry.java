@@ -117,6 +117,16 @@ public final class SpeakerRegistry {
         return null;
     }
 
+    public static List<SpeakerBlockEntity> getAllLoaded(ServerLevel level) {
+        List<SpeakerBlockEntity> result = new ArrayList<>();
+        for (SpeakerBlockEntity be : ALL) {
+            if (!be.isRemoved() && be.getLevel() == level) {
+                result.add(be);
+            }
+        }
+        return result;
+    }
+
     private SpeakerRegistry() {
     }
 }

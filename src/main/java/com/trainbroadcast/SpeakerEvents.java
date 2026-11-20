@@ -13,7 +13,20 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import com.trainbroadcast.network.PlayAnnouncementPacket;
+import com.trainbroadcast.network.StopAnnouncementPacket;
+import com.trainbroadcast.block.SpeakerBlockEntity;
 
 /**
  * Routes the speaker item's block right-click interactions before block
@@ -21,6 +34,63 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
  * selection on shift+right-click of a speaker, and clear bindings otherwise.
  */
 public class SpeakerEvents {
+
+    // 记录玩家当前正在听的 session
+    private final Map<UUID, Long> playerCurrentSession = new HashMap<>();
+
+    @SubscribeEvent
+    public void onPlayerLogOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        playerCurrentSession.remove(event.getEntity().getUUID());
+    }
+
+    @SubscribeEvent
+    public void onPlayerTick(PlayerTickEvent.Post event) {
+        if (event.getEntity().level().isClientSide)
+            return;
+        
+        // 每 10 tick 检查一次 (半秒) 更加及时
+        if (event.getEntity().tickCount % 10 != 0)
+            return;
+
+        net.minecraft.server.level.ServerPlayer player = (net.minecraft.server.level.ServerPlayer) event.getEntity();
+        Long currentSession = playerCurrentSession.get(player.getUUID());
+
+        SpeakerBlockEntity playingSpeaker = null;
+        
+        // 查找玩家当前所在的正在播放的音箱区域
+        for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(player.serverLevel())) {
+            if (speaker.isPlayingAudio() && speaker.contains(player.blockPosition())) {
+                playingSpeaker = speaker;
+                break;
+            }
+        }
+
+        if (playingSpeaker != null) {
+            long session = playingSpeaker.getActiveSession();
+            if (currentSession == null || currentSession != session) {
+                // 玩家进入了一个正在播放的音箱区域，发送同步包
+                playerCurrentSession.put(player.getUUID(), session);
+                
+                float elapsedSeconds = (System.currentTimeMillis() - playingSpeaker.getPlaybackStartTime()) / 1000.0f;
+                BlockPos pos = playingSpeaker.getBlockPos();
+                
+                PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
+                    session, playingSpeaker.getActiveTokens(),
+                    TrainBroadcastConfig.VOLUME.get().floatValue(),
+                    TrainBroadcastConfig.PITCH.get().floatValue(),
+                    true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsedSeconds,
+                    playingSpeaker.getActiveAudioSources(),
+                    playingSpeaker.getMinCorner(), playingSpeaker.getMaxCorner()));
+            }
+        } else {
+            // 玩家不在任何正在播放的音箱区域内
+            if (currentSession != null) {
+                // 离开区域或播放结束，停止客户端的声音
+                playerCurrentSession.remove(player.getUUID());
+                PacketDistributor.sendToPlayer(player, new StopAnnouncementPacket());
+            }
+        }
+    }
 
     @SubscribeEvent
     public void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {

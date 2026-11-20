@@ -16,6 +16,9 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+
+import com.trainbroadcast.network.PlayAnnouncementPacket;
 
 /**
  * Speaker block entity: stores bound station names, the coverage box and the
@@ -28,6 +31,15 @@ public class SpeakerBlockEntity extends BlockEntity {
     private BlockPos minCorner;
     private BlockPos maxCorner;
     private int playingTicks;
+
+    // Transient playback state for synchronization
+    private long activeSession = -1;
+    private List<String> activeTokens = List.of();
+    private Map<String, PlayAnnouncementPacket.AudioSource> activeAudioSources = Map.of();
+    private long playbackStartTime = -1;
+    private long activeExpireMs = -1;
+    /** 兜底上限：即使客户端没有上报结束，也不会永远显示为播放中。 */
+    private static final long ACTIVE_SAFETY_MS = 10 * 60 * 1000L;
 
     public SpeakerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.SPEAKER_BE.get(), pos, state);
@@ -112,6 +124,52 @@ public class SpeakerBlockEntity extends BlockEntity {
             level.setBlock(worldPosition, getBlockState().setValue(SpeakerBlock.ENABLED, false), 3);
     }
 
+    /**
+     * 记录这次播报的状态，供走进范围的玩家同步以及主机界面展示。
+     * 真实时长由客户端上报结束事件来清理，这里只保留一个安全上限。
+     */
+    public void setActivePlayback(long session, List<String> tokens,
+                                  Map<String, PlayAnnouncementPacket.AudioSource> audioSources, long startTime) {
+        this.activeSession = session;
+        this.activeTokens = List.copyOf(tokens);
+        this.activeAudioSources = Map.copyOf(audioSources);
+        this.playbackStartTime = startTime;
+        this.activeExpireMs = startTime + ACTIVE_SAFETY_MS;
+        setChanged();
+    }
+
+    public void clearActivePlayback() {
+        if (this.activeSession == -1)
+            return;
+        this.activeSession = -1;
+        this.activeTokens = List.of();
+        this.activeAudioSources = Map.of();
+        this.playbackStartTime = -1;
+        this.activeExpireMs = -1;
+        setChanged();
+    }
+
+    public long getActiveSession() {
+        return activeSession;
+    }
+
+    public List<String> getActiveTokens() {
+        return activeTokens;
+    }
+
+    public Map<String, PlayAnnouncementPacket.AudioSource> getActiveAudioSources() {
+        return activeAudioSources;
+    }
+
+    public long getPlaybackStartTime() {
+        return playbackStartTime;
+    }
+
+    /** 是否正在播放音频（与 LED 指示灯的短时状态相互独立）。 */
+    public boolean isPlayingAudio() {
+        return activeSession != -1 && System.currentTimeMillis() < activeExpireMs;
+    }
+
     // --- lifecycle ---
 
     @Override
@@ -156,6 +214,12 @@ public class SpeakerBlockEntity extends BlockEntity {
         if (tag.contains("MaxCorner"))
             maxCorner = NbtUtils.readBlockPos(tag, "MaxCorner").orElse(worldPosition.offset(8, 8, 8));
         playingTicks = tag.getInt("PlayingTicks");
+        // 播放状态是临时的，重载后不应继续"正在播放"
+        activeSession = -1;
+        activeTokens = List.of();
+        activeAudioSources = Map.of();
+        playbackStartTime = -1;
+        activeExpireMs = -1;
     }
 
     @Override

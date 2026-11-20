@@ -1518,15 +1518,15 @@
       "from": [
         1.5,
         6.5,
-        14
+        12.5
       ],
       "to": [
         14.5,
-        10.5,
+        6.52,
         14.5
       ],
       "faces": {
-        "north": {
+        "up": {
           "texture": "#meter_screen",
           "uv": [
             0,
@@ -1535,30 +1535,9 @@
             16
           ]
         },
-        "east": {
-          "texture": "#dark"
-        },
-        "south": {
-          "texture": "#dark"
-        },
-        "west": {
-          "texture": "#dark"
-        },
-        "up": {
-          "texture": "#dark"
-        },
         "down": {
           "texture": "#dark"
         }
-      },
-      "rotation": {
-        "origin": [
-          8,
-          6.5,
-          14
-        ],
-        "axis": "x",
-        "angle": -22.5
       }
     }
   ],
