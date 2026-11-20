@@ -24,6 +24,8 @@ final class EofTrackingStream implements FloatSampleSource {
 
     private final FloatSampleSource delegate;
     private final AtomicBoolean eof = new AtomicBoolean();
+    /** 最近一个数据块的 RMS 电平，用于界面电平表实时显示。 */
+    private volatile double rms;
 
     EofTrackingStream(FloatSampleSource delegate) {
         this.delegate = delegate;
@@ -34,6 +36,15 @@ final class EofTrackingStream implements FloatSampleSource {
         return this.eof.get();
     }
 
+    /** 把 RMS 映射到 0~1（约 -60dB ~ 0dB），供电平表使用。 */
+    float level() {
+        double value = this.rms;
+        if (value <= 1.0E-4)
+            return 0.0F;
+        double db = 20.0 * Math.log10(value);
+        return (float) Math.max(0.0, Math.min(1.0, (db + 60.0) / 60.0));
+    }
+
     @Override
     public AudioFormat getFormat() {
         return this.delegate.getFormat();
@@ -41,7 +52,14 @@ final class EofTrackingStream implements FloatSampleSource {
 
     @Override
     public boolean readChunk(FloatConsumer out) throws IOException {
-        boolean more = this.delegate.readChunk(out);
+        double[] acc = new double[2];
+        boolean more = this.delegate.readChunk(sample -> {
+            acc[0] += sample * sample;
+            acc[1]++;
+            out.accept(sample);
+        });
+        if (acc[1] > 0.0)
+            this.rms = Math.sqrt(acc[0] / acc[1]);
         if (!more) this.eof.set(true);
         return more;
     }

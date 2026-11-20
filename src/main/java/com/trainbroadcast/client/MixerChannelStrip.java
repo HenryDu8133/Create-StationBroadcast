@@ -43,6 +43,8 @@ public class MixerChannelStrip {
     private boolean playing;
     private int lastSentPercent = -1;
     private boolean hovered;
+    /** 电平表当前显示值：起音快、回落慢，模拟机械表头。 */
+    private float meterLevel;
 
     public MixerChannelStrip(int x, int y, int width, int height, String name, String label, boolean master) {
         this.x = x;
@@ -110,9 +112,15 @@ public class MixerChannelStrip {
         return Math.max(0.0, Math.min(1.0, v));
     }
 
-    public void render(GuiGraphics gui, int mouseX, int mouseY) {
+    public void render(GuiGraphics gui, int mouseX, int mouseY, float liveLevel) {
         this.hovered = contains(mouseX, mouseY);
         Font font = Minecraft.getInstance().font;
+
+        // 推子后电平：实际音频电平乘以本通道增益，起音快、回落慢
+        float target = (float) (Math.max(0.0F, Math.min(1.0F, liveLevel)) * Math.min(1.0, this.value * 2.0));
+        this.meterLevel = target > this.meterLevel
+            ? target
+            : this.meterLevel + (target - this.meterLevel) * 0.2F;
 
         gui.fill(this.x, this.y, this.x + this.width, this.y + this.height, this.hovered ? BG_HOVER : BG);
         int border = this.master ? ACCENT : this.playing ? PLAYING : BORDER;
@@ -133,7 +141,7 @@ public class MixerChannelStrip {
         int bottom = this.trackBottom();
         int cx = this.x + this.width / 2 + 3;
 
-        renderMeter(gui, this.x + 7, top, bottom);
+        renderMeter(gui, this.x + 7, top, bottom, this.meterLevel);
 
         // 推子槽
         gui.fill(cx - 2, top - 2, cx + 2, bottom + 2, TRACK_BG);
@@ -164,14 +172,14 @@ public class MixerChannelStrip {
             this.master ? ACCENT : TEXT_MAIN, false);
     }
 
-    /** 竖向电平灯：底部为绿，中段黄，顶部红，按当前推子值点亮。 */
-    private void renderMeter(GuiGraphics gui, int meterX, int top, int bottom) {
+    /** 竖向电平灯：底部为绿，中段黄，顶部红，按实时电平点亮。 */
+    private void renderMeter(GuiGraphics gui, int meterX, int top, int bottom, float level) {
         int zone = bottom - top;
         if (zone < 20)
             return;
         int segments = Math.min(12, Math.max(4, zone / 4));
         int segHeight = 2;
-        int lit = (int) Math.round(this.value * segments);
+        int lit = (int) Math.round(level * segments);
         for (int i = 0; i < segments; i++) {
             int segY = bottom - (i + 1) * (segHeight + 1);
             int color;

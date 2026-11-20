@@ -98,6 +98,10 @@ public class TrainBroadcast {
             PlayAnnouncementPacket.STREAM_CODEC,
             PlayAnnouncementPacket::handle);
         registrar.playToClient(
+            com.trainbroadcast.network.AnnouncementVolumePacket.TYPE,
+            com.trainbroadcast.network.AnnouncementVolumePacket.STREAM_CODEC,
+            com.trainbroadcast.network.AnnouncementVolumePacket::handle);
+        registrar.playToClient(
             BroadcastHostSpeakerStatusPacket.TYPE,
             BroadcastHostSpeakerStatusPacket.STREAM_CODEC,
             BroadcastHostSpeakerStatusPacket::handle);

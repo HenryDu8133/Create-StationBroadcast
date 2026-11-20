@@ -52,15 +52,40 @@ public record BroadcastHostSetVolumePacket(BlockPos hostPos, BlockPos speakerPos
                 return;
 
             float volume = Math.max(0.0F, Math.min(2.0F, packet.volume()));
+            net.minecraft.server.level.ServerLevel level = player.serverLevel();
             if (packet.speakerPos() == null) {
                 BlockEntity host = player.level().getBlockEntity(packet.hostPos());
-                if (host instanceof BroadcastHostBlockEntity be)
-                    be.setMasterVolume(volume);
+                if (!(host instanceof BroadcastHostBlockEntity be))
+                    return;
+                be.setMasterVolume(volume);
+                // 总音量变化会影响所有正在播放的音箱，实时刷新有效音量并推送给听众
+                float base = com.trainbroadcast.TrainBroadcastConfig.VOLUME.get().floatValue() * volume;
+                for (SpeakerBlockEntity speaker : com.trainbroadcast.SpeakerRegistry.getAllLoaded(level)) {
+                    if (!speaker.isPlayingAudio())
+                        continue;
+                    float active = base * speaker.getVolume();
+                    speaker.setActiveVolume(active);
+                    com.trainbroadcast.SpeakerEvents.pushVolume(
+                        level, speaker.getActiveSession(), speaker.getBlockPos(), active);
+                }
                 return;
             }
-            BlockEntity speaker = player.level().getBlockEntity(packet.speakerPos());
-            if (speaker instanceof SpeakerBlockEntity be)
-                be.setVolume(volume);
+
+            BlockEntity blockEntity = player.level().getBlockEntity(packet.speakerPos());
+            if (!(blockEntity instanceof SpeakerBlockEntity speaker))
+                return;
+            speaker.setVolume(volume);
+            if (!speaker.isPlayingAudio())
+                return;
+
+            float master = 1.0F;
+            BlockEntity host = player.level().getBlockEntity(packet.hostPos());
+            if (host instanceof BroadcastHostBlockEntity hostBe)
+                master = hostBe.getMasterVolume();
+            float active = com.trainbroadcast.TrainBroadcastConfig.VOLUME.get().floatValue() * master * volume;
+            speaker.setActiveVolume(active);
+            com.trainbroadcast.SpeakerEvents.pushVolume(
+                level, speaker.getActiveSession(), speaker.getBlockPos(), active);
         });
     }
 }

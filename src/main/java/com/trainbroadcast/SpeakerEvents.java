@@ -14,10 +14,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import com.trainbroadcast.network.PlayAnnouncementPacket;
@@ -33,12 +30,35 @@ public class SpeakerEvents {
     /** 与 sounds.json 中 announcement 的 attenuation_distance 保持一致。 */
     private static final double HEAR_RANGE_SQR = 48.0 * 48.0;
 
-    // 记录玩家当前正在听的 session
-    private final Map<UUID, Long> playerCurrentSession = new HashMap<>();
+    // 记录玩家当前正在听哪场播报（session）以及通过哪个音箱收听
+    private record Listening(long session, BlockPos speakerPos) {}
+
+    private static final Map<UUID, Listening> PLAYER_SESSIONS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 播放中音量变化时，推送给正在通过该音箱收听这场播报的玩家。 */
+    public static void pushVolume(net.minecraft.server.level.ServerLevel level, long session,
+                                  BlockPos speakerPos, float volume) {
+        for (net.minecraft.server.level.ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+            if (player.level() != level)
+                continue;
+            Listening listening = PLAYER_SESSIONS.get(player.getUUID());
+            boolean hears = listening != null && listening.session() == session
+                && listening.speakerPos().equals(speakerPos);
+            if (!hears) {
+                // 记录还没建立时（刚开始播放的半秒内）按声源距离兜底
+                double distance = player.distanceToSqr(
+                    speakerPos.getX() + 0.5, speakerPos.getY() + 0.5, speakerPos.getZ() + 0.5);
+                hears = distance <= HEAR_RANGE_SQR;
+            }
+            if (hears)
+                PacketDistributor.sendToPlayer(player,
+                    new com.trainbroadcast.network.AnnouncementVolumePacket(session, volume));
+        }
+    }
 
     @SubscribeEvent
     public void onPlayerLogOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        playerCurrentSession.remove(event.getEntity().getUUID());
+        PLAYER_SESSIONS.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -51,7 +71,8 @@ public class SpeakerEvents {
             return;
 
         net.minecraft.server.level.ServerPlayer player = (net.minecraft.server.level.ServerPlayer) event.getEntity();
-        Long currentSession = playerCurrentSession.get(player.getUUID());
+        Listening listening = PLAYER_SESSIONS.get(player.getUUID());
+        Long currentSession = listening == null ? null : listening.session();
 
         SpeakerBlockEntity playingSpeaker = null;
         
@@ -74,10 +95,10 @@ public class SpeakerEvents {
             long session = playingSpeaker.getActiveSession();
             if (currentSession == null || currentSession != session) {
                 // 玩家进入了声源范围，发送同步包（从当前进度接上）
-                playerCurrentSession.put(player.getUUID(), session);
-                
-                float elapsedSeconds = (System.currentTimeMillis() - playingSpeaker.getPlaybackStartTime()) / 1000.0f;
                 BlockPos pos = playingSpeaker.getBlockPos();
+                PLAYER_SESSIONS.put(player.getUUID(), new Listening(session, pos));
+
+                float elapsedSeconds = (System.currentTimeMillis() - playingSpeaker.getPlaybackStartTime()) / 1000.0f;
                 
                 PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                     session, playingSpeaker.getActiveTokens(),
@@ -88,7 +109,7 @@ public class SpeakerEvents {
             }
         } else if (currentSession != null) {
             // 离开声源范围：声音由声源衰减自然变弱，这里只清除记录，便于再次进入时重新同步
-            playerCurrentSession.remove(player.getUUID());
+            PLAYER_SESSIONS.remove(player.getUUID());
         }
     }
 

@@ -28,4 +28,9 @@ public class AnnouncementSoundPlayer {
         AnnouncementSequencer.play(session, tokens, audioSources, volume, pitch,
             positional, x, y, z, elapsedSeconds);
     }
+
+    /** 播放中音量调整，实时同步到当前音频块。 */
+    public static void updateVolume(long session, float volume) {
+        AnnouncementSequencer.updateVolume(session, volume);
+    }
 }

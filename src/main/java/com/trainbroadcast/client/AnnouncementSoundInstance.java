@@ -122,6 +122,17 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         return s != null && s.isEof();
     }
 
+    /** 播放中调整音量时实时生效（SoundEngine 每 tick 重新读取音量）。 */
+    void setVolume(float volume) {
+        this.volume = Math.max(0.0F, Math.min(2.0F, volume));
+    }
+
+    /** 当前音频块的实时电平（0~1）。 */
+    float level() {
+        EofTrackingStream s = this.stream;
+        return s == null ? 0.0F : s.level();
+    }
+
     @Override
     public void tick() {
         // Reaching stream EOF only means the sound engine has consumed the last

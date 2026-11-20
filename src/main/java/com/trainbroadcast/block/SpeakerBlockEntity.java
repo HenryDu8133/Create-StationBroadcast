@@ -162,6 +162,11 @@ public class SpeakerBlockEntity extends BlockEntity {
         return activeVolume;
     }
 
+    /** 播放中调整音量时刷新当前播报的有效音量。 */
+    public void setActiveVolume(float volume) {
+        this.activeVolume = Math.max(0.0F, Math.min(2.0F, volume));
+    }
+
     public void clearActivePlayback() {
         if (this.activeSession == -1)
             return;

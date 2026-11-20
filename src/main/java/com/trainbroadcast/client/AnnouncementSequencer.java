@@ -113,6 +113,24 @@ public final class AnnouncementSequencer {
         return job == null ? -1L : job.session;
     }
 
+    /** 播放中收到音量调整：同步到当前音频块，下一 tick 立即生效。 */
+    public static synchronized void updateVolume(long session, float volume) {
+        Job current = job;
+        if (current == null || current.session != session)
+            return;
+        current.volume = volume;
+        if (current.instance != null)
+            current.instance.setVolume(volume);
+    }
+
+    /** 当前音频的实时电平（0~1），未播放时为 0。 */
+    public static synchronized float currentLevel() {
+        Job current = job;
+        if (current == null || current.isFinished() || current.instance == null)
+            return 0.0F;
+        return current.instance.level();
+    }
+
     public static synchronized float getProgress() {
         if (job == null || job.isFinished()) return 0.0F;
         float total = 0.0F;
@@ -150,7 +168,7 @@ public final class AnnouncementSequencer {
         private final long session;
         private final List<String> tokens;
         private final Map<String, PlayAnnouncementPacket.AudioSource> audioSources;
-        private final float volume;
+        private float volume;
         private final float pitch;
         private final boolean positional;
         private final double x;

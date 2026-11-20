@@ -847,10 +847,12 @@ public class BroadcastHostScreen extends Screen {
         if (this.mixerStrips.isEmpty())
             gui.drawString(this.font, "还没有绑定音箱", this.mixerAreaX + 4, this.mixerStripY + 10, TEXT_DIM, false);
 
+        // 实时音频电平（未在播放时为 0），各通道按推子增益缩放到电平表
+        float liveLevel = AnnouncementSequencer.isPlaying() ? AnnouncementSequencer.currentLevel() : 0.0F;
         for (MixerChannelStrip strip : this.mixerStrips)
-            strip.render(gui, mouseX, mouseY);
+            strip.render(gui, mouseX, mouseY, liveLevel);
         if (this.masterStrip != null)
-            this.masterStrip.render(gui, mouseX, mouseY);
+            this.masterStrip.render(gui, mouseX, mouseY, liveLevel);
 
         this.mixerPrevBtn.render(gui, mouseX, mouseY, partialTick);
         this.mixerNextBtn.render(gui, mouseX, mouseY, partialTick);
