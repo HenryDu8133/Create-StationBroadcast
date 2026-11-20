@@ -127,6 +127,17 @@ public class AnnouncementDetector implements RailwayBackendListener {
             if (destName != null && !destName.isBlank())
                 terminal = destName;
         }
+        // “下一站”必须以 CRN 的 nextStation 为准，并且不能等于当前停靠站，
+        // 否则列车刚进站时 {next_station} 会错误地播成本站。
+        if (crn != null) {
+            StationRef crnNext = crn.nextStation();
+            if (crnNext != null && crnNext.isKnown()) {
+                String nextName = crnNext.name();
+                if (nextName != null && !nextName.isBlank()
+                        && (current == null || !nextName.equals(current.name)))
+                    next = nextName;
+            }
+        }
 
         // --- Derailment -------------------------------------------------------
         if (train.derailed != state.wasDerailed) {
@@ -454,7 +465,11 @@ public class AnnouncementDetector implements RailwayBackendListener {
     }
 
     private static String getNext(Train train, GlobalStation dest) {
-        if (dest != null) return dest.name;
+        GlobalStation current = train.getCurrentStation();
+        String currentName = current == null ? null : current.name;
+        // 导航目标可能与当前站相同（刚进站），这时要往后找真正的一站。
+        if (dest != null && (currentName == null || !dest.name.equals(currentName)))
+            return dest.name;
         if (train == null || train.runtime == null || train.runtime.schedule == null)
             return "";
         Schedule s = train.runtime.schedule;
@@ -466,7 +481,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
             ScheduleEntry e = s.entries.get(j);
             if (e.instruction instanceof DestinationInstruction di) {
                 String n = di.getFilter().replace("*", "").trim();
-                if (!n.isEmpty()) return n;
+                if (!n.isEmpty() && (currentName == null || !n.equals(currentName)))
+                    return n;
             }
         }
         return "";

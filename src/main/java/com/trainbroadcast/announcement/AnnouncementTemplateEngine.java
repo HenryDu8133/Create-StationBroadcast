@@ -2,6 +2,8 @@ package com.trainbroadcast.announcement;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +29,12 @@ public final class AnnouncementTemplateEngine {
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-zA-Z_][a-zA-Z0-9_]*)\\}");
     private static final Pattern CONDITIONAL = Pattern.compile("\\[([a-zA-Z_][a-zA-Z0-9_]*)\\](.*?)\\[/\\]", Pattern.DOTALL);
+    /** 语言前缀白名单；只有这些前缀才被视为"已经带语言"。 */
+    private static final Set<String> LANGS = Set.of("ch", "ja", "zh", "en", "jp");
+    /** 站点编号：CK-02、CE-01、CK-02-HC-01 这类带连字符的代号（不区分大小写）。 */
+    private static final Pattern STATION_CODE = Pattern.compile("(?i)[a-z]{1,4}(-[a-z0-9]+)+");
+    /** 纯数字：站台号、分钟数等。 */
+    private static final Pattern NUMBER = Pattern.compile("\\d+");
 
     private AnnouncementTemplateEngine() {}
 
@@ -43,11 +51,51 @@ public final class AnnouncementTemplateEngine {
 
         String working = applyConditionals(template.strip(), ctx);
         working = applyPlaceholders(working, ctx);
+        String fallbackLang = ctx.get("lang");
 
         for (String pipeSegment : working.split("\\|")) {
-            tokenizeSegment(pipeSegment, out);
+            List<String> tokens = new ArrayList<>();
+            tokenizeSegment(pipeSegment, tokens);
+            // 每个管道段（语言轨道）单独推断语言：段里出现 ja-* 就是日语轨，
+            // 出现 ch-* 就是中文轨。这样同一个 {next_station} 能分别变成
+            // ja-CK-02 / ch-CK-02，而不是两段都拿到裸 "CK-02"。
+            String lang = detectLanguage(tokens, fallbackLang);
+            for (String token : tokens)
+                out.add(qualifyToken(token, lang));
         }
         return out;
+    }
+
+    /** 段内第一个带语言前缀的 token 决定整段语言；没有则用配置语言（默认中文）。 */
+    private static String detectLanguage(List<String> tokens, String fallback) {
+        for (String token : tokens) {
+            String lang = languagePrefix(token);
+            if (lang != null) return lang;
+        }
+        if (fallback == null || fallback.isBlank()) return "ch";
+        String value = fallback.trim().toLowerCase(Locale.ROOT);
+        return LANGS.contains(value) ? value : "ch";
+    }
+
+    /**
+     * 给裸站名 / 裸数字补上语言前缀：
+     * "CK-02" → "ch-CK-02" 或 "ja-CK-02"，"1" → "ch-1"。
+     * 已带前缀的 token（ja-fc1）、音效（ksts/fc1/doorwarn）、中文站名保持不变。
+     */
+    private static String qualifyToken(String token, String lang) {
+        if (token.isEmpty() || languagePrefix(token) != null)
+            return token;
+        if (STATION_CODE.matcher(token).matches() || NUMBER.matcher(token).matches())
+            return lang + "-" + token;
+        return token;
+    }
+
+    /** 返回 token 的语言前缀（ch/ja/zh/en/jp），不是语言前缀时返回 null。 */
+    private static String languagePrefix(String token) {
+        int dash = token.indexOf('-');
+        if (dash <= 0 || dash > 3) return null;
+        String prefix = token.substring(0, dash).toLowerCase(Locale.ROOT);
+        return LANGS.contains(prefix) ? prefix : null;
     }
 
     private static String applyConditionals(String text, AnnouncementContext ctx) {
