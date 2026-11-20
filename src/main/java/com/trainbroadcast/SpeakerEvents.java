@@ -59,6 +59,7 @@ public class SpeakerEvents {
     @SubscribeEvent
     public void onPlayerLogOut(PlayerEvent.PlayerLoggedOutEvent event) {
         PLAYER_SESSIONS.remove(event.getEntity().getUUID());
+        MUTED_SESSIONS.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
