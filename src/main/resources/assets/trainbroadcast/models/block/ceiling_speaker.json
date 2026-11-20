@@ -1,16 +1,14 @@
 {
   "parent": "minecraft:block/block",
-  "render_type": "minecraft:cutout",
   "textures": {
     "particle": "#body",
     "body": "trainbroadcast:block/speaker_body",
-    "grille": "trainbroadcast:block/ceiling_speaker_grille",
-    "badge": "trainbroadcast:block/speaker_badge"
+    "front": "trainbroadcast:block/speaker_front"
   },
   "elements": [
     {
-      "from": [1.5, 15.4, 1.5],
-      "to": [14.5, 16, 14.5],
+      "from": [1, 15.4, 1],
+      "to": [15, 16, 15],
       "faces": {
         "up": {"texture": "#body", "uv": [0, 0, 16, 16]},
         "down": {"texture": "#body", "uv": [0, 0, 16, 16]},
@@ -21,27 +19,15 @@
       }
     },
     {
-      "from": [0.6, 14.4, 0.6],
-      "to": [15.4, 15.4, 15.4],
+      "from": [2, 11, 2],
+      "to": [14, 15.4, 14],
       "faces": {
         "up": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "down": {"texture": "#grille", "uv": [0, 0, 16, 16]},
+        "down": {"texture": "#front", "uv": [0, 0, 16, 16]},
         "north": {"texture": "#body", "uv": [0, 0, 16, 16]},
         "south": {"texture": "#body", "uv": [0, 0, 16, 16]},
         "east": {"texture": "#body", "uv": [0, 0, 16, 16]},
         "west": {"texture": "#body", "uv": [0, 0, 16, 16]}
-      }
-    },
-    {
-      "from": [7, 14.9, 0.4],
-      "to": [9, 15.4, 1.6],
-      "faces": {
-        "up": {"texture": "#badge", "uv": [0, 0, 16, 16]},
-        "down": {"texture": "#badge", "uv": [0, 0, 16, 16]},
-        "north": {"texture": "#badge", "uv": [0, 0, 16, 16]},
-        "south": {"texture": "#badge", "uv": [0, 0, 16, 16]},
-        "east": {"texture": "#badge", "uv": [0, 0, 16, 16]},
-        "west": {"texture": "#badge", "uv": [0, 0, 16, 16]}
       }
     }
   ],

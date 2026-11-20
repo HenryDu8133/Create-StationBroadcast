@@ -2,6 +2,7 @@ package com.trainbroadcast.block.entity;
 
 import com.trainbroadcast.ModBlocks;
 import com.trainbroadcast.SpeakerRegistry;
+import com.trainbroadcast.StationAudioMapping;
 import com.trainbroadcast.block.BroadcastHostBlock;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 
@@ -19,6 +20,7 @@ public class BroadcastHostBlockEntity extends BlockEntity {
     private java.util.List<String> selectedStations = new java.util.ArrayList<>();
     private String selectedPresetToken = "";
     private float masterVolume = 1.0F;
+    private final java.util.Map<String, String> stationTokens = new java.util.LinkedHashMap<>();
     private int activeCheckTicks;
 
     public BroadcastHostBlockEntity(BlockPos pos, BlockState state) {
@@ -87,6 +89,22 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         return masterVolume;
     }
 
+    /** 站点 -> 音频 token 的映射（用于自动播报）。 */
+    public java.util.Map<String, String> getStationTokens() {
+        return java.util.Map.copyOf(stationTokens);
+    }
+
+    public void setStationToken(String station, String token) {
+        if (station == null || station.isBlank())
+            return;
+        if (token == null || token.isBlank())
+            stationTokens.remove(station);
+        else
+            stationTokens.put(station, token);
+        StationAudioMapping.put(station, token == null ? "" : token);
+        setChanged();
+    }
+
     public void setMasterVolume(float masterVolume) {
         this.masterVolume = Math.max(0.0F, Math.min(2.0F, masterVolume));
         setChanged();
@@ -105,6 +123,9 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         tag.put("SelectedStations", stationsList);
         tag.putString("SelectedPresetToken", this.selectedPresetToken);
         tag.putFloat("MasterVolume", this.masterVolume);
+        CompoundTag tokens = new CompoundTag();
+        this.stationTokens.forEach(tokens::putString);
+        tag.put("StationTokens", tokens);
     }
 
     @Override
@@ -122,6 +143,15 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         }
         this.selectedPresetToken = tag.getString("SelectedPresetToken");
         this.masterVolume = tag.contains("MasterVolume") ? tag.getFloat("MasterVolume") : 1.0F;
+        this.stationTokens.clear();
+        CompoundTag tokens = tag.getCompound("StationTokens");
+        for (String station : tokens.getAllKeys()) {
+            String token = tokens.getString(station);
+            if (!token.isEmpty()) {
+                this.stationTokens.put(station, token);
+                StationAudioMapping.put(station, token);
+            }
+        }
     }
 
     @Override

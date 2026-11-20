@@ -296,6 +296,14 @@ public class AnnouncementDetector implements RailwayBackendListener {
         if (stationName == null || stationName.isBlank()) return;
         List<String> tokens = TemplateManager.INSTANCE.buildTokens(stationName, type, ctx);
         if (tokens == null || tokens.isEmpty()) return;
+        // 站点音频映射优先（仅对进站/发车等站点播报生效）
+        if (isStationMappedType(type)) {
+            String mapped = com.trainbroadcast.StationAudioMapping.get(stationName);
+            if (mapped != null && !mapped.isEmpty()
+                    && !RemoteAudioIndexManager.clipsForTokens(List.of(mapped)).isEmpty())
+                tokens = List.of(mapped);
+        }
+        BroadcastLog.add("自动播报 " + type.name() + " @ " + stationName);
 
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
@@ -435,6 +443,14 @@ public class AnnouncementDetector implements RailwayBackendListener {
             return new PlayAnnouncementPacket(this.session, this.tokens, this.volume, this.pitch,
                 false, 0.0, 0.0, 0.0, elapsed, this.audioSources);
         }
+    }
+
+    /** 只有“站点播报”类事件才使用站点音频映射。 */
+    private static boolean isStationMappedType(AnnouncementType type) {
+        return type == AnnouncementType.ARRIVAL
+            || type == AnnouncementType.ARRIVAL_TERMINAL
+            || type == AnnouncementType.APPROACHING
+            || type == AnnouncementType.DEPARTURE;
     }
 
     private static String pickStation(GlobalStation current, GlobalStation destination, String terminal) {

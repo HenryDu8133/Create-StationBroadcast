@@ -16,6 +16,8 @@ import com.trainbroadcast.network.BroadcastHostPlayPacket;
 import com.trainbroadcast.network.BroadcastHostSetVolumePacket;
 import com.trainbroadcast.network.BroadcastHostSpeakerStatusPacket;
 import com.trainbroadcast.network.BroadcastHostSpeakerStatusRequestPacket;
+import com.trainbroadcast.network.BroadcastHostTrainStatusPacket;
+import com.trainbroadcast.network.BroadcastHostTrainStatusRequestPacket;
 import com.trainbroadcast.network.BroadcastHostUpdateConfigPacket;
 
 import net.minecraft.client.Minecraft;
@@ -36,6 +38,7 @@ public class BroadcastHostScreen extends Screen {
 
     private static final int PAGE_SIZE = 6;
     private static final int PRESET_PAGE_SIZE = 12; // 更紧凑的文件列表
+    private static final int MAPPING_PAGE_SIZE = 6; // 音频映射列表，留出底部按钮空间
     private static final int SCREEN_BG = 0xFF0B0B0F;
     private static final int PANEL_BG = 0xFF14161C;
     private static final int PANEL_BORDER = 0xFF3A3F4A;
@@ -50,6 +53,7 @@ public class BroadcastHostScreen extends Screen {
         PLAYBACK("音频播控"),
         TOPOLOGY("拓补图"),
         MIXER("调音台"),
+        MAPPING("音频映射"),
         TRAIN_STATUS("列车状态");
 
         final String title;
@@ -85,6 +89,20 @@ public class BroadcastHostScreen extends Screen {
     private Tab currentTab = Tab.ALLOCATION;
     private int topologyScroll = 0;
     private int trainStatusScroll = 0;
+    private List<BroadcastHostTrainStatusPacket.TrainRow> trainRows = List.of();
+    private List<String> broadcastLog = List.of();
+    private String nowPlayingAudio = "";
+
+    private final Map<String, String> stationTokens = new java.util.LinkedHashMap<>();
+    private String mappingStation = "";
+    private int mappingStationPage = 0;
+    private int mappingPresetPage = 0;
+    private final List<Button> mappingStationBtns = new ArrayList<>();
+    private Button mappingPrevBtn;
+    private Button mappingNextBtn;
+    private Button mappingPresetPrevBtn;
+    private Button mappingPresetNextBtn;
+    private Button mappingClearBtn;
 
     private String selectedStationPage1 = "";
     private int p1StationPage = 0;
@@ -168,6 +186,7 @@ public class BroadcastHostScreen extends Screen {
         this.selectedStationsPage2.addAll(packet.selectedStations());
         this.selectedPresetToken = this.savedSelectedPresetToken;
         this.masterVolume = packet.masterVolume();
+        this.stationTokens.putAll(packet.stationTokens());
 
         LinkedHashSet<String> stations = new LinkedHashSet<>(packet.createStations());
         if (stations.isEmpty()) {
@@ -247,6 +266,17 @@ public class BroadcastHostScreen extends Screen {
                 .anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
     }
 
+    /** 服务端推送的列车状态与播报记录。 */
+    public static void receiveTrainStatus(BroadcastHostTrainStatusPacket packet) {
+        if (!(Minecraft.getInstance().screen instanceof BroadcastHostScreen screen))
+            return;
+        if (!screen.hostPos.equals(packet.hostPos()))
+            return;
+        screen.trainRows = packet.rows();
+        screen.broadcastLog = packet.log();
+        screen.nowPlayingAudio = packet.nowPlaying() == null ? "" : packet.nowPlaying();
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -255,6 +285,9 @@ public class BroadcastHostScreen extends Screen {
         if ((this.currentTab == Tab.TOPOLOGY || this.currentTab == Tab.MIXER)
                 && this.statusPollTicks % 10 == 0) {
             PacketDistributor.sendToServer(new BroadcastHostSpeakerStatusRequestPacket());
+        }
+        if (this.currentTab == Tab.TRAIN_STATUS && this.statusPollTicks % 10 == 0) {
+            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos));
         }
     }
 
@@ -306,6 +339,7 @@ public class BroadcastHostScreen extends Screen {
         int contentHeight = this.height - contentY - 24;
         initPage1(contentY, contentHeight);
         initPage2(contentY, contentHeight);
+        initMappingPage(contentY, contentHeight);
 
         this.mixerPrevBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.mixerPage--; refreshWidgets(); })
             .bounds(0, 0, 24, 18).build(TerminalButton::new));
@@ -402,6 +436,111 @@ public class BroadcastHostScreen extends Screen {
             .bounds(x2 + 8, controlY, rightW / 2 - 12, 24).build(TerminalButton::new));
         this.stopBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("■ 停止播放"), btn -> stopPlay())
             .bounds(x2 + rightW / 2 + 4, controlY, rightW / 2 - 12, 24).build(TerminalButton::new));
+    }
+
+    private void initMappingPage(int y, int height) {
+        int leftW = (this.width - 60) * 2 / 5;
+        int x1 = 20;
+        int x2 = x1 + leftW + 10;
+        int rightW = this.width - x2 - 20;
+
+        this.mappingStationBtns.clear();
+        for (int i = 0; i < PAGE_SIZE; i++) {
+            final int row = i;
+            Button btn = TerminalButton.builder(Component.empty(), b -> selectMappingStation(row))
+                .bounds(x1 + 8, y + 24 + i * 22, leftW - 16, 20).build(TerminalButton::new);
+            this.mappingStationBtns.add(btn);
+            this.addRenderableWidget(btn);
+        }
+        this.mappingPrevBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.mappingStationPage--; refreshWidgets(); })
+            .bounds(x1 + 8, y + height - 26, 24, 20).build(TerminalButton::new));
+        this.mappingNextBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.mappingStationPage++; refreshWidgets(); })
+            .bounds(x1 + leftW - 32, y + height - 26, 24, 20).build(TerminalButton::new));
+
+        this.mappingPresetPrevBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.mappingPresetPage--; refreshWidgets(); })
+            .bounds(x2 + 8, y + height - 26, 24, 20).build(TerminalButton::new));
+        this.mappingPresetNextBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.mappingPresetPage++; refreshWidgets(); })
+            .bounds(x2 + rightW - 32, y + height - 26, 24, 20).build(TerminalButton::new));
+        this.mappingClearBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("清除映射"), b -> clearMapping())
+            .bounds(x2 + rightW / 2 - 40, y + height - 26, 80, 20).build(TerminalButton::new));
+    }
+
+    private void selectMappingStation(int row) {
+        List<String> stations = getFilteredStations();
+        int index = this.mappingStationPage * PAGE_SIZE + row;
+        if (index < stations.size()) {
+            this.mappingStation = stations.get(index);
+            refreshWidgets();
+        }
+    }
+
+    private void assignMapping(int row) {
+        if (this.mappingStation.isEmpty()) {
+            this.status = "请先选择左侧站点";
+            return;
+        }
+        int index = this.mappingPresetPage * MAPPING_PAGE_SIZE + row;
+        if (index >= this.presetTokens.size())
+            return;
+        String token = this.presetTokens.get(index);
+        this.stationTokens.put(this.mappingStation, token);
+        PacketDistributor.sendToServer(
+            new com.trainbroadcast.network.BroadcastHostSetMappingPacket(this.hostPos, this.mappingStation, token));
+        this.status = "已映射 " + this.mappingStation + " → " + token;
+        refreshWidgets();
+    }
+
+    private void clearMapping() {
+        if (this.mappingStation.isEmpty())
+            return;
+        this.stationTokens.remove(this.mappingStation);
+        PacketDistributor.sendToServer(
+            new com.trainbroadcast.network.BroadcastHostSetMappingPacket(this.hostPos, this.mappingStation, ""));
+        this.status = "已清除 " + this.mappingStation + " 的音频映射";
+        refreshWidgets();
+    }
+
+    private void renderMappingPage(GuiGraphics gui, int y, int height, int mouseX, int mouseY, float partialTick) {
+        int leftW = (this.width - 60) * 2 / 5;
+        int x1 = 20;
+        int x2 = x1 + leftW + 10;
+        int rightW = this.width - x2 - 20;
+
+        drawPanel(gui, x1, y, leftW, height);
+        drawPanel(gui, x2, y, rightW, height);
+
+        gui.drawString(this.font, "站点（主机编号匹配）", x1 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, "选择音频（进站/发车播报优先使用）", x2 + 8, y + 8, TEXT_MAIN, false);
+
+        renderButtons(gui, this.mappingStationBtns, mouseX, mouseY, partialTick);
+        this.mappingPrevBtn.render(gui, mouseX, mouseY, partialTick);
+        this.mappingNextBtn.render(gui, mouseX, mouseY, partialTick);
+
+        gui.drawString(this.font, this.mappingStation.isEmpty() ? "当前未选择站点" : "当前站点: " + this.mappingStation,
+            x2 + 8, y + 22, TEXT_WARN, false);
+
+        int listY = y + 34;
+        int start = this.mappingPresetPage * MAPPING_PAGE_SIZE;
+        String mapped = this.mappingStation.isEmpty() ? null : this.stationTokens.get(this.mappingStation);
+        for (int i = 0; i < MAPPING_PAGE_SIZE; i++) {
+            int index = start + i;
+            if (index >= this.presetTokens.size())
+                break;
+            String token = this.presetTokens.get(index);
+            int rowY = listY + i * 12;
+            boolean hovered = mouseX >= x2 + 8 && mouseX <= x2 + rightW - 8 && mouseY >= rowY && mouseY < rowY + 12;
+            boolean selected = token.equals(mapped);
+            if (selected)
+                gui.fill(x2 + 8, rowY, x2 + rightW - 8, rowY + 12, 0x40E0A040);
+            else if (hovered)
+                gui.fill(x2 + 8, rowY, x2 + rightW - 8, rowY + 12, 0x408A8F9A);
+            gui.drawString(this.font, (selected ? "▶ " : "  ") + token + ".wav", x2 + 12, rowY + 2,
+                selected ? TEXT_WARN : TEXT_MAIN, false);
+        }
+
+        this.mappingPresetPrevBtn.render(gui, mouseX, mouseY, partialTick);
+        this.mappingPresetNextBtn.render(gui, mouseX, mouseY, partialTick);
+        this.mappingClearBtn.render(gui, mouseX, mouseY, partialTick);
     }
 
     /** 只显示绑定到本主机所管理站点的音箱。 */
@@ -684,6 +823,20 @@ public class BroadcastHostScreen extends Screen {
             }
         }
 
+        if (this.currentTab == Tab.MAPPING && button == 0) {
+            int y = 72;
+            int leftW = (this.width - 60) * 2 / 5;
+            int x2 = 20 + leftW + 10;
+            int rightW = this.width - x2 - 20;
+            int listY = y + 34;
+            if (mouseX >= x2 + 8 && mouseX <= x2 + rightW - 8
+                    && mouseY >= listY && mouseY < listY + MAPPING_PAGE_SIZE * 12) {
+                int row = ((int) mouseY - listY) / 12;
+                assignMapping(row);
+                return true;
+            }
+        }
+
         if (this.currentTab == Tab.PLAYBACK) {
             int y = 72;
             int leftW = 150;
@@ -757,6 +910,7 @@ public class BroadcastHostScreen extends Screen {
             case PLAYBACK -> renderPage2(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case TOPOLOGY -> renderTopologyPage(gui, contentY, contentHeight, mouseX, mouseY);
             case MIXER -> renderMixerPage(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
+            case MAPPING -> renderMappingPage(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case TRAIN_STATUS -> renderTrainStatusPage(gui, contentY, contentHeight);
         }
 
@@ -1094,30 +1248,74 @@ public class BroadcastHostScreen extends Screen {
 
     private void renderTrainStatusPage(GuiGraphics gui, int y, int height) {
         drawPanel(gui, 20, y, this.width - 40, height);
-        gui.enableScissor(22, y + 2, this.width - 22, y + height - 2);
+        gui.drawString(this.font, "列车状态", 30, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, "仅显示主机编号所管理站点的相关列车", 96, y + 8, TEXT_DIM, false);
 
-        int rowY = y + 10 - this.trainStatusScroll;
-        gui.drawString(this.font, "各站点列车运行状态", 30, rowY, TEXT_MAIN, false);
-        gui.drawString(this.font, "后续会在这里列出当前筛选站点的进站、待发、晚点和通过状态。", 30, rowY + 20, TEXT_DIM, false);
-        rowY += 50;
+        int bottomHeight = 82;
+        int listTop = y + 24;
+        int listBottom = y + height - bottomHeight - 6;
+        int rowHeight = 24;
 
-        List<String> stations = getFilteredStations();
-        if (stations.isEmpty()) {
-            gui.drawString(this.font, "当前无匹配站点", 30, rowY, TEXT_DIM, false);
-            rowY += 16;
+        gui.enableScissor(22, listTop, this.width - 22, listBottom);
+        int contentHeight = this.trainRows.size() * rowHeight + 6;
+        int maxScroll = Math.max(0, contentHeight - (listBottom - listTop));
+        this.trainStatusScroll = Math.max(0, Math.min(this.trainStatusScroll, maxScroll));
+        int rowY = listTop - this.trainStatusScroll;
+
+        if (this.trainRows.isEmpty()) {
+            gui.drawString(this.font, "暂无相关列车（或 CRN 列车数据尚未就绪）",
+                30, rowY + 4, TEXT_DIM, false);
         } else {
-            for (String station : stations) {
-                gui.drawString(this.font, "▶ " + station, 30, rowY, TEXT_MAIN, false);
-                gui.drawString(this.font, "暂无列车数据 (Create API 待接入)", 150, rowY, TEXT_DIM, false);
-                rowY += 16;
+            for (BroadcastHostTrainStatusPacket.TrainRow row : this.trainRows) {
+                int color = row.anomaly() ? TEXT_ERROR : TEXT_MAIN;
+                String head = row.name() + "  " + row.state();
+                gui.drawString(this.font, head, 30, rowY, color, false);
+                if (!row.route().isEmpty())
+                    gui.drawString(this.font, row.route(), 30 + this.font.width(head) + 12, rowY, TEXT_DIM, false);
+                gui.drawString(this.font, trainDetail(row), 30, rowY + 11,
+                    row.anomaly() ? TEXT_WARN : TEXT_DIM, false);
+                rowY += rowHeight;
             }
         }
-
         gui.disableScissor();
 
-        int contentHeight = rowY + this.trainStatusScroll - y;
-        int maxScroll = Math.max(0, contentHeight - height + 20);
-        this.trainStatusScroll = Math.min(this.trainStatusScroll, maxScroll);
+        // 底部：当前播放 + 最近播报
+        int barY = y + height - bottomHeight;
+        gui.fill(26, barY, this.width - 26, barY + 1, PANEL_BORDER);
+        gui.drawString(this.font, "正在播放: " + (this.nowPlayingAudio.isEmpty() ? "无" : this.nowPlayingAudio),
+            30, barY + 6, TEXT_GREEN, false);
+        gui.drawString(this.font, "最近播报:", 30, barY + 20, TEXT_MAIN, false);
+        if (this.broadcastLog.isEmpty()) {
+            gui.drawString(this.font, "暂无记录", 88, barY + 20, TEXT_DIM, false);
+        } else {
+            int logY = barY + 32;
+            for (String line : this.broadcastLog) {
+                if (logY > y + height - 12)
+                    break;
+                gui.drawString(this.font, line, 40, logY, TEXT_DIM, false);
+                logY += 11;
+            }
+        }
+    }
+
+    private static String trainDetail(BroadcastHostTrainStatusPacket.TrainRow row) {
+        StringBuilder sb = new StringBuilder();
+        if (row.etaSeconds() >= 0) {
+            int seconds = row.etaSeconds();
+            if (seconds >= 60)
+                sb.append("约 ").append(seconds / 60).append(" 分 ").append(seconds % 60).append(" 秒后到站");
+            else
+                sb.append("约 ").append(seconds).append(" 秒后到站");
+        } else if (row.distance() > 0) {
+            sb.append("距下一站 ").append(row.distance()).append(" 格");
+        } else {
+            sb.append("—");
+        }
+        if (row.etaSeconds() >= 0 && row.distance() > 0)
+            sb.append("  · 直线 ").append(row.distance()).append(" 格");
+        if (row.delaySeconds() > 0)
+            sb.append("  · 晚点 ").append(row.delaySeconds()).append(" 分");
+        return sb.toString();
     }
 
     private static void renderButtons(GuiGraphics gui, List<Button> buttons, int mouseX, int mouseY, float partialTick) {
@@ -1148,6 +1346,10 @@ public class BroadcastHostScreen extends Screen {
         this.p1RightBtns.forEach(button -> button.visible = false);
         this.p2StationBtns.forEach(button -> button.visible = false);
         this.presetBtns.forEach(button -> button.visible = false);
+        this.mappingStationBtns.forEach(button -> button.visible = false);
+        this.mappingPrevBtn.visible = this.mappingNextBtn.visible = false;
+        this.mappingPresetPrevBtn.visible = this.mappingPresetNextBtn.visible = false;
+        this.mappingClearBtn.visible = false;
 
         this.p1StationPrev.visible = this.p1StationNext.visible = false;
         this.p1MiddlePrev.visible = this.p1MiddleNext.visible = false;
@@ -1202,6 +1404,39 @@ public class BroadcastHostScreen extends Screen {
             ensureSelectedPreset();
             this.presetPage = clampPage(this.presetPage, this.presetTokens.size(), PRESET_PAGE_SIZE);
             setPager(this.presetPrevBtn, this.presetNextBtn, this.presetPage, this.presetTokens.size(), PRESET_PAGE_SIZE);
+        }
+
+        if (this.currentTab == Tab.MAPPING) {
+            List<String> mappingStations = getFilteredStations();
+            this.mappingStationPage = clampPage(this.mappingStationPage, mappingStations.size(), PAGE_SIZE);
+            int mappingStart = this.mappingStationPage * PAGE_SIZE;
+            for (int i = 0; i < this.mappingStationBtns.size(); i++) {
+                Button button = this.mappingStationBtns.get(i);
+                button.visible = true;
+                int index = mappingStart + i;
+                if (index < mappingStations.size()) {
+                    String station = mappingStations.get(index);
+                    String token = this.stationTokens.get(station);
+                    button.setMessage(Component.literal(
+                        (station.equals(this.mappingStation) ? ">> " : "   ") + station
+                        + (token == null || token.isEmpty() ? "" : "  → " + token)));
+                    button.active = true;
+                } else {
+                    button.setMessage(Component.empty());
+                    button.active = false;
+                }
+            }
+            setPager(this.mappingPrevBtn, this.mappingNextBtn,
+                this.mappingStationPage, mappingStations.size(), PAGE_SIZE);
+
+            this.presetTokens = lookupPresets(this.audioTokens);
+            ensureSelectedPreset();
+            this.mappingPresetPage = clampPage(this.mappingPresetPage, this.presetTokens.size(), MAPPING_PAGE_SIZE);
+            setPager(this.mappingPresetPrevBtn, this.mappingPresetNextBtn,
+                this.mappingPresetPage, this.presetTokens.size(), MAPPING_PAGE_SIZE);
+            this.mappingClearBtn.visible = true;
+            this.mappingClearBtn.active = !this.mappingStation.isEmpty()
+                && this.stationTokens.containsKey(this.mappingStation);
         }
 
         if (this.currentTab == Tab.MIXER && this.mixerPrevBtn != null) {

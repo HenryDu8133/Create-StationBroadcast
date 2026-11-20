@@ -1,7 +1,9 @@
 package com.trainbroadcast.network;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.trainbroadcast.TrainBroadcast;
 
@@ -19,13 +21,14 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                                       List<String> createStations, String remoteAudioUrl, boolean canConfigureRemoteAudio,
                                       String hostStationId, String hostChineseName,
                                       List<String> selectedStations, String selectedPresetToken,
-                                      float masterVolume)
+                                      float masterVolume, Map<String, String> stationTokens)
         implements CustomPacketPayload {
 
     private static final int MAX_SPEAKERS = 4096;
     private static final int MAX_STATIONS_PER_SPEAKER = 32;
     private static final int MAX_CREATE_STATIONS = 1024;
     private static final int MAX_SELECTED_STATIONS = 256;
+    private static final int MAX_TOKEN_MAPPINGS = 512;
 
     public static final Type<BroadcastHostOpenPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_open"));
@@ -37,6 +40,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         speakers = List.copyOf(speakers);
         createStations = List.copyOf(createStations);
         selectedStations = List.copyOf(selectedStations);
+        stationTokens = Map.copyOf(stationTokens);
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, BroadcastHostOpenPacket packet) {
@@ -50,6 +54,11 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
             buf.writeUtf(station, 128);
         buf.writeUtf(packet.selectedPresetToken(), 256);
         buf.writeFloat(packet.masterVolume());
+        buf.writeVarInt(packet.stationTokens().size());
+        for (Map.Entry<String, String> entry : packet.stationTokens().entrySet()) {
+            buf.writeUtf(entry.getKey(), 256);
+            buf.writeUtf(entry.getValue(), 256);
+        }
         buf.writeVarInt(packet.createStations().size());
         for (String station : packet.createStations())
             buf.writeUtf(station, 128);
@@ -78,6 +87,10 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
             selectedStations.add(buf.readUtf(128));
         String selectedPresetToken = buf.readUtf(256);
         float masterVolume = buf.readFloat();
+        int mappingCount = readCount(buf, MAX_TOKEN_MAPPINGS, "token-mapping");
+        Map<String, String> stationTokens = new LinkedHashMap<>(mappingCount);
+        for (int i = 0; i < mappingCount; i++)
+            stationTokens.put(buf.readUtf(256), buf.readUtf(256));
         int createStationCount = readCount(buf, MAX_CREATE_STATIONS, "create-station");
         List<String> createStations = new ArrayList<>(createStationCount);
         for (int i = 0; i < createStationCount; i++)
@@ -97,7 +110,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
             speakers.add(new SpeakerEntry(dimension, pos, customName, stations, isPlaying, volume));
         }
         return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio,
-            hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume);
+            hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume, stationTokens);
     }
 
     private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {

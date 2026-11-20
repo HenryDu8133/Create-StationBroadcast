@@ -113,6 +113,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         java.util.List<String> selectedStations = java.util.List.of();
         String selectedPresetToken = "";
         float masterVolume = 1.0F;
+        java.util.Map<String, String> stationTokens = java.util.Map.of();
         if (level.getBlockEntity(pos) instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity be) {
             BroadcastHostProfileManager.AppliedProfile applied =
                 BroadcastHostProfileManager.INSTANCE.refreshHostFromProfile(serverPlayer.server, be);
@@ -123,6 +124,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
             selectedStations = applied.selectedStations;
             selectedPresetToken = applied.selectedPresetToken;
             masterVolume = be.getMasterVolume();
+            stationTokens = be.getStationTokens();
         }
         LOGGER.info("Opening broadcast host at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
             pos, hostStationId, hostChineseName, sourceUrl, selectedStations.size(), selectedPresetToken);
@@ -138,7 +140,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         var createStations = CreateStationResolver.collectStationNames(serverPlayer.server);
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
             pos, entries, createStations, sourceUrl, serverPlayer.hasPermissions(2),
-            hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume));
+            hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume, stationTokens));
             
         // 自动发送服务端缓存的音频索引，无需等待 HTTP 请求，也让非 OP 玩家能看到 preset 列表
         PacketDistributor.sendToPlayer(serverPlayer, new com.trainbroadcast.network.BroadcastHostAudioIndexDataPacket(

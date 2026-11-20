@@ -74,6 +74,7 @@ public class TrainBroadcast {
         RailwayBackendEvents.register(DETECTOR);
         NeoForge.EVENT_BUS.register(new SpeakerEvents());
         NeoForge.EVENT_BUS.register(TemplateManager.INSTANCE);
+        NeoForge.EVENT_BUS.addListener(TrainBroadcast::onServerStopping);
 
         // When NeoForge finishes loading the config from disk/toml, re-apply the
         // user's saved overrides on top (the toml defaults would otherwise
@@ -88,6 +89,11 @@ public class TrainBroadcast {
             modEventBus.addListener(com.trainbroadcast.client.BroadcastHostBlockEntityRenderer::register);
             NeoForge.EVENT_BUS.register(new com.trainbroadcast.client.AnnouncementClientEvents());
         }
+    }
+
+    public static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
+        StationAudioMapping.clear();
+        BroadcastLog.clear();
     }
 
     public static void registerPayloads(final RegisterPayloadHandlersEvent event) {
@@ -164,6 +170,18 @@ public class TrainBroadcast {
             BroadcastHostSetVolumePacket.TYPE,
             BroadcastHostSetVolumePacket.STREAM_CODEC,
             BroadcastHostSetVolumePacket::handle);
+        registrar.playToClient(
+            com.trainbroadcast.network.BroadcastHostTrainStatusPacket.TYPE,
+            com.trainbroadcast.network.BroadcastHostTrainStatusPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BroadcastHostTrainStatusPacket::handle);
+        registrar.playToServer(
+            com.trainbroadcast.network.BroadcastHostTrainStatusRequestPacket.TYPE,
+            com.trainbroadcast.network.BroadcastHostTrainStatusRequestPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BroadcastHostTrainStatusRequestPacket::handle);
+        registrar.playToServer(
+            com.trainbroadcast.network.BroadcastHostSetMappingPacket.TYPE,
+            com.trainbroadcast.network.BroadcastHostSetMappingPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BroadcastHostSetMappingPacket::handle);
     }
 
     // -------- Override persistence (supports repo set/save commands) --------

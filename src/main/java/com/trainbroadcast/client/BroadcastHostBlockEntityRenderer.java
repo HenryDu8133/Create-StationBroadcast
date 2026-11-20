@@ -21,26 +21,22 @@ import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
- * 广播主机正面的小电平表：只要有音箱在播放（ACTIVE 状态），
- * 就在正面小面板上显示 5 段模拟电平（0~100）。面板位置与模型里的
- * [10.2, 2, 0.2] ~ [13.8, 4, 0.5] 凹槽一致。
+ * 广播主机正面的竖向多段 LED 电平柱。
+ * 只要任意音箱正在播放（方块状态 ACTIVE），两列 LED 就按模拟电平从下往上点亮，
+ * 绿 -> 黄 -> 红，最大 100。
  */
 @OnlyIn(Dist.CLIENT)
 public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<BroadcastHostBlockEntity> {
 
-    private static final int BARS = 5;
-    private static final float METER_X0 = 10.42F / 16.0F;
-    private static final float METER_X1 = 13.58F / 16.0F;
-    private static final float METER_Y0 = 2.12F / 16.0F;
-    private static final float METER_MAX_HEIGHT = 1.72F / 16.0F;
-    private static final float METER_Z = 0.16F / 16.0F;
-
-    private static final int[][] BAR_COLORS = {
-        {0x3F, 0xBF, 0x6F},
-        {0x3F, 0xBF, 0x6F},
-        {0x3F, 0xBF, 0x6F},
-        {0xE0, 0xC0, 0x40},
-        {0xE0, 0x50, 0x50}
+    private static final int SEGMENTS = 12;
+    private static final float SEG_HEIGHT = 0.18F / 16.0F;
+    private static final float SEG_PITCH = 0.23F / 16.0F;
+    private static final float METER_Y0 = 1.55F / 16.0F;
+    private static final float METER_Z = 0.17F / 16.0F;
+    /** 两列 LED 的横向范围（左、右）。 */
+    private static final float[][] COLUMNS = {
+        {10.55F / 16.0F, 11.45F / 16.0F},
+        {12.55F / 16.0F, 13.45F / 16.0F}
     };
 
     public BroadcastHostBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
@@ -53,7 +49,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         if (!state.hasProperty(BroadcastHostBlock.ACTIVE) || !state.getValue(BroadcastHostBlock.ACTIVE))
             return;
 
-        float level = simulateLevel();
+        int lit = Math.max(1, Math.round(simulateLevel() * SEGMENTS));
         Direction facing = state.getValue(BroadcastHostBlock.FACING);
         float yRot = switch (facing) {
             case EAST -> 90.0F;
@@ -69,22 +65,31 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
         VertexConsumer vc = buffer.getBuffer(RenderType.debugQuads());
         Matrix4f pose = poseStack.last().pose();
-        float slot = (METER_X1 - METER_X0) / BARS;
-        float height = METER_MAX_HEIGHT * level;
-        for (int i = 0; i < BARS; i++) {
-            float x0 = METER_X0 + slot * i + 0.012F;
-            float x1 = METER_X0 + slot * (i + 1) - 0.012F;
-            bar(vc, pose, x0, x1, METER_Y0, METER_Y0 + height, BAR_COLORS[i]);
+        for (float[] column : COLUMNS) {
+            for (int i = 0; i < lit; i++) {
+                int[] color = segmentColor(i);
+                float y0 = METER_Y0 + i * SEG_PITCH;
+                quad(vc, pose, column[0], column[1], y0, y0 + SEG_HEIGHT, color);
+            }
         }
 
         poseStack.popPose();
     }
 
-    private static void bar(VertexConsumer vc, Matrix4f pose, float x0, float x1, float y0, float y1, int[] c) {
-        vc.addVertex(pose, x0, y0, METER_Z).setColor(c[0], c[1], c[2], 230);
-        vc.addVertex(pose, x0, y1, METER_Z).setColor(c[0], c[1], c[2], 230);
-        vc.addVertex(pose, x1, y1, METER_Z).setColor(c[0], c[1], c[2], 230);
-        vc.addVertex(pose, x1, y0, METER_Z).setColor(c[0], c[1], c[2], 230);
+    private static int[] segmentColor(int index) {
+        if (index >= SEGMENTS - 2)
+            return new int[]{0xE0, 0x50, 0x50, 235};
+        if (index >= SEGMENTS - 5)
+            return new int[]{0xE0, 0xC0, 0x40, 235};
+        return new int[]{0x3F, 0xBF, 0x6F, 235};
+    }
+
+    private static void quad(VertexConsumer vc, Matrix4f pose, float x0, float x1,
+                             float y0, float y1, int[] c) {
+        vc.addVertex(pose, x0, y0, METER_Z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x0, y1, METER_Z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x1, y1, METER_Z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x1, y0, METER_Z).setColor(c[0], c[1], c[2], c[3]);
     }
 
     /** 多段正弦模拟电平，0~1，和调音台保持一致的表头手感。 */
@@ -94,7 +99,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
             + 0.22 * Math.sin(t * 3.1)
             + 0.12 * Math.sin(t * 7.7 + 1.3)
             + 0.06 * Math.sin(t * 17.3 + 0.6);
-        return (float) Math.max(0.08, Math.min(1.0, wave));
+        return (float) Math.max(0.06, Math.min(1.0, wave));
     }
 
     public static void register(EntityRenderersEvent.RegisterRenderers event) {

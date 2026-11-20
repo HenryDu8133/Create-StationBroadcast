@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 import com.trainbroadcast.network.PlayAnnouncementPacket;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 
 import net.neoforged.api.distmarker.Dist;
@@ -35,8 +34,6 @@ public final class AnnouncementSequencer {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    /** Drift tolerated before a late sync packet re-seeks the playhead. */
-    private static final float DRIFT_TOLERANCE_SECONDS = 0.75F;
     /** If a clip never reaches the sound engine within this long, skip it. */
     private static final int START_GRACE_TICKS = 400;
     /** Fallback advance in case the clip's duration could not be probed. */
@@ -65,23 +62,15 @@ public final class AnnouncementSequencer {
 
         Job running = job;
         if (running != null && running.session == session) {
+            // 本机已经在放同一场播报：只更新音量，绝不重新定位/重播
             running.volume = volume;
             if (running.instance != null)
                 running.instance.setVolume(volume);
-            running.receivedAtMs = Util.getMillis();
-            running.elapsedAtReceive = elapsedSeconds;
-            if (running.isFinished()) return;
-            if (Math.abs(running.ownElapsedSeconds() - running.serverElapsedSeconds()) <= DRIFT_TOLERANCE_SECONDS) {
-                return; // already in sync, don't restart the clip under the player
-            }
-            running.alignTo(elapsedSeconds);
             return;
         }
 
         stop(mc);
         Job fresh = new Job(mc, session, tokens, audioSources, volume, pitch, positional, x, y, z);
-        fresh.receivedAtMs = Util.getMillis();
-        fresh.elapsedAtReceive = elapsedSeconds;
         fresh.alignTo(elapsedSeconds);
         job = fresh;
     }
@@ -171,9 +160,6 @@ public final class AnnouncementSequencer {
         private final double z;
         private final float[] durations;
 
-        private long receivedAtMs;
-        private float elapsedAtReceive;
-
         private int index;
         private float clipSkipSeconds;
         private int ticksInClip;
@@ -201,10 +187,6 @@ public final class AnnouncementSequencer {
 
         boolean isFinished() {
             return this.index >= this.tokens.size();
-        }
-
-        float serverElapsedSeconds() {
-            return this.elapsedAtReceive + (Util.getMillis() - this.receivedAtMs) / 1000.0F;
         }
 
         float ownElapsedSeconds() {

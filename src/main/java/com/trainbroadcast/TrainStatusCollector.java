@@ -1,0 +1,189 @@
+package com.trainbroadcast;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+import de.mrjulsen.crn.api.core.RailwayBackendApi;
+import de.mrjulsen.crn.api.core.snapshot.JourneySnapshot;
+import de.mrjulsen.crn.api.core.snapshot.StopSnapshot;
+import de.mrjulsen.crn.api.core.snapshot.TrainPositionSnapshot;
+import de.mrjulsen.crn.api.core.snapshot.TrainSnapshot;
+import de.mrjulsen.crn.core.timing.StopTimes;
+import de.mrjulsen.crn.core.train.LiveTrainState;
+import de.mrjulsen.crn.core.train.ServiceState;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+
+/**
+ * 用 CRN 的后端快照汇总列车状态，只返回与广播主机所管理站点相关的列车。
+ */
+public final class TrainStatusCollector {
+
+    /** 一列车的展示数据。 */
+    public record Row(String name, String state, String route, int etaSeconds, int delaySeconds,
+                      int distance, boolean anomaly) {}
+
+    public static List<Row> collect(MinecraftServer server, ServerLevel level, String hostStationId) {
+        if (server == null || !RailwayBackendApi.isActive()
+                || hostStationId == null || hostStationId.isBlank())
+            return List.of();
+
+        String filter = hostStationId.toLowerCase(Locale.ROOT);
+        List<String> managedStations = CreateStationResolver.collectStationNames(server).stream()
+            .filter(station -> station.toLowerCase(Locale.ROOT).contains(filter))
+            .toList();
+        if (managedStations.isEmpty())
+            return List.of();
+
+        long now = RailwayBackendApi.getCurrentTime();
+        List<Row> rows = new ArrayList<>();
+
+        for (TrainSnapshot train : RailwayBackendApi.getAllTrains()) {
+            Optional<JourneySnapshot> journeyOpt = RailwayBackendApi.getJourney(train.trainId());
+            if (journeyOpt.isEmpty())
+                continue;
+            JourneySnapshot journey = journeyOpt.get();
+            if (!relatedToStations(journey, managedStations))
+                continue;
+
+            Optional<TrainPositionSnapshot> positionOpt = RailwayBackendApi.getPosition(train.trainId());
+            int distance = 0;
+            if (positionOpt.isPresent()) {
+                TrainPositionSnapshot position = positionOpt.get();
+                if (!position.dimension().equals(level.dimension().location()))
+                    continue;
+                distance = (int) Math.round(position.distanceToNextStop());
+            }
+
+            String state = stateText(train);
+            String route = routeText(train);
+            int eta = etaSeconds(journey, train, now);
+            int delay = (int) Math.round(train.currentDelay() / 60.0);
+            boolean anomaly = isAnomaly(train);
+            rows.add(new Row(train.trainName(), state, route, eta, delay, distance, anomaly));
+        }
+
+        rows.sort((a, b) -> {
+            if (a.anomaly() != b.anomaly())
+                return a.anomaly() ? -1 : 1;
+            if (a.etaSeconds() < 0 && b.etaSeconds() >= 0)
+                return 1;
+            if (b.etaSeconds() < 0 && a.etaSeconds() >= 0)
+                return -1;
+            return Integer.compare(a.etaSeconds(), b.etaSeconds());
+        });
+        return rows;
+    }
+
+    private static boolean relatedToStations(JourneySnapshot journey, List<String> managedStations) {
+        for (StopSnapshot stop : journey.stops()) {
+            if (stop.station() == null)
+                continue;
+            String name = stop.station().name();
+            if (name == null || name.isBlank())
+                continue;
+            for (String managed : managedStations) {
+                if (managed.equalsIgnoreCase(name))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static String stateText(TrainSnapshot train) {
+        LiveTrainState live = train.liveState();
+        if (train.isCancelled())
+            return "已取消";
+        if (live == null)
+            return "未知";
+        return switch (live) {
+            case AT_STATION -> "停站中";
+            case EN_ROUTE -> "运行中";
+            case WAITING_FOR_SIGNAL -> "等信号";
+            case DERAILED -> "脱轨";
+            case STALLED -> "停滞";
+            case SCHEDULE_PAUSED -> "时刻表暂停";
+            case SCHEDULE_COMPLETED -> "已跑完";
+            case NO_SCHEDULE -> "无时刻表";
+        };
+    }
+
+    private static boolean isAnomaly(TrainSnapshot train) {
+        LiveTrainState live = train.liveState();
+        if (train.isCancelled() || train.serviceState() == ServiceState.DISRUPTED)
+            return true;
+        if (live == LiveTrainState.DERAILED || live == LiveTrainState.STALLED
+                || live == LiveTrainState.WAITING_FOR_SIGNAL)
+            return true;
+        return train.currentDelay() > 60;
+    }
+
+    private static String routeText(TrainSnapshot train) {
+        String current = train.currentStation() == null ? "" : train.currentStation().displayName();
+        String next = train.nextStation() == null ? "" : train.nextStation().displayName();
+        if (current == null || current.isBlank())
+            current = "";
+        if (next == null || next.isBlank())
+            next = "";
+        if (current.isEmpty() && next.isEmpty())
+            return "";
+        if (next.isEmpty())
+            return current;
+        if (current.isEmpty())
+            return "→ " + next;
+        return current + " → " + next;
+    }
+
+    private static int etaSeconds(JourneySnapshot journey, TrainSnapshot train, long now) {
+        try {
+            Optional<StopSnapshot> nextStop = journey.nextStop();
+            if (nextStop.isPresent()) {
+                StopSnapshot stop = nextStop.get();
+                StopTimes realtime = stop.realtime();
+                long remaining = realtime != null && realtime.isKnown()
+                    ? realtime.arrivalIn(now)
+                    : stop.scheduled().arrivalIn(now);
+                if (remaining > 0)
+                    return (int) Math.min(Integer.MAX_VALUE / 2, remaining / 1000L);
+            }
+            Optional<StopSnapshot> currentStop = journey.currentStop();
+            if (currentStop.isPresent()) {
+                StopTimes realtime = currentStop.get().realtime();
+                long remaining = realtime != null && realtime.isKnown()
+                    ? realtime.departureIn(now)
+                    : currentStop.get().scheduled().departureIn(now);
+                if (remaining > 0)
+                    return (int) Math.min(Integer.MAX_VALUE / 2, remaining / 1000L);
+            }
+        } catch (RuntimeException ignored) {
+            // CRN 数据不全时忽略，界面显示“—”
+        }
+        return -1;
+    }
+
+    /** 当前正在通过受管站点音箱播放的音频（用于状态页显示）。 */
+    public static String currentPlaying(ServerLevel level, String hostStationId) {
+        if (level == null || hostStationId == null || hostStationId.isBlank())
+            return "";
+        String filter = hostStationId.toLowerCase(Locale.ROOT);
+        List<String> managedStations = CreateStationResolver.collectStationNames(level.getServer()).stream()
+            .filter(station -> station.toLowerCase(Locale.ROOT).contains(filter))
+            .toList();
+        List<String> playing = new ArrayList<>();
+        for (com.trainbroadcast.block.SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(level)) {
+            if (!speaker.isPlayingAudio())
+                continue;
+            boolean related = speaker.getBoundStations().stream()
+                .anyMatch(bound -> managedStations.stream().anyMatch(managed -> managed.equalsIgnoreCase(bound)));
+            if (related)
+                playing.add(String.join(" + ", speaker.getActiveTokens()));
+        }
+        return String.join(" / ", playing);
+    }
+
+    private TrainStatusCollector() {
+    }
+}
