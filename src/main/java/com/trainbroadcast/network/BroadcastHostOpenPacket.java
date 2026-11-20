@@ -61,8 +61,6 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
             buf.writeVarInt(entry.stations().size());
             for (String station : entry.stations())
                 buf.writeUtf(station, 128);
-            buf.writeBlockPos(entry.minCorner() == null ? entry.pos() : entry.minCorner());
-            buf.writeBlockPos(entry.maxCorner() == null ? entry.pos() : entry.maxCorner());
             buf.writeBoolean(entry.isPlaying());
             buf.writeFloat(entry.volume());
         }
@@ -94,11 +92,9 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
             List<String> stations = new ArrayList<>(stationCount);
             for (int j = 0; j < stationCount; j++)
                 stations.add(buf.readUtf(128));
-            BlockPos minCorner = buf.readBlockPos();
-            BlockPos maxCorner = buf.readBlockPos();
             boolean isPlaying = buf.readBoolean();
             float volume = buf.readFloat();
-            speakers.add(new SpeakerEntry(dimension, pos, customName, stations, minCorner, maxCorner, isPlaying, volume));
+            speakers.add(new SpeakerEntry(dimension, pos, customName, stations, isPlaying, volume));
         }
         return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio,
             hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume);
@@ -120,7 +116,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         context.enqueueWork(() -> com.trainbroadcast.client.BroadcastHostScreen.open(packet));
     }
 
-    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, String customName, List<String> stations, BlockPos minCorner, BlockPos maxCorner, boolean isPlaying, float volume) {
+    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, String customName, List<String> stations, boolean isPlaying, float volume) {
         public SpeakerEntry {
             stations = List.copyOf(stations);
         }

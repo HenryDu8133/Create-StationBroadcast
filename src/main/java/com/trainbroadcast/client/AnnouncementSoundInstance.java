@@ -74,7 +74,8 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         this.delay = 0;
         if (positional) {
             this.relative = false;
-            this.attenuation = SoundInstance.Attenuation.LINEAR;
+            // 衰减完全由服务端按音箱听觉范围计算，避免与引擎距离衰减叠加
+            this.attenuation = SoundInstance.Attenuation.NONE;
             this.x = x;
             this.y = y;
             this.z = z;
@@ -125,12 +126,6 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     /** 播放中调整音量时实时生效（SoundEngine 每 tick 重新读取音量）。 */
     void setVolume(float volume) {
         this.volume = Math.max(0.0F, Math.min(2.0F, volume));
-    }
-
-    /** 当前音频块的实时电平（0~1）。 */
-    float level() {
-        EofTrackingStream s = this.stream;
-        return s == null ? 0.0F : s.level();
     }
 
     @Override

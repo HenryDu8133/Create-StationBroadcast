@@ -51,8 +51,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
     private static final long ASSUMED_CLIP_TICKS = 30L * 20L;
     /** Monotonic broadcast id shared by every packet of one announcement. */
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1L);
-    /** 与 sounds.json 中 announcement 的 attenuation_distance 保持一致。 */
-    private static final double HEAR_RANGE_SQR = 48.0 * 48.0;
 
     private final Map<UUID, TrainState> states = new HashMap<>();
     /** Broadcasts that are still playing, keyed by session id, for late-joiner re-sync. */
@@ -406,20 +404,17 @@ public class AnnouncementDetector implements RailwayBackendListener {
             return nearestSpeaker(player) != null;
         }
 
-        /** 声源衰减半径内最近的音箱（与 sounds.json 的 attenuation_distance 一致）。 */
+        /** 听觉范围内权重最高的音箱（矩形范围，靠近边缘时衰减）。 */
         private SpeakerBlockEntity nearestSpeaker(ServerPlayer player) {
             SpeakerBlockEntity nearest = null;
-            double nearestDistance = HEAR_RANGE_SQR;
+            float best = 0.0F;
             for (SpeakerBlockEntity speaker : this.speakers) {
                 if (speaker.getLevel() != player.level())
                     continue;
-                double distance = player.distanceToSqr(
-                    speaker.getBlockPos().getX() + 0.5,
-                    speaker.getBlockPos().getY() + 0.5,
-                    speaker.getBlockPos().getZ() + 0.5);
-                if (distance <= nearestDistance) {
+                float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
+                if (factor > best) {
                     nearest = speaker;
-                    nearestDistance = distance;
+                    best = factor;
                 }
             }
             return nearest;
@@ -429,8 +424,9 @@ public class AnnouncementDetector implements RailwayBackendListener {
             SpeakerBlockEntity speaker = nearestSpeaker(player);
             if (speaker != null) {
                 var pos = speaker.getBlockPos();
+                float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
                 return new PlayAnnouncementPacket(this.session, this.tokens,
-                    this.volume * speaker.getVolume(), this.pitch,
+                    this.volume * speaker.getVolume() * factor, this.pitch,
                     true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsed,
                     this.audioSources);
             }

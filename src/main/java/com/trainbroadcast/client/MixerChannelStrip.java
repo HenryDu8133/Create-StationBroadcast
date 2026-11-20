@@ -45,6 +45,8 @@ public class MixerChannelStrip {
     private boolean hovered;
     /** 电平表当前显示值：起音快、回落慢，模拟机械表头。 */
     private float meterLevel;
+    /** 让每条通道的模拟波形错开。 */
+    private final double phase;
 
     public MixerChannelStrip(int x, int y, int width, int height, String name, String label, boolean master) {
         this.x = x;
@@ -54,6 +56,7 @@ public class MixerChannelStrip {
         this.name = name;
         this.label = label;
         this.master = master;
+        this.phase = Math.abs(name.hashCode() % 628) / 100.0;
     }
 
     public BlockPos speakerPos() {
@@ -112,12 +115,21 @@ public class MixerChannelStrip {
         return Math.max(0.0, Math.min(1.0, v));
     }
 
-    public void render(GuiGraphics gui, int mouseX, int mouseY, float liveLevel) {
+    public void render(GuiGraphics gui, int mouseX, int mouseY) {
         this.hovered = contains(mouseX, mouseY);
         Font font = Minecraft.getInstance().font;
 
-        // 推子后电平：实际音频电平乘以本通道增益，起音快、回落慢
-        float target = (float) (Math.max(0.0F, Math.min(1.0F, liveLevel)) * Math.min(1.0, this.value * 2.0));
+        // 模拟音频电平：播放时按多段正弦起伏，停止后归零
+        float target = 0.0F;
+        if (this.playing) {
+            double t = (System.currentTimeMillis() % 60_000L) / 1000.0;
+            double wave = 0.55
+                + 0.20 * Math.sin(t * 5.3 + this.phase)
+                + 0.12 * Math.sin(t * 11.7 + this.phase * 1.7)
+                + 0.08 * Math.sin(t * 23.1 + this.phase * 2.3);
+            target = (float) Math.max(0.05, Math.min(1.0, wave));
+        }
+        target *= (float) Math.min(1.0, this.value * 2.0);
         this.meterLevel = target > this.meterLevel
             ? target
             : this.meterLevel + (target - this.meterLevel) * 0.2F;
@@ -170,6 +182,11 @@ public class MixerChannelStrip {
         String pct = percent + "%";
         gui.drawString(font, pct, this.x + (this.width - font.width(pct)) / 2, this.y + this.height - 11,
             this.master ? ACCENT : TEXT_MAIN, false);
+    }
+
+    /** 当前电平表读数（0~100）。 */
+    public int meterPercent() {
+        return Math.max(0, Math.min(100, Math.round(this.meterLevel * 100.0F)));
     }
 
     /** 竖向电平灯：底部为绿，中段黄，顶部红，按实时电平点亮。 */

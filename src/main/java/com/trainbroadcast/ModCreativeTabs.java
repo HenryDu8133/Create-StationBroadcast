@@ -18,6 +18,7 @@ public final class ModCreativeTabs {
             .icon(() -> new ItemStack(ModBlocks.SPEAKER_ITEM.get()))
             .displayItems((parameters, output) -> {
                 output.accept(ModBlocks.SPEAKER_ITEM.get());
+                output.accept(ModBlocks.CEILING_SPEAKER_ITEM.get());
                 output.accept(ModBlocks.BROADCAST_HOST_ITEM.get());
             })
             .build());

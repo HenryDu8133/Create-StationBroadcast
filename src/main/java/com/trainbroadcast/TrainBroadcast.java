@@ -7,7 +7,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.trainbroadcast.announcement.TemplateManager;
 import com.trainbroadcast.client.AudioDownloader;
-import com.trainbroadcast.client.SpeakerBlockEntityRenderer;
 import com.trainbroadcast.network.PlayAnnouncementPacket;
 import com.trainbroadcast.network.BroadcastHostOpenPacket;
 import com.trainbroadcast.network.BroadcastHostAudioIndexDataPacket;
@@ -86,7 +85,6 @@ public class TrainBroadcast {
 
         // Client-only setup.
         if (FMLEnvironment.dist.isClient()) {
-            modEventBus.addListener(SpeakerBlockEntityRenderer::register);
             NeoForge.EVENT_BUS.register(new com.trainbroadcast.client.AnnouncementClientEvents());
         }
     }

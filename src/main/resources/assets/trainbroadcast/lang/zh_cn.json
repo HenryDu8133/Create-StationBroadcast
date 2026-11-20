@@ -3,5 +3,7 @@
   "block.trainbroadcast.broadcast_host": "广播主机",
   "item.trainbroadcast.broadcast_host": "广播主机",
   "block.trainbroadcast.speaker": "广播音箱",
-  "item.trainbroadcast.speaker": "广播音箱"
+  "item.trainbroadcast.speaker": "广播音箱",
+  "block.trainbroadcast.ceiling_speaker": "吸顶扬声器",
+  "item.trainbroadcast.ceiling_speaker": "吸顶扬声器"
 }

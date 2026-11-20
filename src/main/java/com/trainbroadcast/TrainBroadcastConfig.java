@@ -42,7 +42,6 @@ public class TrainBroadcastConfig {
 
     // ----- Speaker -----
     public static final ModConfigSpec.IntValue SPEAKER_ACTIVE_TICKS;
-    public static final ModConfigSpec.IntValue COVERAGE_MAX_SIZE;
 
     // ----- Audio directory / line -----
     public static final ModConfigSpec.ConfigValue<String> AUDIO_DIR;
@@ -146,9 +145,6 @@ public class TrainBroadcastConfig {
         SPEAKER_ACTIVE_TICKS = b
             .comment("How many ticks the speaker LED stays red after an announcement.")
             .defineInRange("activeTicks", 60, 10, 400);
-        COVERAGE_MAX_SIZE = b
-            .comment("Maximum side length (blocks) of a speaker coverage box.")
-            .defineInRange("coverageMaxSize", 32, 1, 256);
         b.pop();
 
         b.push("audio");

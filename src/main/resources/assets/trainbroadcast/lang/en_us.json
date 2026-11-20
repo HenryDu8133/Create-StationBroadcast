@@ -3,5 +3,7 @@
   "block.trainbroadcast.broadcast_host": "Broadcast Host",
   "item.trainbroadcast.broadcast_host": "Broadcast Host",
   "block.trainbroadcast.speaker": "Broadcast Speaker",
-  "item.trainbroadcast.speaker": "Broadcast Speaker"
+  "item.trainbroadcast.speaker": "Broadcast Speaker",
+  "block.trainbroadcast.ceiling_speaker": "Ceiling Speaker",
+  "item.trainbroadcast.ceiling_speaker": "Ceiling Speaker"
 }

@@ -123,14 +123,6 @@ public final class AnnouncementSequencer {
             current.instance.setVolume(volume);
     }
 
-    /** 当前音频的实时电平（0~1），未播放时为 0。 */
-    public static synchronized float currentLevel() {
-        Job current = job;
-        if (current == null || current.isFinished() || current.instance == null)
-            return 0.0F;
-        return current.instance.level();
-    }
-
     public static synchronized float getProgress() {
         if (job == null || job.isFinished()) return 0.0F;
         float total = 0.0F;

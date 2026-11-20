@@ -65,8 +65,7 @@ public record BroadcastHostSetVolumePacket(BlockPos hostPos, BlockPos speakerPos
                         continue;
                     float active = base * speaker.getVolume();
                     speaker.setActiveVolume(active);
-                    com.trainbroadcast.SpeakerEvents.pushVolume(
-                        level, speaker.getActiveSession(), speaker.getBlockPos(), active);
+                    com.trainbroadcast.SpeakerEvents.pushVolume(speaker, active);
                 }
                 return;
             }
@@ -84,8 +83,7 @@ public record BroadcastHostSetVolumePacket(BlockPos hostPos, BlockPos speakerPos
                 master = hostBe.getMasterVolume();
             float active = com.trainbroadcast.TrainBroadcastConfig.VOLUME.get().floatValue() * master * volume;
             speaker.setActiveVolume(active);
-            com.trainbroadcast.SpeakerEvents.pushVolume(
-                level, speaker.getActiveSession(), speaker.getBlockPos(), active);
+            com.trainbroadcast.SpeakerEvents.pushVolume(speaker, active);
         });
     }
 }

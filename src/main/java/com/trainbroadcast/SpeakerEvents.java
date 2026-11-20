@@ -1,9 +1,12 @@
 package com.trainbroadcast;
 
 import com.trainbroadcast.item.SpeakerItem;
+import com.trainbroadcast.network.AnnouncementVolumePacket;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -21,38 +24,33 @@ import com.trainbroadcast.network.PlayAnnouncementPacket;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 
 /**
- * Routes the speaker item's block right-click interactions before block
- * placement / block use happens: bind to a train station, enter coverage-area
- * selection on shift+right-click of a speaker, and clear bindings otherwise.
+ * Server-side listening logic: works out which speaker a player is currently
+ * hearing (a rectangle 20 blocks to each side and 10 blocks in front of the
+ * speaker) and keeps the effective volume in sync so walking away fades out.
+ *
+ * <p>Also routes the speaker item's right-click interactions.
  */
 public class SpeakerEvents {
 
-    /** 与 sounds.json 中 announcement 的 attenuation_distance 保持一致。 */
-    private static final double HEAR_RANGE_SQR = 48.0 * 48.0;
-
-    // 记录玩家当前正在听哪场播报（session）以及通过哪个音箱收听
+    /** 记录玩家当前听的是哪场播报、通过哪个音箱收听。 */
     private record Listening(long session, BlockPos speakerPos) {}
 
     private static final Map<UUID, Listening> PLAYER_SESSIONS = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** 播放中音量变化时，推送给正在通过该音箱收听这场播报的玩家。 */
-    public static void pushVolume(net.minecraft.server.level.ServerLevel level, long session,
-                                  BlockPos speakerPos, float volume) {
-        for (net.minecraft.server.level.ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+    /** 播放中调整音量时，按每个听众与音箱的相对位置推送新的有效音量。 */
+    public static void pushVolume(SpeakerBlockEntity speaker, float activeVolume) {
+        if (!(speaker.getLevel() instanceof ServerLevel level))
+            return;
+        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             if (player.level() != level)
                 continue;
+            float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
             Listening listening = PLAYER_SESSIONS.get(player.getUUID());
-            boolean hears = listening != null && listening.session() == session
-                && listening.speakerPos().equals(speakerPos);
-            if (!hears) {
-                // 记录还没建立时（刚开始播放的半秒内）按声源距离兜底
-                double distance = player.distanceToSqr(
-                    speakerPos.getX() + 0.5, speakerPos.getY() + 0.5, speakerPos.getZ() + 0.5);
-                hears = distance <= HEAR_RANGE_SQR;
-            }
-            if (hears)
+            boolean sameSpot = listening != null && listening.session() == speaker.getActiveSession()
+                && listening.speakerPos().equals(speaker.getBlockPos());
+            if (factor > 0.0F || sameSpot)
                 PacketDistributor.sendToPlayer(player,
-                    new com.trainbroadcast.network.AnnouncementVolumePacket(session, volume));
+                    new AnnouncementVolumePacket(speaker.getActiveSession(), activeVolume * factor));
         }
     }
 
@@ -65,51 +63,49 @@ public class SpeakerEvents {
     public void onPlayerTick(PlayerTickEvent.Post event) {
         if (event.getEntity().level().isClientSide)
             return;
-        
-        // 每 10 tick 检查一次 (半秒) 更加及时
-        if (event.getEntity().tickCount % 10 != 0)
+        // 每 5 tick（0.25 秒）刷新一次，让走动时的音量衰减更顺滑
+        if (event.getEntity().tickCount % 5 != 0)
             return;
 
-        net.minecraft.server.level.ServerPlayer player = (net.minecraft.server.level.ServerPlayer) event.getEntity();
+        ServerPlayer player = (ServerPlayer) event.getEntity();
         Listening listening = PLAYER_SESSIONS.get(player.getUUID());
-        Long currentSession = listening == null ? null : listening.session();
 
-        SpeakerBlockEntity playingSpeaker = null;
-        
-        // 找出玩家听觉范围内（声源衰减半径）正在播放的音箱
-        double nearestDistance = Double.MAX_VALUE;
+        SpeakerBlockEntity best = null;
+        float bestFactor = 0.0F;
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(player.serverLevel())) {
             if (!speaker.isPlayingAudio())
                 continue;
-            double distance = player.distanceToSqr(
-                speaker.getBlockPos().getX() + 0.5,
-                speaker.getBlockPos().getY() + 0.5,
-                speaker.getBlockPos().getZ() + 0.5);
-            if (distance <= HEAR_RANGE_SQR && distance < nearestDistance) {
-                playingSpeaker = speaker;
-                nearestDistance = distance;
+            float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
+            if (factor > bestFactor) {
+                best = speaker;
+                bestFactor = factor;
             }
         }
 
-        if (playingSpeaker != null) {
-            long session = playingSpeaker.getActiveSession();
-            if (currentSession == null || currentSession != session) {
-                // 玩家进入了声源范围，发送同步包（从当前进度接上）
-                BlockPos pos = playingSpeaker.getBlockPos();
+        if (best != null) {
+            long session = best.getActiveSession();
+            float volume = best.getActiveVolume() * bestFactor;
+            boolean sameSpot = listening != null && listening.session() == session
+                && listening.speakerPos().equals(best.getBlockPos());
+            if (!sameSpot) {
+                // 进入了一个新的音箱范围：从当前进度接上
+                BlockPos pos = best.getBlockPos();
                 PLAYER_SESSIONS.put(player.getUUID(), new Listening(session, pos));
-
-                float elapsedSeconds = (System.currentTimeMillis() - playingSpeaker.getPlaybackStartTime()) / 1000.0f;
-                
+                float elapsedSeconds =
+                    (System.currentTimeMillis() - best.getPlaybackStartTime()) / 1000.0f;
                 PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
-                    session, playingSpeaker.getActiveTokens(),
-                    playingSpeaker.getActiveVolume(),
+                    session, best.getActiveTokens(), volume,
                     TrainBroadcastConfig.PITCH.get().floatValue(),
                     true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsedSeconds,
-                    playingSpeaker.getActiveAudioSources()));
+                    best.getActiveAudioSources()));
+            } else {
+                // 同一音箱：只更新音量，实现随距离衰减
+                PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(session, volume));
             }
-        } else if (currentSession != null) {
-            // 离开声源范围：声音由声源衰减自然变弱，这里只清除记录，便于再次进入时重新同步
+        } else if (listening != null) {
+            // 走出所有听觉范围：静音并清除记录
             PLAYER_SESSIONS.remove(player.getUUID());
+            PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(listening.session(), 0.0F));
         }
     }
 
@@ -117,7 +113,7 @@ public class SpeakerEvents {
     public void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         Player player = event.getEntity();
         ItemStack stack = event.getItemStack();
-        if (stack.getItem() != ModBlocks.SPEAKER_ITEM.get())
+        if (!(stack.getItem() instanceof SpeakerItem))
             return;
 
         Level level = event.getLevel();

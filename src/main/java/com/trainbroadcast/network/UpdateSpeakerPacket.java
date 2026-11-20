@@ -24,10 +24,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /**
  * Client -> server: writes the edited speaker configuration back. This is the
  * only thing the speaker GUI does - binding station names (channels) and
- * setting the coverage box from two corner coordinates.
+ * setting this speaker's volume multiplier.
  */
-public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> stations,
-                                  BlockPos corner1, BlockPos corner2, float volume)
+public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> stations, float volume)
         implements CustomPacketPayload {
 
     public static final Type<UpdateSpeakerPacket> TYPE =
@@ -47,16 +46,12 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
                 buf.writeBlockPos(payload.pos());
                 buf.writeUtf(payload.customName(), 256);
                 STATIONS.encode(buf, payload.stations());
-                buf.writeBlockPos(payload.corner1());
-                buf.writeBlockPos(payload.corner2());
                 buf.writeFloat(payload.volume());
             },
             buf -> new UpdateSpeakerPacket(
                 buf.readBlockPos(),
                 buf.readUtf(256),
                 STATIONS.decode(buf),
-                buf.readBlockPos(),
-                buf.readBlockPos(),
                 buf.readFloat()));
 
     @Override
@@ -89,7 +84,6 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
             List<String> previousStations = List.copyOf(be.getBoundStations());
             be.setCustomName(payload.customName());
             be.setBoundStations(stations);
-            be.setCoverage(payload.corner1(), payload.corner2());
             be.setVolume(payload.volume());
             level.sendBlockUpdated(payload.pos(), be.getBlockState(), be.getBlockState(), 3);
 

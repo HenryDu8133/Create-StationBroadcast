@@ -113,23 +113,22 @@ public class SpeakerBlock extends HorizontalDirectionalBlock implements EntityBl
     }
 
     /**
-     * Right-clicking the speaker with anything other than the speaker item opens
-     * the configuration screen (bound stations + coverage corners). Holding the
-     * speaker item keeps the previous behaviour: place another speaker, or -
-     * while sneaking - start coverage-area selection.
+     * Right-clicking the speaker with anything other than a speaker item opens
+     * the configuration screen (bound stations + this speaker's volume). Holding
+     * a speaker item keeps the previous behaviour: place another speaker, or -
+     * while sneaking - clear the pending bindings.
      */
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hitResult) {
-        if (stack.is(ModBlocks.SPEAKER_ITEM.get()))
+        if (stack.getItem() instanceof SpeakerItem)
             return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         if (level.isClientSide)
             return ItemInteractionResult.SUCCESS;
         if (player instanceof ServerPlayer serverPlayer
                 && level.getBlockEntity(pos) instanceof SpeakerBlockEntity be) {
             PacketDistributor.sendToPlayer(serverPlayer, new SpeakerConfigOpenPacket(
-                pos, be.getCustomName(), List.copyOf(be.getBoundStations()),
-                be.getMinCorner(), be.getMaxCorner(), be.getVolume()));
+                pos, be.getCustomName(), List.copyOf(be.getBoundStations()), be.getVolume()));
         }
         return ItemInteractionResult.SUCCESS;
     }

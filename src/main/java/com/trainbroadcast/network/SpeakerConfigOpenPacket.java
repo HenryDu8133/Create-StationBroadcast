@@ -21,11 +21,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * values filled in.
  *
  * <p>{@code stations} are the bound station names, which double as the
- * "channels" the speaker listens to. The two corners are the raw (unclamped)
- * coverage box as stored on the block entity.
+ * "channels" the speaker listens to.
  */
-public record SpeakerConfigOpenPacket(BlockPos pos, String customName, List<String> stations,
-                                      BlockPos corner1, BlockPos corner2, float volume)
+public record SpeakerConfigOpenPacket(BlockPos pos, String customName, List<String> stations, float volume)
         implements CustomPacketPayload {
 
     public static final Type<SpeakerConfigOpenPacket> TYPE =
@@ -40,16 +38,12 @@ public record SpeakerConfigOpenPacket(BlockPos pos, String customName, List<Stri
                 buf.writeBlockPos(payload.pos());
                 buf.writeUtf(payload.customName(), 256);
                 STATIONS.encode(buf, payload.stations());
-                buf.writeBlockPos(payload.corner1());
-                buf.writeBlockPos(payload.corner2());
                 buf.writeFloat(payload.volume());
             },
             buf -> new SpeakerConfigOpenPacket(
                 buf.readBlockPos(),
                 buf.readUtf(256),
                 STATIONS.decode(buf),
-                buf.readBlockPos(),
-                buf.readBlockPos(),
                 buf.readFloat()));
 
     @Override

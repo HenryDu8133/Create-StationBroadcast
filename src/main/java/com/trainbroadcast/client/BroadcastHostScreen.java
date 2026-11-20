@@ -204,20 +204,37 @@ public class BroadcastHostScreen extends Screen {
             } else {
                 updated.add(new BroadcastHostOpenPacket.SpeakerEntry(
                     entry.dimension(), entry.pos(), entry.customName(), entry.stations(),
-                    entry.minCorner(), entry.maxCorner(), isPlaying, entry.volume()));
+                    isPlaying, entry.volume()));
             }
         }
         screen.speakers.clear();
         screen.speakers.addAll(updated);
         screen.topologyRoot = null; // 重建拓扑树，让节点拿到新的播放状态
+        screen.syncMixerState();
+    }
+
+    /** 服务端状态刷新后，同步调音台通道的播放状态与数值，不重建推子。 */
+    private void syncMixerState() {
+        for (MixerChannelStrip strip : this.mixerStrips) {
+            BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(strip.speakerPos());
+            if (entry == null)
+                continue;
+            strip.setPlaying(entry.isPlaying());
+            if (strip != this.draggingStrip)
+                strip.setValue(entry.volume() / 2.0);
+        }
+        if (this.masterStrip != null)
+            this.masterStrip.setPlaying(this.speakers.stream()
+                .anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
     }
 
     @Override
     public void tick() {
         super.tick();
-        // 拓扑图页面定时拉取各音箱的播放状态，保证状态实时可见
+        // 拓补图/调音台页面定时拉取各音箱的播放状态，保证状态实时可见
         this.statusPollTicks++;
-        if (this.currentTab == Tab.TOPOLOGY && this.statusPollTicks % 10 == 0) {
+        if ((this.currentTab == Tab.TOPOLOGY || this.currentTab == Tab.MIXER)
+                && this.statusPollTicks % 10 == 0) {
             PacketDistributor.sendToServer(new BroadcastHostSpeakerStatusRequestPacket());
         }
     }
@@ -383,6 +400,7 @@ public class BroadcastHostScreen extends Screen {
         this.masterStrip = new MixerChannelStrip(this.mixerMasterX, this.mixerStripY,
             this.mixerMasterW, this.mixerStripH, "总输出", "MASTER", true);
         this.masterStrip.setValue(this.masterVolume / 2.0);
+        this.masterStrip.setPlaying(this.speakers.stream().anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
 
         this.mixerStrips.clear();
         int start = this.mixerPage * perPage;
@@ -441,7 +459,7 @@ public class BroadcastHostScreen extends Screen {
         if (index >= 0) {
             this.speakers.set(index, new BroadcastHostOpenPacket.SpeakerEntry(
                 entry.dimension(), entry.pos(), entry.customName(), entry.stations(),
-                entry.minCorner(), entry.maxCorner(), entry.isPlaying(), volume));
+                entry.isPlaying(), volume));
             this.topologyRoot = null;
         }
     }
@@ -703,7 +721,7 @@ public class BroadcastHostScreen extends Screen {
 
         gui.drawString(this.font, "播放区域", x1 + 8, y + 8, TEXT_MAIN, false);
         gui.drawString(this.font, "当前范围: " + selectedStationsSummary(), x2 + 8, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "覆盖音箱: " + selectedSpeakerCount() + " 个", x2 + 8, y + 24, TEXT_GREEN, false);
+        gui.drawString(this.font, "目标音箱: " + selectedSpeakerCount() + " 个", x2 + 8, y + 24, TEXT_GREEN, false);
         gui.drawString(this.font, "presets 音频库", x2 + 8, y + 56, TEXT_MAIN, false);
         gui.drawString(this.font, "库版本: " + (this.audioVersion.isEmpty() ? "未同步" : this.audioVersion), x2 + 110, y + 56, TEXT_DIM, false);
 
@@ -847,12 +865,16 @@ public class BroadcastHostScreen extends Screen {
         if (this.mixerStrips.isEmpty())
             gui.drawString(this.font, "还没有绑定音箱", this.mixerAreaX + 4, this.mixerStripY + 10, TEXT_DIM, false);
 
-        // 实时音频电平（未在播放时为 0），各通道按推子增益缩放到电平表
-        float liveLevel = AnnouncementSequencer.isPlaying() ? AnnouncementSequencer.currentLevel() : 0.0F;
         for (MixerChannelStrip strip : this.mixerStrips)
-            strip.render(gui, mouseX, mouseY, liveLevel);
+            strip.render(gui, mouseX, mouseY);
         if (this.masterStrip != null)
-            this.masterStrip.render(gui, mouseX, mouseY, liveLevel);
+            this.masterStrip.render(gui, mouseX, mouseY);
+
+        // 总输出电平读数（0~100）
+        if (this.masterStrip != null) {
+            int level = this.masterStrip.meterPercent();
+            gui.drawString(this.font, "电平 " + level, this.mixerMasterX, y + 8, TEXT_WARN, false);
+        }
 
         this.mixerPrevBtn.render(gui, mouseX, mouseY, partialTick);
         this.mixerNextBtn.render(gui, mouseX, mouseY, partialTick);
@@ -886,7 +908,12 @@ public class BroadcastHostScreen extends Screen {
                     speakerNode.id = "speaker_" + speaker.pos().toShortString();
                     String customName = speaker.customName();
                     speakerNode.name = (customName != null && !customName.isBlank()) ? customName : speaker.pos().toShortString();
-                    speakerNode.icon = new net.minecraft.world.item.ItemStack(com.trainbroadcast.ModBlocks.SPEAKER.get());
+                    net.minecraft.world.level.block.Block block = Minecraft.getInstance().level == null ? null
+                        : Minecraft.getInstance().level.getBlockState(speaker.pos()).getBlock();
+                    speakerNode.icon = new net.minecraft.world.item.ItemStack(
+                        block == com.trainbroadcast.ModBlocks.CEILING_SPEAKER.get()
+                            ? com.trainbroadcast.ModBlocks.CEILING_SPEAKER_ITEM.get()
+                            : com.trainbroadcast.ModBlocks.SPEAKER.get());
                     speakerNode.speakerEntry = speaker;
                     stationNode.children.add(speakerNode);
                 }
@@ -1214,7 +1241,7 @@ public class BroadcastHostScreen extends Screen {
         int replaceIndex = this.speakers.indexOf(entry);
         if (replaceIndex >= 0) {
             this.speakers.set(replaceIndex, new BroadcastHostOpenPacket.SpeakerEntry(
-                entry.dimension(), entry.pos(), entry.customName(), updatedStations, entry.minCorner(), entry.maxCorner(), entry.isPlaying(), entry.volume()));
+                entry.dimension(), entry.pos(), entry.customName(), updatedStations, entry.isPlaying(), entry.volume()));
         }
         refreshWidgets();
     }

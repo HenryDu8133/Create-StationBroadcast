@@ -5,10 +5,10 @@ import com.trainbroadcast.SpeakerRegistry;
 import com.trainbroadcast.TrainBroadcastConfig;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -21,16 +21,15 @@ import java.util.Map;
 import com.trainbroadcast.network.PlayAnnouncementPacket;
 
 /**
- * Speaker block entity: stores bound station names, the coverage box and the
- * transient "playing" state that drives the red/green LED model swap.
+ * Speaker block entity: stores bound station names and the transient "playing"
+ * state that drives the red/green LED model swap. Hearing is a rectangle in
+ * front of the speaker (see {@link #hearingFactor(double, double, double)}).
  */
 public class SpeakerBlockEntity extends BlockEntity {
 
     private final List<String> boundStations = new ArrayList<>();
     private String customName = "";
     private float volume = 1.0F;
-    private BlockPos minCorner;
-    private BlockPos maxCorner;
     private int playingTicks;
 
     // Transient playback state for synchronization
@@ -44,9 +43,19 @@ public class SpeakerBlockEntity extends BlockEntity {
     private static final long ACTIVE_SAFETY_MS = 10 * 60 * 1000L;
 
     public SpeakerBlockEntity(BlockPos pos, BlockState state) {
-        super(ModBlocks.SPEAKER_BE.get(), pos, state);
-        minCorner = pos.offset(-8, -8, -8);
-        maxCorner = pos.offset(8, 8, 8);
+        this(resolveType(state), pos, state);
+    }
+
+    public SpeakerBlockEntity(net.minecraft.world.level.block.entity.BlockEntityType<?> type,
+                              BlockPos pos, BlockState state) {
+        super(type, pos, state);
+    }
+
+    /** 壁挂与吸顶音箱共用同一套逻辑，但方块实体类型不同。 */
+    private static net.minecraft.world.level.block.entity.BlockEntityType<?> resolveType(BlockState state) {
+        return state.getBlock() instanceof CeilingSpeakerBlock
+            ? ModBlocks.CEILING_SPEAKER_BE.get()
+            : ModBlocks.SPEAKER_BE.get();
     }
 
     // --- bindings ---
@@ -89,33 +98,37 @@ public class SpeakerBlockEntity extends BlockEntity {
         return false;
     }
 
-    // --- coverage ---
+    // --- 听觉范围 ---
 
-    public BlockPos getMinCorner() {
-        return minCorner;
+    /** 以音箱为中心的左右覆盖，各 20 格。 */
+    public static final double RANGE_SIDE = 20.0;
+    /** 音箱正前方的覆盖深度。 */
+    public static final double RANGE_FORWARD = 10.0;
+
+    /** 音箱朝向（水平方向）。 */
+    public Direction getFacing() {
+        BlockState state = getBlockState();
+        return state.hasProperty(SpeakerBlock.FACING)
+            ? state.getValue(SpeakerBlock.FACING)
+            : Direction.NORTH;
     }
 
-    public BlockPos getMaxCorner() {
-        return maxCorner;
-    }
-
-    public void setCoverage(BlockPos corner1, BlockPos corner2) {
-        int maxDim = TrainBroadcastConfig.COVERAGE_MAX_SIZE.get();
-        int minX = Math.min(corner1.getX(), corner2.getX());
-        int minY = Math.min(corner1.getY(), corner2.getY());
-        int minZ = Math.min(corner1.getZ(), corner2.getZ());
-        int maxX = Math.min(Math.max(corner1.getX(), corner2.getX()), minX + maxDim - 1);
-        int maxY = Math.min(Math.max(corner1.getY(), corner2.getY()), minY + maxDim - 1);
-        int maxZ = Math.min(Math.max(corner1.getZ(), corner2.getZ()), minZ + maxDim - 1);
-        minCorner = new BlockPos(minX, minY, minZ);
-        maxCorner = new BlockPos(maxX, maxY, maxZ);
-        setChanged();
-    }
-
-    public boolean contains(BlockPos pos) {
-        return pos.getX() >= minCorner.getX() && pos.getX() <= maxCorner.getX()
-            && pos.getY() >= minCorner.getY() && pos.getY() <= maxCorner.getY()
-            && pos.getZ() >= minCorner.getZ() && pos.getZ() <= maxCorner.getZ();
+    /**
+     * 听觉权重：0 表示在范围外，1 表示正前方满音量。
+     * 越靠近范围边缘权重越低，用于模拟远离音箱时的音量衰减。
+     */
+    public float hearingFactor(double x, double y, double z) {
+        Direction facing = getFacing();
+        Direction right = facing.getClockWise();
+        double dx = x - (worldPosition.getX() + 0.5);
+        double dz = z - (worldPosition.getZ() + 0.5);
+        double forward = dx * facing.getStepX() + dz * facing.getStepZ();
+        double lateral = dx * right.getStepX() + dz * right.getStepZ();
+        if (forward < 0.0 || forward > RANGE_FORWARD || Math.abs(lateral) > RANGE_SIDE)
+            return 0.0F;
+        double depth = Math.min(1.0, (RANGE_FORWARD - forward) / (RANGE_FORWARD * 0.5));
+        double side = Math.min(1.0, (RANGE_SIDE - Math.abs(lateral)) / (RANGE_SIDE * 0.5));
+        return (float) Math.max(0.0, Math.min(1.0, Math.min(depth, side)));
     }
 
     // --- playing state ---
@@ -226,8 +239,6 @@ public class SpeakerBlockEntity extends BlockEntity {
         for (String s : boundStations)
             stations.add(StringTag.valueOf(s));
         tag.put("BoundStations", stations);
-        tag.put("MinCorner", NbtUtils.writeBlockPos(minCorner));
-        tag.put("MaxCorner", NbtUtils.writeBlockPos(maxCorner));
         tag.putInt("PlayingTicks", playingTicks);
     }
 
@@ -240,10 +251,6 @@ public class SpeakerBlockEntity extends BlockEntity {
         ListTag stations = tag.getList("BoundStations", Tag.TAG_STRING);
         for (int i = 0; i < stations.size(); i++)
             boundStations.add(stations.getString(i));
-        if (tag.contains("MinCorner"))
-            minCorner = NbtUtils.readBlockPos(tag, "MinCorner").orElse(worldPosition.offset(-8, -8, -8));
-        if (tag.contains("MaxCorner"))
-            maxCorner = NbtUtils.readBlockPos(tag, "MaxCorner").orElse(worldPosition.offset(8, 8, 8));
         playingTicks = tag.getInt("PlayingTicks");
         // 播放状态是临时的，重载后不应继续"正在播放"
         activeSession = -1;

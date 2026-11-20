@@ -38,8 +38,6 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
     private static final int MAX_STATIONS = 32;
     private static final int MAX_TARGETS = 128;
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1_000_000_000L);
-    /** 与 sounds.json 中 announcement 的 attenuation_distance 保持一致。 */
-    private static final double HEAR_RANGE_SQR = 48.0 * 48.0;
 
     public static final Type<BroadcastHostPlayPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_play"));
@@ -156,24 +154,21 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         int listeners = 0;
         for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
             SpeakerBlockEntity nearest = null;
-            double nearestDistance = Double.MAX_VALUE;
+            float nearestFactor = 0.0F;
             for (SpeakerBlockEntity speaker : speakers) {
                 if (speaker.getLevel() != player.level())
                     continue;
-                double distance = player.distanceToSqr(
-                    speaker.getBlockPos().getX() + 0.5,
-                    speaker.getBlockPos().getY() + 0.5,
-                    speaker.getBlockPos().getZ() + 0.5);
-                if (distance <= HEAR_RANGE_SQR && distance < nearestDistance) {
+                float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
+                if (factor > nearestFactor) {
                     nearest = speaker;
-                    nearestDistance = distance;
+                    nearestFactor = factor;
                 }
             }
             if (nearest == null)
                 continue;
 
             BlockPos pos = nearest.getBlockPos();
-            float volume = baseVolume * nearest.getVolume();
+            float volume = baseVolume * nearest.getVolume() * nearestFactor;
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                 session, tokens,
                 volume,

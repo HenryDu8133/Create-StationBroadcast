@@ -35,30 +35,24 @@ public class SpeakerConfigScreen extends Screen {
     private final BlockPos speakerPos;
     private final String initialCustomName;
     private final List<String> initialStations;
-    private final BlockPos initialCorner1;
-    private final BlockPos initialCorner2;
     private final float initialVolume;
 
     private EditBox nameBox;
     private EditBox stationBox;
     private EditBox volumeBox;
 
-    public SpeakerConfigScreen(BlockPos speakerPos, String customName, List<String> stations,
-                              BlockPos corner1, BlockPos corner2, float volume) {
+    public SpeakerConfigScreen(BlockPos speakerPos, String customName, List<String> stations, float volume) {
         super(Component.literal("音箱配置"));
         this.speakerPos = speakerPos;
         this.initialCustomName = customName == null ? "" : customName;
         this.initialStations = List.copyOf(stations);
-        this.initialCorner1 = corner1;
-        this.initialCorner2 = corner2;
         this.initialVolume = volume;
     }
 
     /** Opens the screen from the server packet handler (client thread only). */
     public static void open(SpeakerConfigOpenPacket packet) {
         Minecraft.getInstance().setScreen(new SpeakerConfigScreen(
-            packet.pos(), packet.customName(), packet.stations(), packet.corner1(), packet.corner2(),
-            packet.volume()));
+            packet.pos(), packet.customName(), packet.stations(), packet.volume()));
     }
 
     private int top() {
@@ -130,8 +124,7 @@ public class SpeakerConfigScreen extends Screen {
 
         float volume = readPercent(this.volumeBox, this.initialVolume);
         PacketDistributor.sendToServer(
-            new UpdateSpeakerPacket(this.speakerPos, name, stations,
-                this.initialCorner1, this.initialCorner2, volume));
+            new UpdateSpeakerPacket(this.speakerPos, name, stations, volume));
         this.onClose();
     }
 
