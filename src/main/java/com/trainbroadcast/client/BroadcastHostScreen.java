@@ -50,7 +50,6 @@ public class BroadcastHostScreen extends Screen {
 
     private enum Tab {
         ALLOCATION("音箱分配"),
-        PLAYBACK("音频播控"),
         TOPOLOGY("拓补图"),
         MIXER("调音台"),
         MAPPING("音频映射"),
@@ -251,7 +250,7 @@ public class BroadcastHostScreen extends Screen {
                 }
                 strip.setPlaying(playing);
                 if (strip != this.draggingStrip && count > 0)
-                    strip.setValue(sum / count / 2.0);
+                    strip.setValue(MixerChannelStrip.volumeToFader(sum / count));
                 continue;
             }
             BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(strip.speakerPos());
@@ -259,7 +258,7 @@ public class BroadcastHostScreen extends Screen {
                 continue;
             strip.setPlaying(entry.isPlaying());
             if (strip != this.draggingStrip)
-                strip.setValue(entry.volume() / 2.0);
+                strip.setValue(MixerChannelStrip.volumeToFader(entry.volume()));
         }
         if (this.masterStrip != null)
             this.masterStrip.setPlaying(managedSpeakers().stream()
@@ -584,7 +583,7 @@ public class BroadcastHostScreen extends Screen {
 
         this.masterStrip = new MixerChannelStrip(this.mixerMasterX, this.mixerStripY,
             this.mixerMasterW, this.mixerStripH, "总输出", "MASTER", true);
-        this.masterStrip.setValue(this.masterVolume / 2.0);
+        this.masterStrip.setValue(MixerChannelStrip.volumeToFader(this.masterVolume));
         this.masterStrip.setPlaying(managed.stream().anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
 
         this.mixerStrips.clear();
@@ -615,7 +614,7 @@ public class BroadcastHostScreen extends Screen {
                     playing |= entry.isPlaying();
                     count++;
                 }
-                strip.setValue(count == 0 ? 0.5 : sum / count / 2.0);
+                strip.setValue(count == 0 ? 0.5 : MixerChannelStrip.volumeToFader(sum / count));
                 strip.setPlaying(playing);
                 this.mixerStrips.add(strip);
             } else {
@@ -625,7 +624,7 @@ public class BroadcastHostScreen extends Screen {
                     displaySpeakerName(entry), "CH " + (index + 1), false);
                 strip.setSpeakerPos(entry.pos());
                 strip.setPlaying(entry.isPlaying());
-                strip.setValue(entry.volume() / 2.0);
+                strip.setValue(MixerChannelStrip.volumeToFader(entry.volume()));
                 this.mixerStrips.add(strip);
             }
         }
@@ -652,11 +651,12 @@ public class BroadcastHostScreen extends Screen {
     }
 
     private void onMixerStripChanged(MixerChannelStrip strip) {
-        int percent = (int) Math.round(strip.value() * 200.0);
+        int percent = (int) Math.round(strip.value() * 400.0);
         if (percent == strip.lastSentPercent())
             return;
         strip.setLastSentPercent(percent);
-        float volume = (float) (strip.value() * 2.0);
+        // 推子位置按 dB 行程换算成线性增益：顶部 0 dB，向下迅速变小
+        float volume = MixerChannelStrip.faderToVolume(strip.value());
         if (strip.isMaster()) {
             this.masterVolume = volume;
             PacketDistributor.sendToServer(new BroadcastHostSetVolumePacket(this.hostPos, null, volume));
@@ -837,22 +837,6 @@ public class BroadcastHostScreen extends Screen {
             }
         }
 
-        if (this.currentTab == Tab.PLAYBACK) {
-            int y = 72;
-            int leftW = 150;
-            int x1 = 20;
-            int x2 = x1 + leftW + 16;
-            int rightW = this.width - x2 - 20;
-            int audioY = y + 48;
-            int listY = audioY + 34;
-
-            if (mouseX >= x2 + 8 && mouseX <= x2 + rightW - 8 && mouseY >= listY && mouseY < listY + PRESET_PAGE_SIZE * 12) {
-                int row = ((int) mouseY - listY) / 12;
-                selectPreset(row);
-                return true;
-            }
-        }
-
         if (this.currentTab == Tab.TOPOLOGY && button == 0) {
             int contentY = 72;
             int contentHeight = this.height - contentY - 24;
@@ -907,7 +891,6 @@ public class BroadcastHostScreen extends Screen {
         int contentHeight = this.height - contentY - 24;
         switch (this.currentTab) {
             case ALLOCATION -> renderPage1(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
-            case PLAYBACK -> renderPage2(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case TOPOLOGY -> renderTopologyPage(gui, contentY, contentHeight, mouseX, mouseY);
             case MIXER -> renderMixerPage(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case MAPPING -> renderMappingPage(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
@@ -1349,7 +1332,7 @@ public class BroadcastHostScreen extends Screen {
 
     private void refreshWidgets() {
         boolean isP1 = this.currentTab == Tab.ALLOCATION;
-        boolean isP2 = this.currentTab == Tab.PLAYBACK;
+        boolean isP2 = false; // 音频播控页已移除
 
         this.topologyRoot = null; // force regeneration of topology tree
 

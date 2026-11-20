@@ -193,11 +193,29 @@ public class MixerChannelStrip {
             this.master ? ACCENT : TEXT_MAIN, false);
     }
 
+    /** 推子行程对应的最小增益（dB）。顶部 0 dB，底部 -40 dB。 */
+    private static final double MIN_DB = -40.0;
+
+    /** 推子位置 0~1 → 线性增益。 */
+    public static float faderToVolume(double value) {
+        double clamped = Math.max(0.0, Math.min(1.0, value));
+        double db = MIN_DB * (1.0 - clamped);
+        return (float) Math.pow(10.0, db / 20.0);
+    }
+
+    /** 线性增益 → 推子位置（用于把已保存的音量还原到推子行程）。 */
+    public static double volumeToFader(float volume) {
+        if (volume <= 0.0001F)
+            return 0.0;
+        double db = 20.0 * Math.log10(volume);
+        return Math.max(0.0, Math.min(1.0, (db - MIN_DB) / -MIN_DB));
+    }
+
     /** 线性增益 → 调音台 dB 读数（0 dB 为满值，向下为负）。 */
     private static String dbText(double value) {
-        if (value <= 0.001)
+        if (value <= 0.002)
             return "-∞ dB";
-        double db = 20.0 * Math.log10(value);
+        double db = MIN_DB * (1.0 - Math.max(0.0, Math.min(1.0, value)));
         return String.format(java.util.Locale.ROOT, "%.1f dB", Math.min(0.0, db));
     }
 
