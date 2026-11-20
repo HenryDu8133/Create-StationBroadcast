@@ -85,6 +85,7 @@ public class TrainBroadcast {
 
         // Client-only setup.
         if (FMLEnvironment.dist.isClient()) {
+            modEventBus.addListener(com.trainbroadcast.client.BroadcastHostBlockEntityRenderer::register);
             NeoForge.EVENT_BUS.register(new com.trainbroadcast.client.AnnouncementClientEvents());
         }
     }
