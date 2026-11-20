@@ -1,15 +1,16 @@
 {
   "parent": "minecraft:block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
     "particle": "#body",
     "body": "trainbroadcast:block/speaker_body",
-    "front": "trainbroadcast:block/speaker_front",
+    "grille": "trainbroadcast:block/ceiling_speaker_grille",
     "badge": "trainbroadcast:block/speaker_badge"
   },
   "elements": [
     {
-      "from": [2, 15.2, 2],
-      "to": [14, 16, 14],
+      "from": [1.5, 15.4, 1.5],
+      "to": [14.5, 16, 14.5],
       "faces": {
         "up": {"texture": "#body", "uv": [0, 0, 16, 16]},
         "down": {"texture": "#body", "uv": [0, 0, 16, 16]},
@@ -20,12 +21,11 @@
       }
     },
     {
-      "from": [4, 15, 4],
-      "to": [12, 15.2, 12],
-      "rotation": {"origin": [8, 8, 8], "axis": "y", "angle": 45, "rescale": false},
+      "from": [0.6, 14.4, 0.6],
+      "to": [15.4, 15.4, 15.4],
       "faces": {
         "up": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "down": {"texture": "#body", "uv": [0, 0, 16, 16]},
+        "down": {"texture": "#grille", "uv": [0, 0, 16, 16]},
         "north": {"texture": "#body", "uv": [0, 0, 16, 16]},
         "south": {"texture": "#body", "uv": [0, 0, 16, 16]},
         "east": {"texture": "#body", "uv": [0, 0, 16, 16]},
@@ -33,32 +33,8 @@
       }
     },
     {
-      "from": [4, 14, 4],
-      "to": [12, 15, 12],
-      "faces": {
-        "up": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "down": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "north": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "south": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "east": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "west": {"texture": "#body", "uv": [0, 0, 16, 16]}
-      }
-    },
-    {
-      "from": [5, 13.2, 5],
-      "to": [11, 14, 11],
-      "faces": {
-        "up": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "down": {"texture": "#front", "uv": [0, 0, 16, 16]},
-        "north": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "south": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "east": {"texture": "#body", "uv": [0, 0, 16, 16]},
-        "west": {"texture": "#body", "uv": [0, 0, 16, 16]}
-      }
-    },
-    {
-      "from": [7.5, 13.4, 3.4],
-      "to": [8.5, 14.4, 4.6],
+      "from": [7, 14.9, 0.4],
+      "to": [9, 15.4, 1.6],
       "faces": {
         "up": {"texture": "#badge", "uv": [0, 0, 16, 16]},
         "down": {"texture": "#badge", "uv": [0, 0, 16, 16]},

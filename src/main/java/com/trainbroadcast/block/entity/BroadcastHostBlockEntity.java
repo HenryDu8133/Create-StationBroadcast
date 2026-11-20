@@ -1,10 +1,14 @@
 package com.trainbroadcast.block.entity;
 
 import com.trainbroadcast.ModBlocks;
+import com.trainbroadcast.SpeakerRegistry;
+import com.trainbroadcast.block.BroadcastHostBlock;
+import com.trainbroadcast.block.SpeakerBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -15,9 +19,31 @@ public class BroadcastHostBlockEntity extends BlockEntity {
     private java.util.List<String> selectedStations = new java.util.ArrayList<>();
     private String selectedPresetToken = "";
     private float masterVolume = 1.0F;
+    private int activeCheckTicks;
 
     public BroadcastHostBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.BROADCAST_HOST_BE.get(), pos, state);
+    }
+
+    /** 每 10 tick 检查一次是否有任意音箱在播放，并把结果写入 ACTIVE 方块状态。 */
+    public void serverTick() {
+        if (!(this.level instanceof ServerLevel level))
+            return;
+        if (++this.activeCheckTicks < 10)
+            return;
+        this.activeCheckTicks = 0;
+
+        boolean playing = false;
+        for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(level)) {
+            if (speaker.isPlayingAudio()) {
+                playing = true;
+                break;
+            }
+        }
+        BlockState state = getBlockState();
+        if (state.hasProperty(BroadcastHostBlock.ACTIVE)
+                && state.getValue(BroadcastHostBlock.ACTIVE) != playing)
+            level.setBlock(this.worldPosition, state.setValue(BroadcastHostBlock.ACTIVE, playing), 3);
     }
 
     public String getStationId() {

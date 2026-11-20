@@ -65,6 +65,9 @@ public final class AnnouncementSequencer {
 
         Job running = job;
         if (running != null && running.session == session) {
+            running.volume = volume;
+            if (running.instance != null)
+                running.instance.setVolume(volume);
             running.receivedAtMs = Util.getMillis();
             running.elapsedAtReceive = elapsedSeconds;
             if (running.isFinished()) return;
@@ -216,28 +219,20 @@ public final class AnnouncementSequencer {
 
         /** Seek the playhead to {@code seconds} into the announcement. */
         void alignTo(float seconds) {
-            float target = Math.max(0.0F, seconds);
-            float acc = 0.0F;
+            float remaining = Math.max(0.0F, seconds);
             int idx = 0;
-            float skip = target;
+            float skip = 0.0F;
             boolean resolved = false;
             for (int i = 0; i < this.tokens.size(); i++) {
                 float d = this.durations[i];
-                if (d <= 0.0F) {
-                    // Unknown duration: we cannot compute a trustworthy offset,
-                    // so fall back to starting this clip from its beginning.
+                if (d <= 0.0F || remaining < d) {
+                    // 时长未知时仍然尝试在该片段内部定位，避免重新从头播放
                     idx = i;
-                    skip = 0.0F;
+                    skip = remaining;
                     resolved = true;
                     break;
                 }
-                if (acc + d > target) {
-                    idx = i;
-                    skip = target - acc;
-                    resolved = true;
-                    break;
-                }
-                acc += d;
+                remaining -= d;
                 idx = i + 1;
             }
             if (!resolved) {

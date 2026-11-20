@@ -22,14 +22,18 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.BlockGetter;
 
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 public class BroadcastHostBlock extends HorizontalDirectionalBlock implements EntityBlock {
@@ -37,9 +41,14 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
     private static final Logger LOGGER = LogUtils.getLogger();
     protected static final VoxelShape SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 8.0D, 16.0D);
 
+    /** 是否有任意音箱正在播放，用于正面指示灯/电平表（自动同步到客户端）。 */
+    public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
+
     public BroadcastHostBlock(Properties properties) {
         super(properties);
-        registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+        registerDefaultState(this.stateDefinition.any()
+            .setValue(FACING, Direction.NORTH)
+            .setValue(ACTIVE, false));
     }
 
     @Override
@@ -49,7 +58,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, ACTIVE);
     }
 
     @Override
@@ -82,6 +91,16 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new com.trainbroadcast.block.entity.BroadcastHostBlockEntity(pos, state);
+    }
+
+    @Nullable
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide)
+            return null;
+        return type == ModBlocks.BROADCAST_HOST_BE.get()
+            ? (lvl, pos, st, be) -> ((com.trainbroadcast.block.entity.BroadcastHostBlockEntity) be).serverTick()
+            : null;
     }
 
     private static void openHost(Level level, BlockPos pos, Player player) {

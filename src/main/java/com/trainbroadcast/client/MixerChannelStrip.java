@@ -39,6 +39,8 @@ public class MixerChannelStrip {
     private final boolean master;
 
     private BlockPos speakerPos;
+    /** 分区模式下这一条推子控制的多个音箱。 */
+    private java.util.List<BlockPos> group = java.util.List.of();
     private double value = 0.5;
     private boolean playing;
     private int lastSentPercent = -1;
@@ -65,6 +67,14 @@ public class MixerChannelStrip {
 
     public void setSpeakerPos(BlockPos pos) {
         this.speakerPos = pos;
+    }
+
+    public java.util.List<BlockPos> group() {
+        return this.group;
+    }
+
+    public void setGroup(java.util.List<BlockPos> group) {
+        this.group = java.util.List.copyOf(group);
     }
 
     public boolean isMaster() {

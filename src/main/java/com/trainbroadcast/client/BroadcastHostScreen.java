@@ -131,6 +131,8 @@ public class BroadcastHostScreen extends Screen {
     private int mixerMasterW;
     private Button mixerPrevBtn;
     private Button mixerNextBtn;
+    private Button mixerModeBtn;
+    private boolean mixerZoneMode = false;
 
     private final List<Button> tabButtons = new ArrayList<>();
     private final List<Button> p1StationBtns = new ArrayList<>();
@@ -216,6 +218,23 @@ public class BroadcastHostScreen extends Screen {
     /** 服务端状态刷新后，同步调音台通道的播放状态与数值，不重建推子。 */
     private void syncMixerState() {
         for (MixerChannelStrip strip : this.mixerStrips) {
+            if (!strip.group().isEmpty()) {
+                float sum = 0.0F;
+                boolean playing = false;
+                int count = 0;
+                for (BlockPos pos : strip.group()) {
+                    BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(pos);
+                    if (entry == null)
+                        continue;
+                    sum += entry.volume();
+                    playing |= entry.isPlaying();
+                    count++;
+                }
+                strip.setPlaying(playing);
+                if (strip != this.draggingStrip && count > 0)
+                    strip.setValue(sum / count / 2.0);
+                continue;
+            }
             BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(strip.speakerPos());
             if (entry == null)
                 continue;
@@ -224,7 +243,7 @@ public class BroadcastHostScreen extends Screen {
                 strip.setValue(entry.volume() / 2.0);
         }
         if (this.masterStrip != null)
-            this.masterStrip.setPlaying(this.speakers.stream()
+            this.masterStrip.setPlaying(managedSpeakers().stream()
                 .anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
     }
 
@@ -292,6 +311,11 @@ public class BroadcastHostScreen extends Screen {
             .bounds(0, 0, 24, 18).build(TerminalButton::new));
         this.mixerNextBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.mixerPage++; refreshWidgets(); })
             .bounds(0, 0, 24, 18).build(TerminalButton::new));
+        this.mixerModeBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("模式:单箱"), b -> {
+            this.mixerZoneMode = !this.mixerZoneMode;
+            this.mixerPage = 0;
+            refreshWidgets();
+        }).bounds(0, 0, 68, 18).build(TerminalButton::new));
 
         refreshWidgets();
 
@@ -380,50 +404,102 @@ public class BroadcastHostScreen extends Screen {
             .bounds(x2 + rightW / 2 + 4, controlY, rightW / 2 - 12, 24).build(TerminalButton::new));
     }
 
+    /** 只显示绑定到本主机所管理站点的音箱。 */
+    private List<BroadcastHostOpenPacket.SpeakerEntry> managedSpeakers() {
+        List<String> managed = getFilteredStations();
+        if (managed.isEmpty())
+            return List.of();
+        return this.speakers.stream()
+            .filter(speaker -> managed.stream().anyMatch(station -> containsIgnoreCase(speaker.stations(), station)))
+            .toList();
+    }
+
+    /** 有音箱绑定的受管站点，作为分区推子。 */
+    private List<String> managedZones() {
+        List<BroadcastHostOpenPacket.SpeakerEntry> managed = managedSpeakers();
+        return getFilteredStations().stream()
+            .filter(zone -> managed.stream().anyMatch(speaker -> containsIgnoreCase(speaker.stations(), zone)))
+            .toList();
+    }
+
     /** 按当前面板尺寸重建调音台通道，通道值来自服务端同步的音箱数据。 */
     private void rebuildMixer(int y, int height) {
         int panelX = 20;
         int panelW = this.width - 40;
         this.mixerMasterW = 72;
         this.mixerMasterX = panelX + panelW - this.mixerMasterW - 10;
-        this.mixerStripY = y + 28;
-        this.mixerStripH = Math.max(70, height - 38);
+        this.mixerStripY = y + 42;
+        this.mixerStripH = Math.max(56, height - 52);
         this.mixerAreaX = panelX + 10;
         this.mixerAreaW = Math.max(60, this.mixerMasterX - 12 - this.mixerAreaX);
 
         int gap = 4;
         int perPage = Math.max(1, (this.mixerAreaW + gap) / 60);
         this.mixerStripW = Math.max(40, (this.mixerAreaW - gap * (perPage - 1)) / perPage);
-        this.mixerPages = Math.max(1, (this.speakers.size() + perPage - 1) / perPage);
+
+        List<BroadcastHostOpenPacket.SpeakerEntry> managed = managedSpeakers();
+        List<String> zones = managedZones();
+        int total = this.mixerZoneMode ? zones.size() : managed.size();
+        this.mixerPages = Math.max(1, (total + perPage - 1) / perPage);
         this.mixerPage = Math.max(0, Math.min(this.mixerPage, this.mixerPages - 1));
 
         this.masterStrip = new MixerChannelStrip(this.mixerMasterX, this.mixerStripY,
             this.mixerMasterW, this.mixerStripH, "总输出", "MASTER", true);
         this.masterStrip.setValue(this.masterVolume / 2.0);
-        this.masterStrip.setPlaying(this.speakers.stream().anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
+        this.masterStrip.setPlaying(managed.stream().anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
 
         this.mixerStrips.clear();
         int start = this.mixerPage * perPage;
         for (int i = 0; i < perPage; i++) {
             int index = start + i;
-            if (index >= this.speakers.size())
+            if (index >= total)
                 break;
-            BroadcastHostOpenPacket.SpeakerEntry entry = this.speakers.get(index);
-            MixerChannelStrip strip = new MixerChannelStrip(
-                this.mixerAreaX + i * (this.mixerStripW + gap), this.mixerStripY,
-                this.mixerStripW, this.mixerStripH,
-                displaySpeakerName(entry), "CH " + (index + 1), false);
-            strip.setSpeakerPos(entry.pos());
-            strip.setPlaying(entry.isPlaying());
-            strip.setValue(entry.volume() / 2.0);
-            this.mixerStrips.add(strip);
+
+            int stripX = this.mixerAreaX + i * (this.mixerStripW + gap);
+            if (this.mixerZoneMode) {
+                String zone = zones.get(index);
+                List<BlockPos> targets = managed.stream()
+                    .filter(speaker -> containsIgnoreCase(speaker.stations(), zone))
+                    .map(BroadcastHostOpenPacket.SpeakerEntry::pos)
+                    .toList();
+                MixerChannelStrip strip = new MixerChannelStrip(stripX, this.mixerStripY,
+                    this.mixerStripW, this.mixerStripH, zone, "ZONE " + (index + 1), false);
+                strip.setGroup(targets);
+                float sum = 0.0F;
+                boolean playing = false;
+                int count = 0;
+                for (BlockPos pos : targets) {
+                    BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(pos);
+                    if (entry == null)
+                        continue;
+                    sum += entry.volume();
+                    playing |= entry.isPlaying();
+                    count++;
+                }
+                strip.setValue(count == 0 ? 0.5 : sum / count / 2.0);
+                strip.setPlaying(playing);
+                this.mixerStrips.add(strip);
+            } else {
+                BroadcastHostOpenPacket.SpeakerEntry entry = managed.get(index);
+                MixerChannelStrip strip = new MixerChannelStrip(stripX, this.mixerStripY,
+                    this.mixerStripW, this.mixerStripH,
+                    displaySpeakerName(entry), "CH " + (index + 1), false);
+                strip.setSpeakerPos(entry.pos());
+                strip.setPlaying(entry.isPlaying());
+                strip.setValue(entry.volume() / 2.0);
+                this.mixerStrips.add(strip);
+            }
         }
 
         if (this.mixerPrevBtn != null) {
             this.mixerPrevBtn.setX(this.mixerAreaX + this.mixerAreaW - 56);
-            this.mixerPrevBtn.setY(y + 5);
+            this.mixerPrevBtn.setY(y + 22);
             this.mixerNextBtn.setX(this.mixerAreaX + this.mixerAreaW - 28);
-            this.mixerNextBtn.setY(y + 5);
+            this.mixerNextBtn.setY(y + 22);
+        }
+        if (this.mixerModeBtn != null) {
+            this.mixerModeBtn.setX(this.mixerAreaX);
+            this.mixerModeBtn.setY(y + 22);
         }
     }
 
@@ -445,6 +521,13 @@ public class BroadcastHostScreen extends Screen {
         if (strip.isMaster()) {
             this.masterVolume = volume;
             PacketDistributor.sendToServer(new BroadcastHostSetVolumePacket(this.hostPos, null, volume));
+        } else if (!strip.group().isEmpty()) {
+            // 分区推子：整组音箱一起调整
+            for (BlockPos pos : strip.group()) {
+                BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(pos);
+                if (entry != null)
+                    applySpeakerVolume(entry, volume);
+            }
         } else if (strip.speakerPos() != null) {
             BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(strip.speakerPos());
             if (entry != null)
@@ -856,14 +939,15 @@ public class BroadcastHostScreen extends Screen {
 
         if (this.mixerPages > 1)
             gui.drawString(this.font, (this.mixerPage + 1) + "/" + this.mixerPages,
-                this.mixerAreaX + this.mixerAreaW - 84, y + 10, TEXT_DIM, false);
+                this.mixerAreaX + this.mixerAreaW - 84, y + 26, TEXT_DIM, false);
 
         // 通道区与总输出之间的分隔线
         gui.fill(this.mixerMasterX - 7, this.mixerStripY, this.mixerMasterX - 6,
             this.mixerStripY + this.mixerStripH, PANEL_BORDER);
 
         if (this.mixerStrips.isEmpty())
-            gui.drawString(this.font, "还没有绑定音箱", this.mixerAreaX + 4, this.mixerStripY + 10, TEXT_DIM, false);
+            gui.drawString(this.font, this.mixerZoneMode ? "该主机编号下没有分区音箱" : "该主机编号下没有绑定音箱，请先到「音箱分配」页绑定",
+                this.mixerAreaX + 4, this.mixerStripY + 10, TEXT_DIM, false);
 
         for (MixerChannelStrip strip : this.mixerStrips)
             strip.render(gui, mouseX, mouseY);
@@ -876,6 +960,7 @@ public class BroadcastHostScreen extends Screen {
             gui.drawString(this.font, "电平 " + level, this.mixerMasterX, y + 8, TEXT_WARN, false);
         }
 
+        this.mixerModeBtn.render(gui, mouseX, mouseY, partialTick);
         this.mixerPrevBtn.render(gui, mouseX, mouseY, partialTick);
         this.mixerNextBtn.render(gui, mouseX, mouseY, partialTick);
     }
@@ -1071,8 +1156,10 @@ public class BroadcastHostScreen extends Screen {
         this.presetPrevBtn.visible = this.presetNextBtn.visible = false;
         this.audioUrlBox.visible = this.syncButton.visible = false;
         this.playBtn.visible = this.stopBtn.visible = false;
-        if (this.mixerPrevBtn != null)
+        if (this.mixerPrevBtn != null) {
             this.mixerPrevBtn.visible = this.mixerNextBtn.visible = false;
+            this.mixerModeBtn.visible = false;
+        }
 
         List<String> stations = getFilteredStations();
         if (!stations.contains(this.selectedStationPage1))
@@ -1124,6 +1211,8 @@ public class BroadcastHostScreen extends Screen {
             this.mixerNextBtn.visible = paged;
             this.mixerPrevBtn.active = this.mixerPage > 0;
             this.mixerNextBtn.active = this.mixerPage < this.mixerPages - 1;
+            this.mixerModeBtn.visible = true;
+            this.mixerModeBtn.setMessage(Component.literal(this.mixerZoneMode ? "模式:分区" : "模式:单箱"));
         }
     }
 
