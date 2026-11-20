@@ -127,6 +127,13 @@ public class AnnouncementDetector implements RailwayBackendListener {
             if (destName != null && !destName.isBlank())
                 terminal = destName;
         }
+        // 线路名缺失时按参考做法从站码取第一段（CE-01 → CE）
+        if (lineName.isBlank()) {
+            String code = current != null ? current.name : terminal;
+            int dash = code == null ? -1 : code.indexOf('-');
+            if (dash > 0)
+                lineName = code.substring(0, dash);
+        }
         // “下一站”必须以 CRN 的 nextStation 为准，并且不能等于当前停靠站，
         // 否则列车刚进站时 {next_station} 会错误地播成本站。
         if (crn != null) {
@@ -326,15 +333,17 @@ public class AnnouncementDetector implements RailwayBackendListener {
     private void announce(MinecraftServer server, String stationName,
                           AnnouncementType type, AnnouncementContext ctx) {
         if (stationName == null || stationName.isBlank()) return;
-        List<String> tokens = TemplateManager.INSTANCE.buildTokens(stationName, type, ctx);
-        if (tokens == null || tokens.isEmpty()) return;
-        // 站点音频映射优先（仅对进站/发车等站点播报生效）
-        if (isStationMappedType(type)) {
-            String mapped = com.trainbroadcast.StationAudioMapping.get(stationName);
-            if (mapped != null && !mapped.isEmpty()
-                    && !RemoteAudioIndexManager.clipsForTokens(List.of(mapped)).isEmpty())
-                tokens = List.of(mapped);
+
+        // 站点音频映射：值是完整 token（ch-/ja- 开头）时整段替换；
+        // 否则视为站码，用它替换模板里的站名占位符，让 {terminal}/{next_station} 能命中音频。
+        List<String> tokens;
+        if (isStationMappedType(type) && isFullToken(StationAudioMapping.get(stationName))
+                && !RemoteAudioIndexManager.clipsForTokens(List.of(StationAudioMapping.get(stationName))).isEmpty()) {
+            tokens = List.of(StationAudioMapping.get(stationName));
+        } else {
+            tokens = TemplateManager.INSTANCE.buildTokens(stationName, type, withAudioCodes(ctx));
         }
+        if (tokens == null || tokens.isEmpty()) return;
         BroadcastLog.add("自动播报 " + type.name() + " @ " + stationName);
 
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
@@ -422,6 +431,30 @@ public class AnnouncementDetector implements RailwayBackendListener {
             || type == AnnouncementType.DEPARTURE;
     }
 
+    /** 映射值是否是完整音频 token（带 ch-/ja- 语言前缀）。 */
+    private static boolean isFullToken(String token) {
+        if (token == null || token.isBlank()) return false;
+        String value = token.trim().toLowerCase(java.util.Locale.ROOT);
+        return value.startsWith("ch-") || value.startsWith("ja-");
+    }
+
+    /** 把模板里的站名占位符替换成配置的站码（如有）。 */
+    private static AnnouncementContext withAudioCodes(AnnouncementContext ctx) {
+        AnnouncementContext.Builder builder = ctx.copy();
+        for (String key : new String[]{"current_station", "next_station", "terminal"})
+            builder.put(key, audioCode(ctx.get(key)));
+        return builder.build();
+    }
+
+    private static String audioCode(String stationName) {
+        if (stationName == null || stationName.isBlank()) return "";
+        String mapped = StationAudioMapping.get(stationName);
+        if (mapped == null || mapped.isBlank()) return stationName;
+        // 完整 token（ch-/ja- 开头）走整段替换，不作为站名使用
+        if (isFullToken(mapped)) return stationName;
+        return mapped.trim();
+    }
+
     private static String pickStation(GlobalStation current, GlobalStation destination, String terminal) {
         if (current != null) return current.name;
         if (destination != null) return destination.name;
@@ -439,18 +472,22 @@ public class AnnouncementDetector implements RailwayBackendListener {
         }
     }
 
-    /** 站台号：优先当前停靠站，否则下一站；都没有时返回空串。 */
+    /** 站台号：优先当前停靠站，否则下一站；与参考实现一致，取数字并兜底 1。 */
     private static String crnPlatform(TrainSnapshot snap) {
-        if (snap == null) return "";
+        if (snap == null) return "1";
         String p = platformOf(snap.currentStation());
         if (!p.isEmpty()) return p;
-        return platformOf(snap.nextStation());
+        p = platformOf(snap.nextStation());
+        if (!p.isEmpty()) return p;
+        return "1";
     }
 
     private static String platformOf(StationRef ref) {
         if (ref == null || !ref.hasPlatform()) return "";
         String p = ref.platform();
-        return p == null ? "" : p.trim();
+        if (p == null) return "";
+        String digits = p.replaceAll("[^0-9]", "");
+        return digits;
     }
 
     // ------------------------------------------------------------------
