@@ -114,11 +114,12 @@ public class SpeakerBlockEntity extends BlockEntity {
     }
 
     /**
-     * 听觉权重：0 表示在范围外，1 表示紧邻音箱正面满音量。
+     * 听觉权重：0 表示在范围外，1 表示在范围内。
      *
      * <p>范围是以音箱为中心、左右各 {@link #RANGE_SIDE} 格、正前方
-     * {@link #RANGE_FORWARD} 格的矩形。距离音箱越远权重越低，到矩形边界正好降为 0，
-     * 因此玩家走远时音量会连续衰减，而不是只在边缘突然变小。
+     * {@link #RANGE_FORWARD} 格的矩形。真正的“越远越小声”由 Minecraft 声音引擎
+     * 的线性距离衰减负责（与原版唱片机一致），这里只负责范围判定，并在矩形边界
+     * 内侧做两格软收尾，避免走到边界时声音突然断掉。
      */
     public float hearingFactor(double x, double y, double z) {
         Direction facing = getFacing();
@@ -130,17 +131,10 @@ public class SpeakerBlockEntity extends BlockEntity {
         if (forward < 0.0 || forward > RANGE_FORWARD || Math.abs(lateral) > RANGE_SIDE)
             return 0.0F;
 
-        // 归一化到矩形边界：0 = 音箱位置，1 = 左右/前后边界
-        double fx = Math.abs(lateral) / RANGE_SIDE;
-        double fz = forward / RANGE_FORWARD;
-        double edge = Math.max(fx, fz);
-
-        // 紧邻音箱的一小圈保持满音量，之后线性衰减，到边界为 0
-        final double fullVolumeZone = 0.2;
-        double fade = edge <= fullVolumeZone
-            ? 1.0
-            : 1.0 - (edge - fullVolumeZone) / (1.0 - fullVolumeZone);
-        return (float) Math.max(0.0, Math.min(1.0, fade));
+        final double edgeFade = 2.0;
+        double fadeForward = Math.min(1.0, (RANGE_FORWARD - forward) / edgeFade);
+        double fadeSide = Math.min(1.0, (RANGE_SIDE - Math.abs(lateral)) / edgeFade);
+        return (float) Math.max(0.0, Math.min(1.0, Math.min(fadeForward, fadeSide)));
     }
 
     // --- playing state ---

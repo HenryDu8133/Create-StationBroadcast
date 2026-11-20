@@ -4,7 +4,7 @@
       {
         "name": "minecraft:records/13",
         "stream": true,
-        "attenuation_distance": 48
+        "attenuation_distance": 20
       }
     ]
   }

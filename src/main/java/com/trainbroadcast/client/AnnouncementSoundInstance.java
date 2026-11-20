@@ -77,8 +77,8 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         this.delay = 0;
         if (positional) {
             this.relative = false;
-            // 衰减完全由服务端按音箱听觉范围计算，避免与引擎距离衰减叠加
-            this.attenuation = SoundInstance.Attenuation.NONE;
+            // 和原版唱片机一致：声音从音箱位置发出，由声音引擎做线性距离衰减
+            this.attenuation = SoundInstance.Attenuation.LINEAR;
             this.x = x;
             this.y = y;
             this.z = z;
