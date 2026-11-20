@@ -111,7 +111,7 @@ dependencies {
     // Create slim（用 transitive=false 避免拉入 JEI/FTB Chunks 等一大堆可选传递依赖）
     // 以下三个是 Create slim 的 mods.toml 声明的强制依赖（MANDATORY），必须显式声明且坐标完全匹配
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
-    implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}")
+    implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}") { transitive = false }
     implementation("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
     implementation("dev.engine-room.vanillin:vanillin-neoforge-${minecraft_version}:${vanillin_version}")
     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
