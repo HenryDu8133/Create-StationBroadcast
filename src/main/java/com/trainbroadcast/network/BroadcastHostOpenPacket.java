@@ -45,34 +45,40 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
 
     private static void encode(RegistryFriendlyByteBuf buf, BroadcastHostOpenPacket packet) {
         buf.writeBlockPos(packet.hostPos());
-        buf.writeUtf(packet.remoteAudioUrl(), 512);
+        buf.writeUtf(safe(packet.remoteAudioUrl(), 512), 512);
         buf.writeBoolean(packet.canConfigureRemoteAudio());
-        buf.writeUtf(packet.hostStationId(), 256);
-        buf.writeUtf(packet.hostChineseName(), 256);
+        buf.writeUtf(safe(packet.hostStationId(), 256), 256);
+        buf.writeUtf(safe(packet.hostChineseName(), 256), 256);
         buf.writeVarInt(packet.selectedStations().size());
         for (String station : packet.selectedStations())
-            buf.writeUtf(station, 128);
-        buf.writeUtf(packet.selectedPresetToken(), 256);
+            buf.writeUtf(safe(station, 128), 128);
+        buf.writeUtf(safe(packet.selectedPresetToken(), 256), 256);
         buf.writeFloat(packet.masterVolume());
         buf.writeVarInt(packet.stationTokens().size());
         for (Map.Entry<String, String> entry : packet.stationTokens().entrySet()) {
-            buf.writeUtf(entry.getKey(), 256);
-            buf.writeUtf(entry.getValue(), 256);
+            buf.writeUtf(safe(entry.getKey(), 256), 256);
+            buf.writeUtf(safe(entry.getValue(), 256), 256);
         }
         buf.writeVarInt(packet.createStations().size());
         for (String station : packet.createStations())
-            buf.writeUtf(station, 128);
+            buf.writeUtf(safe(station, 128), 128);
         buf.writeVarInt(packet.speakers().size());
         for (SpeakerEntry entry : packet.speakers()) {
-            buf.writeUtf(entry.dimension().toString(), 256);
+            buf.writeUtf(entry.dimension() == null ? "minecraft:overworld" : entry.dimension().toString(), 256);
             buf.writeBlockPos(entry.pos());
-            buf.writeUtf(entry.customName() == null ? "" : entry.customName(), 256);
+            buf.writeUtf(safe(entry.customName(), 256), 256);
             buf.writeVarInt(entry.stations().size());
             for (String station : entry.stations())
-                buf.writeUtf(station, 128);
+                buf.writeUtf(safe(station, 128), 128);
             buf.writeBoolean(entry.isPlaying());
             buf.writeFloat(entry.volume());
         }
+    }
+
+    /** 编码兜底：字段可能为 null，或超长导致 writeUtf 抛异常断线。 */
+    private static String safe(String value, int max) {
+        if (value == null) return "";
+        return value.length() <= max ? value : value.substring(0, max);
     }
 
     private static BroadcastHostOpenPacket decode(RegistryFriendlyByteBuf buf) {

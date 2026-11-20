@@ -150,7 +150,7 @@ public class BroadcastHostScreen extends Screen {
     private Button mixerPrevBtn;
     private Button mixerNextBtn;
     private Button mixerModeBtn;
-    private boolean mixerZoneMode = false;
+    private boolean mixerZoneMode = true;
 
     private final List<Button> tabButtons = new ArrayList<>();
     private final List<Button> p1StationBtns = new ArrayList<>();
@@ -1313,9 +1313,25 @@ public class BroadcastHostScreen extends Screen {
         }
         if (row.etaSeconds() >= 0 && row.distance() > 0)
             sb.append("  · 直线 ").append(row.distance()).append(" 格");
-        if (row.delaySeconds() > 0)
+        if (row.delaySeconds() > 0) {
             sb.append("  · 晚点 ").append(row.delaySeconds()).append(" 分");
+            String reason = delayReasonText(row.delayReason());
+            if (!reason.isEmpty())
+                sb.append("（").append(reason).append("）");
+        }
         return sb.toString();
+    }
+
+    /** 把 CRN 的延误原因翻译键转成本地化文本；键不存在时返回空串。 */
+    private static String delayReasonText(String key) {
+        if (key == null || key.isBlank())
+            return "";
+        try {
+            String text = net.minecraft.network.chat.Component.translatable(key).getString();
+            return text.equals(key) ? "" : text;
+        } catch (RuntimeException e) {
+            return "";
+        }
     }
 
     private static void renderButtons(GuiGraphics gui, List<Button> buttons, int mouseX, int mouseY, float partialTick) {

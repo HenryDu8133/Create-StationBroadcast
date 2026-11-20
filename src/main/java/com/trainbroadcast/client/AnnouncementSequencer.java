@@ -2,9 +2,10 @@ package com.trainbroadcast.client;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 
 import org.slf4j.Logger;
 
@@ -16,29 +17,22 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 /**
- * Client-side "type-setting" playback queue.
+ * 客户端播报播放器。
  *
- * <p>An announcement is an ordered list of tokens; each token is resolved to a
- * clip which is streamed through the vanilla sound engine as its own
- * {@link AnnouncementSoundInstance}. When one clip ends the next one starts, so
- * the fragment-stitching workflow is preserved while the actual playback moves
- * off the raw {@code SourceDataLine} backend.
+ * <p>一场播报由一串 token 组成（例如 {@code ksts ja-1 ja-zt ja-CE ...}）。
+ * 所有 token 的音频在客户端被拼成**一条连续的 PCM 流**后交给声音引擎播放，
+ * 与参考实现（服务端用 FFmpeg concat 成整段 WAV）一致：段与段之间不会重建
+ * 声音实例，因此不会出现逐句切换造成的停顿、重复起音。
  *
- * <p>Each clip also carries the server session id and elapsed time, so a client
- * that only learns about a broadcast halfway through (walked into a speaker's
- * coverage box, just joined, packet jitter) can drop into the right position
- * rather than restarting from the top.
+ * <p>没有音频来源的 token 直接跳过（不会中断整场播报）；服务端仍会异步补下载，
+ * 下次播放即可命中本地缓存。
  */
 @OnlyIn(Dist.CLIENT)
 public final class AnnouncementSequencer {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    /** If a clip never reaches the sound engine within this long, skip it. */
-    private static final int START_GRACE_TICKS = 400;
-    /** Fallback advance in case the clip's duration could not be probed. */
-    private static final float UNKNOWN_CLIP_SECONDS = 20.0F;
-    /** Give queued OpenAL buffers time to finish after the stream reaches EOF. */
+    /** 流读到结尾后留给 OpenAL 播放队列的缓冲时间。 */
     private static final int EOF_TAIL_GRACE_TICKS = 30;
 
     private static Job job;
@@ -46,10 +40,10 @@ public final class AnnouncementSequencer {
     private AnnouncementSequencer() {}
 
     /**
-     * Start (or re-align) an announcement.
+     * 开始（或对齐）一场播报。
      *
-     * @param session        server-side broadcast id; a new id restarts playback
-     * @param elapsedSeconds how far into the announcement the server already is
+     * @param session        服务端播报 id；相同 id 视为同一场，只更新音量
+     * @param elapsedSeconds 服务端已经播到的位置（中途进入范围时用于续播）
      */
     public static synchronized void play(long session, List<String> tokens,
                                          Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
@@ -71,16 +65,15 @@ public final class AnnouncementSequencer {
 
         stop(mc);
         Job fresh = new Job(mc, session, tokens, audioSources, volume, pitch, positional, x, y, z);
-        fresh.alignTo(elapsedSeconds);
+        fresh.start(elapsedSeconds);
         job = fresh;
     }
 
-    /** Driven from {@code ClientTickEvent.Post}. */
+    /** 由客户端 tick 事件驱动。 */
     public static synchronized void tick() {
         Job current = job;
         if (current == null) return;
         if (current.isFinished()) {
-            // 自然播放结束，通知服务端清理"正在播放"状态
             net.neoforged.neoforge.network.PacketDistributor.sendToServer(
                 new com.trainbroadcast.network.AnnouncementFinishedPacket(current.session));
             job = null;
@@ -89,7 +82,7 @@ public final class AnnouncementSequencer {
         current.tick();
     }
 
-    /** Cancels any in-flight announcement (e.g. on disconnect / world unload). */
+    /** 取消当前播报（断开连接 / 卸载世界时）。 */
     public static synchronized void stop() {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null) stop(mc);
@@ -100,12 +93,12 @@ public final class AnnouncementSequencer {
         return job != null && !job.isFinished();
     }
 
-    /** 当前正在播放的播报 id，没有播放时返回 -1。 */
+    /** 当前播报 id，没有播放时返回 -1。 */
     public static synchronized long currentSession() {
         return job == null ? -1L : job.session;
     }
 
-    /** 播放中收到音量调整：同步到当前音频块，下一 tick 立即生效。 */
+    /** 播放中收到音量调整：同步到当前音频流，下一 tick 立即生效。 */
     public static synchronized void updateVolume(long session, float volume) {
         Job current = job;
         if (current == null || current.session != session)
@@ -115,7 +108,7 @@ public final class AnnouncementSequencer {
             current.instance.setVolume(volume);
     }
 
-    /** 停止指定 session（离开收听范围时由服务端下发）。 */
+    /** 停止指定 session（由服务端下发）。 */
     public static synchronized void stopSession(long session) {
         Job current = job;
         if (current == null || current.session != session)
@@ -125,25 +118,16 @@ public final class AnnouncementSequencer {
     }
 
     public static synchronized float getProgress() {
-        if (job == null || job.isFinished()) return 0.0F;
-        float total = 0.0F;
-        boolean hasUnknown = false;
-        for (float d : job.durations) {
-            if (d > 0.0F) {
-                total += d;
-            } else {
-                hasUnknown = true;
-            }
-        }
-        if (total <= 0.0F && hasUnknown) return -1.0F; // Unknown duration
-        return Math.min(1.0F, Math.max(0.0F, job.ownElapsedSeconds() / total));
+        if (job == null || job.isFinished() || job.tokens.isEmpty()) return 0.0F;
+        int played = job.startIndex + job.currentSegment();
+        return Math.min(1.0F, Math.max(0.0F, (float) played / job.tokens.size()));
     }
 
     public static synchronized String getCurrentToken() {
         if (job == null || job.isFinished()) return "";
-        if (job.index >= 0 && job.index < job.tokens.size()) {
-            return job.tokens.get(job.index);
-        }
+        int index = job.startIndex + job.currentSegment();
+        if (index >= 0 && index < job.tokens.size())
+            return job.tokens.get(index);
         return "";
     }
 
@@ -152,7 +136,7 @@ public final class AnnouncementSequencer {
     }
 
     // ------------------------------------------------------------------
-    // One announcement in flight
+    // 一场播报
     // ------------------------------------------------------------------
 
     private static final class Job {
@@ -169,10 +153,9 @@ public final class AnnouncementSequencer {
         private final double z;
         private final float[] durations;
 
-        private int index;
-        private float clipSkipSeconds;
-        private int ticksInClip;
+        private int startIndex;
         private int eofTailTicks = -1;
+        private boolean finished;
         private AnnouncementSoundInstance instance;
 
         Job(Minecraft mc, long session, List<String> tokens,
@@ -180,7 +163,7 @@ public final class AnnouncementSequencer {
             boolean positional, double x, double y, double z) {
             this.mc = mc;
             this.session = session;
-            this.tokens = tokens;
+            this.tokens = List.copyOf(tokens);
             this.audioSources = Map.copyOf(audioSources);
             this.volume = volume;
             this.pitch = pitch;
@@ -189,131 +172,77 @@ public final class AnnouncementSequencer {
             this.y = y;
             this.z = z;
             this.durations = new float[tokens.size()];
-            for (int i = 0; i < tokens.size(); i++) {
+            for (int i = 0; i < tokens.size(); i++)
                 this.durations[i] = AudioManager.durationSeconds(tokens.get(i));
-            }
         }
 
         boolean isFinished() {
-            return this.index >= this.tokens.size();
+            return this.finished;
         }
 
-        float ownElapsedSeconds() {
-            float base = 0.0F;
-            for (int i = 0; i < this.index && i < this.durations.length; i++) {
-                base += Math.max(0.0F, this.durations[i]);
-            }
-            base += this.clipSkipSeconds;
-            if (this.instance != null) base += Math.max(0, this.ticksInClip) / 20.0F;
-            return base;
+        int currentSegment() {
+            return this.instance == null ? 0 : this.instance.currentSegment();
         }
 
-        /** Seek the playhead to {@code seconds} into the announcement. */
-        void alignTo(float seconds) {
-            float remaining = Math.max(0.0F, seconds);
-            int idx = 0;
-            float skip = 0.0F;
-            boolean resolved = false;
-            for (int i = 0; i < this.tokens.size(); i++) {
-                float d = this.durations[i];
-                if (d <= 0.0F || remaining < d) {
-                    // 时长未知时仍然尝试在该片段内部定位，避免重新从头播放
-                    idx = i;
-                    skip = remaining;
-                    resolved = true;
-                    break;
-                }
+        /** 按 elapsed 秒定位到对应的 token，并把整场所有 token 拼成一条流开始播放。 */
+        void start(float elapsedSeconds) {
+            float remaining = Math.max(0.0F, elapsedSeconds);
+            int start = 0;
+            while (start < this.tokens.size()) {
+                float d = this.durations[start];
+                if (d <= 0.0F || remaining < d) break;
                 remaining -= d;
-                idx = i + 1;
+                start++;
             }
-            if (!resolved) {
-                this.index = this.tokens.size();
-                return;
-            }
-            stopClip();
-            this.index = Math.min(idx, this.tokens.size());
-            this.clipSkipSeconds = Math.max(0.0F, skip);
-            this.ticksInClip = 0;
-            this.eofTailTicks = -1;
-        }
-
-        void tick() {
-            if (this.isFinished()) return;
-
-            AnnouncementSoundInstance current = this.instance;
-            if (current == null) {
-                startClip();
+            this.startIndex = start;
+            if (start >= this.tokens.size()) {
+                this.finished = true;
                 return;
             }
 
-            this.ticksInClip++;
-            if (current.isDone()) {
-                advance();
-                return;
-            }
-            if (current.isOpened()) {
-                float duration = this.durations[this.index] > 0.0F
-                    ? this.durations[this.index] : UNKNOWN_CLIP_SECONDS;
-                if (current.isStreamEof()) {
-                    if (this.eofTailTicks < 0) {
-                        if (this.durations[this.index] > 0.0F) {
-                            float remaining = Math.max(0.0F, duration - this.ticksInClip / 20.0F);
-                            this.eofTailTicks = Math.max(EOF_TAIL_GRACE_TICKS, (int) Math.ceil(remaining * 20.0F) + 4);
-                        } else {
-                            this.eofTailTicks = EOF_TAIL_GRACE_TICKS;
-                        }
-                        LOGGER.debug("TrainBroadcast token={} stream reached EOF, waiting {} ticks for queued audio tail",
-                            this.tokens.get(this.index), this.eofTailTicks);
-                    } else if (--this.eofTailTicks <= 0) {
-                        advance();
-                        return;
-                    }
-                } else {
-                    this.eofTailTicks = -1;
+            List<AnnouncementSoundInstance.ClipSource> openers = new ArrayList<>(this.tokens.size());
+            for (int i = 0; i < this.tokens.size(); i++) {
+                if (i < start) {
+                    openers.add(null);
+                    continue;
                 }
-                if (this.durations[this.index] > 0.0F && this.ticksInClip > (int) ((duration + 8.0F) * 20.0F)) {
-                    advance(); // channel died without reporting EOF (device lost, …)
+                String token = this.tokens.get(i);
+                AnnouncementSoundInstance.ClipSource opener = openerFor(token);
+                if (opener == null) {
+                    LOGGER.debug("TrainBroadcast skip token without playable source: {}", token);
+                    AudioDownloader.ensureAvailableAsync(token);
                 }
-            } else if (this.ticksInClip > START_GRACE_TICKS) {
-                advance(); // never reached the sound engine (master volume 0, no channel, …)
-            }
-        }
-
-        private void advance() {
-            stopClip();
-            this.index++;
-            this.clipSkipSeconds = 0.0F;
-            this.ticksInClip = 0;
-            this.eofTailTicks = -1;
-        }
-
-        private void startClip() {
-            // Skip over tokens that have no local copy and no remote repository.
-            while (this.index < this.tokens.size() && !hasSource(this.tokens.get(this.index))) {
-                LOGGER.warn("TrainBroadcast skip token without playable source: {}", this.tokens.get(this.index));
-                AudioDownloader.ensureAvailableAsync(this.tokens.get(this.index));
-                this.index++;
-            }
-            if (this.index >= this.tokens.size()) return;
-
-            String token = this.tokens.get(this.index);
-            AnnouncementSoundInstance.ClipSource source = openerFor(token);
-            if (source == null) {
-                LOGGER.warn("TrainBroadcast could not create clip opener for token {}", token);
-                this.index++;
-                return;
+                openers.add(opener);
             }
 
             AnnouncementSoundInstance created = new AnnouncementSoundInstance(
-                source, this.volume, this.pitch, this.positional,
-                this.x, this.y, this.z, this.clipSkipSeconds);
-            this.clipSkipSeconds = 0.0F;
-            this.ticksInClip = 0;
-            this.eofTailTicks = -1;
+                openers, this.volume, this.pitch, this.positional,
+                this.x, this.y, this.z, remaining);
             this.instance = created;
-            LOGGER.debug("TrainBroadcast start token={} positional={} session={} index={}/{}",
-                token, this.positional, this.session, this.index + 1, this.tokens.size());
             this.mc.getSoundManager().play(created);
+        }
+
+        void tick() {
+            AnnouncementSoundInstance current = this.instance;
+            if (current == null) {
+                this.finished = true;
+                return;
+            }
+            if (current.isDone()) {
+                this.finished = true;
+                return;
+            }
+            if (!current.isOpened())
+                return;
+            if (current.isStreamEof()) {
+                if (this.eofTailTicks < 0) {
+                    this.eofTailTicks = EOF_TAIL_GRACE_TICKS;
+                } else if (--this.eofTailTicks <= 0) {
+                    this.finished = true;
+                }
+            } else {
+                this.eofTailTicks = -1;
+            }
         }
 
         void stopClip() {
@@ -321,15 +250,6 @@ public final class AnnouncementSequencer {
                 this.mc.getSoundManager().stop(this.instance);
                 this.instance = null;
             }
-        }
-
-        private boolean hasSource(String token) {
-            PlayAnnouncementPacket.AudioSource remote = audioSource(token);
-            Path local = AudioManager.resolveToken(token);
-            if (local != null && (remote == null || !AudioDownloader.isCachedFile(local, token)
-                    || AudioDownloader.cachedHashMatches(token, remote.hash())))
-                return true;
-            return remote != null || AudioDownloader.isRemoteEnabled();
         }
 
         private AnnouncementSoundInstance.ClipSource openerFor(String token) {
@@ -341,9 +261,8 @@ public final class AnnouncementSequencer {
             }
             if (remote != null)
                 return () -> AudioDownloader.openStreaming(token, remote.url(), remote.hash());
-            if (AudioDownloader.isRemoteEnabled()) {
+            if (AudioDownloader.isRemoteEnabled())
                 return () -> AudioDownloader.openStreaming(token);
-            }
             return null;
         }
 

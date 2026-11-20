@@ -39,20 +39,20 @@ public class SpeakerEvents {
     /** 已经下发过“静音”的播报 id，避免每 5 tick 重复发包。 */
     private static final Map<UUID, Long> MUTED_SESSIONS = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** 播放中调整音量时，按每个听众与音箱的相对位置推送新的有效音量。 */
+    /** 播放中调整音量时，把主机音量同步给正在收听这场播报的玩家（距离衰减由声音引擎负责）。 */
     public static void pushVolume(SpeakerBlockEntity speaker, float activeVolume) {
         if (!(speaker.getLevel() instanceof ServerLevel level))
             return;
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             if (player.level() != level)
                 continue;
-            float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
             Listening listening = PLAYER_SESSIONS.get(player.getUUID());
+            boolean inRange = speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) > 0.0F;
             boolean sameSpot = listening != null && listening.session() == speaker.getActiveSession()
                 && listening.speakerPos().equals(speaker.getBlockPos());
-            if (factor > 0.0F || sameSpot)
+            if (inRange || sameSpot)
                 PacketDistributor.sendToPlayer(player,
-                    new AnnouncementVolumePacket(speaker.getActiveSession(), activeVolume * factor));
+                    new AnnouncementVolumePacket(speaker.getActiveSession(), activeVolume));
         }
     }
 
@@ -74,20 +74,23 @@ public class SpeakerEvents {
         Listening listening = PLAYER_SESSIONS.get(player.getUUID());
 
         SpeakerBlockEntity best = null;
-        float bestFactor = 0.0F;
+        double bestDistance = Double.MAX_VALUE;
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(player.serverLevel())) {
             if (!speaker.isPlayingAudio())
                 continue;
-            float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
-            if (factor > bestFactor) {
+            if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
+                continue;
+            double distance = speaker.distanceSq(player.getX(), player.getY(), player.getZ());
+            if (best == null || distance < bestDistance) {
                 best = speaker;
-                bestFactor = factor;
+                bestDistance = distance;
             }
         }
 
         if (best != null) {
             long session = best.getActiveSession();
-            float volume = best.getActiveVolume() * bestFactor;
+            // 音量只取主机/音箱设定值，距离衰减交给声音引擎（唱片机式线性衰减）
+            float volume = best.getActiveVolume();
             boolean sameSpot = listening != null && listening.session() == session
                 && listening.speakerPos().equals(best.getBlockPos());
             if (!sameSpot) {

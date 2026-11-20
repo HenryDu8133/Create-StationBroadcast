@@ -228,7 +228,7 @@ public class TrainBroadcast {
             if (FMLEnvironment.dist.isClient())
                 AudioDownloader.refreshParallelism();
         } catch (Exception e) {
-            LOGGER.warn("Failed to apply saved repo overrides", e);
+            LOGGER.debug("Failed to apply saved repo overrides", e);
         }
     }
 }

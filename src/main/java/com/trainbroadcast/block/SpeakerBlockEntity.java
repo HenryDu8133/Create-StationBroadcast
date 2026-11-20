@@ -100,10 +100,8 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     // --- 听觉范围 ---
 
-    /** 以音箱为中心的左右覆盖，各 20 格。 */
-    public static final double RANGE_SIDE = 20.0;
-    /** 音箱正前方的覆盖深度。 */
-    public static final double RANGE_FORWARD = 10.0;
+    /** 以音箱为中心的球形可听半径（与 sounds.json 的 attenuation_distance 保持一致）。 */
+    public static final double RANGE_RADIUS = 20.0;
 
     /** 音箱朝向（水平方向）。 */
     public Direction getFacing() {
@@ -113,28 +111,23 @@ public class SpeakerBlockEntity extends BlockEntity {
             : Direction.NORTH;
     }
 
+    /** 到音箱中心的距离平方，用于挑选最近的音箱。 */
+    public double distanceSq(double x, double y, double z) {
+        double dx = x - (worldPosition.getX() + 0.5);
+        double dy = y - (worldPosition.getY() + 0.5);
+        double dz = z - (worldPosition.getZ() + 0.5);
+        return dx * dx + dy * dy + dz * dz;
+    }
+
     /**
-     * 听觉权重：0 表示在范围外，1 表示在范围内。
+     * 是否在该音箱的可听范围内。
      *
-     * <p>范围是以音箱为中心、左右各 {@link #RANGE_SIDE} 格、正前方
-     * {@link #RANGE_FORWARD} 格的矩形。真正的“越远越小声”由 Minecraft 声音引擎
-     * 的线性距离衰减负责（与原版唱片机一致），这里只负责范围判定，并在矩形边界
-     * 内侧做两格软收尾，避免走到边界时声音突然断掉。
+     * <p>距离衰减完全交给 Minecraft 声音引擎（与原版唱片机一致的线性衰减），
+     * 这里只做球形范围判定，因此玩家在半径内走动时音量是连续变化的，
+     * 不会出现方向性的硬边界。
      */
     public float hearingFactor(double x, double y, double z) {
-        Direction facing = getFacing();
-        Direction right = facing.getClockWise();
-        double dx = x - (worldPosition.getX() + 0.5);
-        double dz = z - (worldPosition.getZ() + 0.5);
-        double forward = dx * facing.getStepX() + dz * facing.getStepZ();
-        double lateral = dx * right.getStepX() + dz * right.getStepZ();
-        if (forward < 0.0 || forward > RANGE_FORWARD || Math.abs(lateral) > RANGE_SIDE)
-            return 0.0F;
-
-        final double edgeFade = 2.0;
-        double fadeForward = Math.min(1.0, (RANGE_FORWARD - forward) / edgeFade);
-        double fadeSide = Math.min(1.0, (RANGE_SIDE - Math.abs(lateral)) / edgeFade);
-        return (float) Math.max(0.0, Math.min(1.0, Math.min(fadeForward, fadeSide)));
+        return distanceSq(x, y, z) <= RANGE_RADIUS * RANGE_RADIUS ? 1.0F : 0.0F;
     }
 
     // --- playing state ---

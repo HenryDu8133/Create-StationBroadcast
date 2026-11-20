@@ -33,7 +33,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     private static final float SEG_PITCH = 0.20F / 16.0F;
     private static final float METER_Y0 = 2.1F / 16.0F;
     /** 贴面绘制：略前于正面面板（z=0.5），只绘制 LED 本身，不铺底板，避免遮挡模型细节。 */
-    private static final float METER_Z = 0.49F;
+    private static final float METER_Z = 0.45F;
     /** 两列 LED 的横向范围（左、右）。 */
     private static final float[][] COLUMNS = {
         {10.7F / 16.0F, 11.5F / 16.0F},
@@ -47,7 +47,10 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     public void render(BroadcastHostBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffer, int light, int overlay) {
         var state = be.getBlockState();
-        if (!state.hasProperty(BroadcastHostBlock.ACTIVE) || !state.getValue(BroadcastHostBlock.ACTIVE))
+        boolean active = state.hasProperty(BroadcastHostBlock.ACTIVE)
+            && state.getValue(BroadcastHostBlock.ACTIVE);
+        // 客户端正在播放广播时也点亮，避免方块状态同步延迟导致看不到表
+        if (!active && !AnnouncementSequencer.isPlaying())
             return;
 
         int lit = Math.max(1, Math.round(simulateLevel() * SEGMENTS));
@@ -93,10 +96,15 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
     private static void quadZ(VertexConsumer vc, Matrix4f pose, float x0, float x1,
                               float y0, float y1, float z, int[] c) {
+        // 正反两面都写一遍，避免因背面剔除导致在部分视角/光影下完全看不到
         vc.addVertex(pose, x0, y0, z).setColor(c[0], c[1], c[2], c[3]);
         vc.addVertex(pose, x0, y1, z).setColor(c[0], c[1], c[2], c[3]);
         vc.addVertex(pose, x1, y1, z).setColor(c[0], c[1], c[2], c[3]);
         vc.addVertex(pose, x1, y0, z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x1, y0, z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x1, y1, z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x0, y1, z).setColor(c[0], c[1], c[2], c[3]);
+        vc.addVertex(pose, x0, y0, z).setColor(c[0], c[1], c[2], c[3]);
     }
 
     /** 多段正弦模拟电平，0~1，和调音台保持一致的表头手感。 */

@@ -52,7 +52,7 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos) implements
                 TrainStatusCollector.collect(player.server, level, host.getStationId()).stream()
                     .map(row -> new BroadcastHostTrainStatusPacket.TrainRow(
                         row.name(), row.state(), row.route(), row.etaSeconds(),
-                        row.delaySeconds(), row.distance(), row.anomaly()))
+                        row.delaySeconds(), row.distance(), row.anomaly(), row.delayReason()))
                     .toList();
             List<String> log = BroadcastLog.recent(6);
             String nowPlaying = TrainStatusCollector.currentPlaying(level, host.getStationId());

@@ -169,7 +169,7 @@ public class MixerChannelStrip {
         gui.fill(cx - 2, top - 2, cx + 2, bottom + 2, TRACK_BG);
         gui.fill(cx - 1, top - 1, cx + 1, bottom + 1, 0xFF262A32);
 
-        // 刻度
+        // 刻度：0 dB 在顶部，向下为负值（1.0 / 0.5 / 0.25 / 0.125 / 0.0625 → 0/-6/-12/-18/-24 dB）
         int travel = travel();
         for (int i = 0; i <= 10; i++) {
             int tickY = bottom - CAP_HEIGHT / 2 - travel * i / 10;
@@ -187,11 +187,18 @@ public class MixerChannelStrip {
         gui.fill(capX, capY + CAP_HEIGHT / 2 - 1, capX + capWidth, capY + CAP_HEIGHT / 2 + 1,
             this.master ? ACCENT : 0xFF3A3F4A);
 
-        // 百分比
-        int percent = (int) Math.round(this.value * 200.0);
-        String pct = percent + "%";
-        gui.drawString(font, pct, this.x + (this.width - font.width(pct)) / 2, this.y + this.height - 11,
+        // dB 读数：0 dB 为最大，向下为负值
+        String db = dbText(this.value);
+        gui.drawString(font, db, this.x + (this.width - font.width(db)) / 2, this.y + this.height - 11,
             this.master ? ACCENT : TEXT_MAIN, false);
+    }
+
+    /** 线性增益 → 调音台 dB 读数（0 dB 为满值，向下为负）。 */
+    private static String dbText(double value) {
+        if (value <= 0.001)
+            return "-∞ dB";
+        double db = 20.0 * Math.log10(value);
+        return String.format(java.util.Locale.ROOT, "%.1f dB", Math.min(0.0, db));
     }
 
     /** 当前电平表读数（0~100）。 */

@@ -2,6 +2,8 @@ package com.trainbroadcast.client;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
@@ -54,20 +56,20 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         InputStream open() throws IOException;
     }
 
-    private final ClipSource opener;
+    private final List<ClipSource> openers;
     private final float skipSeconds;
 
-    private volatile EofTrackingStream stream;
+    private volatile ConcatAudioStream stream;
     private volatile boolean opened;
     private volatile boolean stopped;
     private final boolean positional;
     /** 服务端下发的目标音量，实际音量在 tick 中平滑逼近它。 */
     private volatile float targetVolume;
 
-    AnnouncementSoundInstance(ClipSource opener, float volume, float pitch, boolean positional,
+    AnnouncementSoundInstance(List<ClipSource> openers, float volume, float pitch, boolean positional,
                               double x, double y, double z, float skipSeconds) {
         super(SOUND_LOCATION, SoundSource.RECORDS, SoundInstance.createUnseededRandom());
-        this.opener = opener;
+        this.openers = new ArrayList<>(openers);
         this.skipSeconds = Math.max(0.0F, skipSeconds);
         this.positional = positional;
         this.volume = volume;
@@ -97,15 +99,15 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     public CompletableFuture<AudioStream> getStream(SoundBufferLibrary buffers, Sound sound, boolean looping) {
         return CompletableFuture.supplyAsync(() -> {
             try {
-                LOGGER.debug("TrainBroadcast open clip stream source={} positional={} skip={}s volume={} pitch={}",
-                    SOUND_LOCATION, this.positional, this.skipSeconds, this.volume, this.pitch);
-                EofTrackingStream s = DecodedAudioStream.open(this.opener.open(), this.skipSeconds);
+                LOGGER.debug("TrainBroadcast open concatenated clip stream segments={} positional={} skip={}s volume={} pitch={}",
+                    this.openers.size(), this.positional, this.skipSeconds, this.volume, this.pitch);
+                ConcatAudioStream s = new ConcatAudioStream(this.openers, this.skipSeconds);
                 this.stream = s;
                 this.opened = true;
-                return s.asAudioStream();
+                return s;
             } catch (Exception e) {
                 this.stopped = true;
-                LOGGER.warn("TrainBroadcast failed to open announcement stream", e);
+                LOGGER.debug("TrainBroadcast failed to open announcement stream", e);
                 throw e instanceof CompletionException ce ? ce : new CompletionException(e);
             }
         }, Util.ioPool());
@@ -122,8 +124,14 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     }
 
     boolean isStreamEof() {
-        EofTrackingStream s = this.stream;
+        ConcatAudioStream s = this.stream;
         return s != null && s.isEof();
+    }
+
+    /** 当前播放到第几段（相对于本场播报的 token 列表）。 */
+    int currentSegment() {
+        ConcatAudioStream s = this.stream;
+        return s == null ? 0 : s.currentSegment();
     }
 
     /** 播放中调整音量时实时生效（SoundEngine 每 tick 重新读取音量）。 */

@@ -178,7 +178,7 @@ public final class RemoteAudioIndexManager {
             Thread.currentThread().interrupt();
             return failure(rawUrl, "清单请求被中断");
         } catch (IOException | RuntimeException e) {
-            LOGGER.warn("Failed to fetch remote audio index from {}", base, e);
+            LOGGER.debug("Failed to fetch remote audio index from {}", base, e);
             return failure(rawUrl, "无法读取音频清单：" + e.getMessage());
         }
     }
@@ -331,7 +331,7 @@ public final class RemoteAudioIndexManager {
             URI downgraded = downgradeToHttp(request.uri());
             if (downgraded == null)
                 throw e;
-            LOGGER.warn("TLS trust failed for {}, retrying over plain HTTP {}", request.uri(), downgraded);
+            LOGGER.debug("TLS trust failed for {}, retrying over plain HTTP {}", request.uri(), downgraded);
             HttpRequest retry = HttpRequest.newBuilder(downgraded)
                 .timeout(Duration.ofSeconds(20))
                 .header("Accept", "application/json")
@@ -418,7 +418,7 @@ public final class RemoteAudioIndexManager {
                 disk.version == null ? "" : disk.version,
                 Map.copyOf(files));
         } catch (Exception e) {
-            LOGGER.warn("Failed to load cached remote audio index", e);
+            LOGGER.debug("Failed to load cached remote audio index", e);
             return Cache.empty();
         }
     }
@@ -432,7 +432,7 @@ public final class RemoteAudioIndexManager {
             disk.files = new ArrayList<>(value.files().values());
             Files.writeString(CACHE_FILE, GSON.toJson(disk));
         } catch (IOException e) {
-            LOGGER.warn("Failed to save cached remote audio index", e);
+            LOGGER.debug("Failed to save cached remote audio index", e);
         }
     }
 

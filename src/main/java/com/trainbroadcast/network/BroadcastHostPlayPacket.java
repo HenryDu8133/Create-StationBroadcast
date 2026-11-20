@@ -128,7 +128,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
-            LOGGER.warn("TrainBroadcast host preview token not found in remote index: stations={} token={}", stations, audioToken);
+            LOGGER.debug("TrainBroadcast host preview token not found in remote index: stations={} token={}", stations, audioToken);
             operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
                 "远端音频索引里没有找到该预设，请先同步音频库"), true);
             return;

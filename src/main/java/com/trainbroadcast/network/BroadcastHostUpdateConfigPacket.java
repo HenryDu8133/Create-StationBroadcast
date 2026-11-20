@@ -69,7 +69,7 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
             if (player == null) return;
             Level level = player.level();
             if (level == null || !level.isLoaded(packet.pos())) {
-                LOGGER.warn("Broadcast host save ignored: level unavailable or host chunk not loaded at {}", packet.pos());
+                LOGGER.debug("Broadcast host save ignored: level unavailable or host chunk not loaded at {}", packet.pos());
                 return;
             }
             
@@ -93,7 +93,7 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
                         applied.selectedPresetToken,
                         applied.reusedExistingProfile ? "已读取同编号主机配置并同步到音箱" : "配置已保存到站点配置文件"));
             } else {
-                LOGGER.warn("Broadcast host save ignored: block entity at {} is {}", packet.pos(),
+                LOGGER.debug("Broadcast host save ignored: block entity at {} is {}", packet.pos(),
                     be == null ? "null" : be.getClass().getName());
             }
         });

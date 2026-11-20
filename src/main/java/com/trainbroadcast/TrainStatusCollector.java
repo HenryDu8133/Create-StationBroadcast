@@ -24,7 +24,7 @@ public final class TrainStatusCollector {
 
     /** 一列车的展示数据。 */
     public record Row(String name, String state, String route, int etaSeconds, int delaySeconds,
-                      int distance, boolean anomaly) {}
+                      int distance, boolean anomaly, String delayReason) {}
 
     public static List<Row> collect(MinecraftServer server, ServerLevel level, String hostStationId) {
         if (server == null || !RailwayBackendApi.isActive()
@@ -63,7 +63,14 @@ public final class TrainStatusCollector {
             int eta = etaSeconds(journey, train, now);
             int delay = (int) Math.round(train.currentDelay() / 60.0);
             boolean anomaly = isAnomaly(train);
-            rows.add(new Row(train.trainName(), state, route, eta, delay, distance, anomaly));
+            String name = train.trainName();
+            if (name == null || name.isBlank())
+                name = train.trainId().toString();
+            // 晚点原因：取 CRN 的主延误原因翻译键，客户端本地化显示
+            String delayReason = train.primaryDelay()
+                .map(de.mrjulsen.crn.core.delay.DelayInstance::translationKey)
+                .orElse("");
+            rows.add(new Row(name, state, route, eta, delay, distance, anomaly, delayReason));
         }
 
         rows.sort((a, b) -> {

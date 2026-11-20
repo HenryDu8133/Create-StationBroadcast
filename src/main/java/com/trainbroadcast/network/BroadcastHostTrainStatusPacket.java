@@ -34,18 +34,19 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
                 buf.writeBlockPos(packet.hostPos());
                 buf.writeVarInt(packet.rows().size());
                 for (TrainRow row : packet.rows()) {
-                    buf.writeUtf(row.name(), 128);
-                    buf.writeUtf(row.state(), 64);
-                    buf.writeUtf(row.route(), 256);
+                    buf.writeUtf(safe(row.name(), 128), 128);
+                    buf.writeUtf(safe(row.state(), 64), 64);
+                    buf.writeUtf(safe(row.route(), 256), 256);
                     buf.writeVarInt(row.etaSeconds());
                     buf.writeVarInt(row.delaySeconds());
                     buf.writeVarInt(row.distance());
                     buf.writeBoolean(row.anomaly());
+                    buf.writeUtf(safe(row.delayReason(), 128), 128);
                 }
                 buf.writeVarInt(packet.log().size());
                 for (String line : packet.log())
-                    buf.writeUtf(line, 256);
-                buf.writeUtf(packet.nowPlaying() == null ? "" : packet.nowPlaying(), 256);
+                    buf.writeUtf(safe(line, 256), 256);
+                buf.writeUtf(safe(packet.nowPlaying(), 256), 256);
             },
             buf -> {
                 BlockPos hostPos = buf.readBlockPos();
@@ -56,7 +57,8 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
                 for (int i = 0; i < rowCount; i++) {
                     rows.add(new TrainRow(
                         buf.readUtf(128), buf.readUtf(64), buf.readUtf(256),
-                        buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
+                        buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(),
+                        buf.readUtf(128)));
                 }
                 int logCount = buf.readVarInt();
                 if (logCount < 0 || logCount > MAX_LOG)
@@ -72,13 +74,20 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
         log = List.copyOf(log);
     }
 
+    /** 编码兜底：CRN 的字段可能为 null，且 writeUtf 对超长字符串会直接抛异常导致断线。 */
+    private static String safe(String value, int max) {
+        if (value == null) return "";
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
 
     public record TrainRow(String name, String state, String route,
-                           int etaSeconds, int delaySeconds, int distance, boolean anomaly) {
+                           int etaSeconds, int delaySeconds, int distance, boolean anomaly,
+                           String delayReason) {
     }
 
     public static void handle(BroadcastHostTrainStatusPacket packet, IPayloadContext context) {
