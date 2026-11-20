@@ -61,6 +61,8 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     private volatile boolean opened;
     private volatile boolean stopped;
     private final boolean positional;
+    /** 服务端下发的目标音量，实际音量在 tick 中平滑逼近它。 */
+    private volatile float targetVolume;
 
     AnnouncementSoundInstance(ClipSource opener, float volume, float pitch, boolean positional,
                               double x, double y, double z, float skipSeconds) {
@@ -69,6 +71,7 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         this.skipSeconds = Math.max(0.0F, skipSeconds);
         this.positional = positional;
         this.volume = volume;
+        this.targetVolume = volume;
         this.pitch = pitch;
         this.looping = false;
         this.delay = 0;
@@ -125,14 +128,18 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
 
     /** 播放中调整音量时实时生效（SoundEngine 每 tick 重新读取音量）。 */
     void setVolume(float volume) {
-        this.volume = Math.max(0.0F, Math.min(2.0F, volume));
+        this.targetVolume = Math.max(0.0F, Math.min(2.0F, volume));
     }
 
     @Override
     public void tick() {
-        // Reaching stream EOF only means the sound engine has consumed the last
-        // decoded chunk. There may still be queued OpenAL buffers audible to
-        // the player, so the sequencer decides when to advance.
+        // 服务端每 5 tick 才推送一次目标音量；这里做短平滑，
+        // 让玩家走近/走远时音量连续变化，而不是一档一档地跳。
+        float target = this.targetVolume;
+        if (Math.abs(target - this.volume) < 0.005F)
+            this.volume = target;
+        else
+            this.volume += (target - this.volume) * 0.35F;
     }
 
     @Override

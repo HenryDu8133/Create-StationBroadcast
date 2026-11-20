@@ -114,8 +114,11 @@ public class SpeakerBlockEntity extends BlockEntity {
     }
 
     /**
-     * 听觉权重：0 表示在范围外，1 表示正前方满音量。
-     * 越靠近范围边缘权重越低，用于模拟远离音箱时的音量衰减。
+     * 听觉权重：0 表示在范围外，1 表示紧邻音箱正面满音量。
+     *
+     * <p>范围是以音箱为中心、左右各 {@link #RANGE_SIDE} 格、正前方
+     * {@link #RANGE_FORWARD} 格的矩形。距离音箱越远权重越低，到矩形边界正好降为 0，
+     * 因此玩家走远时音量会连续衰减，而不是只在边缘突然变小。
      */
     public float hearingFactor(double x, double y, double z) {
         Direction facing = getFacing();
@@ -126,9 +129,18 @@ public class SpeakerBlockEntity extends BlockEntity {
         double lateral = dx * right.getStepX() + dz * right.getStepZ();
         if (forward < 0.0 || forward > RANGE_FORWARD || Math.abs(lateral) > RANGE_SIDE)
             return 0.0F;
-        double depth = Math.min(1.0, (RANGE_FORWARD - forward) / (RANGE_FORWARD * 0.5));
-        double side = Math.min(1.0, (RANGE_SIDE - Math.abs(lateral)) / (RANGE_SIDE * 0.5));
-        return (float) Math.max(0.0, Math.min(1.0, Math.min(depth, side)));
+
+        // 归一化到矩形边界：0 = 音箱位置，1 = 左右/前后边界
+        double fx = Math.abs(lateral) / RANGE_SIDE;
+        double fz = forward / RANGE_FORWARD;
+        double edge = Math.max(fx, fz);
+
+        // 紧邻音箱的一小圈保持满音量，之后线性衰减，到边界为 0
+        final double fullVolumeZone = 0.2;
+        double fade = edge <= fullVolumeZone
+            ? 1.0
+            : 1.0 - (edge - fullVolumeZone) / (1.0 - fullVolumeZone);
+        return (float) Math.max(0.0, Math.min(1.0, fade));
     }
 
     // --- playing state ---
