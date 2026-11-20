@@ -9,7 +9,6 @@ import java.util.Map;
 
 import io.netty.buffer.ByteBuf;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -33,8 +32,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  */
 public record PlayAnnouncementPacket(long session, List<String> tokens, float volume, float pitch,
                                      boolean positional, double x, double y, double z,
-                                     float elapsedSeconds, Map<String, AudioSource> audioSources,
-                                     BlockPos minCorner, BlockPos maxCorner)
+                                     float elapsedSeconds, Map<String, AudioSource> audioSources)
         implements CustomPacketPayload {
 
     private static final int MAX_AUDIO_SOURCES = 512;
@@ -63,11 +61,6 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, float vo
                     buf.writeUtf(source.url(), 2048);
                     buf.writeUtf(source.hash(), 64);
                 });
-                buf.writeBoolean(payload.minCorner() != null && payload.maxCorner() != null);
-                if (payload.minCorner() != null && payload.maxCorner() != null) {
-                    buf.writeBlockPos(payload.minCorner());
-                    buf.writeBlockPos(payload.maxCorner());
-                }
             },
             buf -> {
                 long session = buf.readVarLong();
@@ -87,27 +80,14 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, float vo
                 for (int i = 0; i < count; i++)
                     sources.put(buf.readUtf(256),
                         new AudioSource(buf.readUtf(2048), buf.readUtf(64)));
-                BlockPos minCorner = null;
-                BlockPos maxCorner = null;
-                if (buf.readBoolean()) {
-                    minCorner = buf.readBlockPos();
-                    maxCorner = buf.readBlockPos();
-                }
                 return new PlayAnnouncementPacket(
-                    session, tokens, volume, pitch, positional, x, y, z, elapsed, sources,
-                    minCorner, maxCorner);
+                    session, tokens, volume, pitch, positional, x, y, z, elapsed, sources);
             });
 
     public PlayAnnouncementPacket(long session, List<String> tokens, float volume, float pitch,
                                   boolean positional, double x, double y, double z,
                                   float elapsedSeconds) {
-        this(session, tokens, volume, pitch, positional, x, y, z, elapsedSeconds, Map.of(), null, null);
-    }
-
-    public PlayAnnouncementPacket(long session, List<String> tokens, float volume, float pitch,
-                                  boolean positional, double x, double y, double z,
-                                  float elapsedSeconds, Map<String, AudioSource> audioSources) {
-        this(session, tokens, volume, pitch, positional, x, y, z, elapsedSeconds, audioSources, null, null);
+        this(session, tokens, volume, pitch, positional, x, y, z, elapsedSeconds, Map.of());
     }
 
     public PlayAnnouncementPacket {
@@ -115,15 +95,6 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, float vo
         audioSources = Map.copyOf(audioSources);
         if (audioSources.size() > MAX_AUDIO_SOURCES)
             throw new IllegalArgumentException("Too many remote audio sources");
-    }
-
-    /** True when {@code pos} lies inside the speaker coverage box carried by this packet. */
-    public boolean insideCoverage(BlockPos pos) {
-        if (minCorner == null || maxCorner == null)
-            return true;
-        return pos.getX() >= minCorner.getX() && pos.getX() <= maxCorner.getX()
-            && pos.getY() >= minCorner.getY() && pos.getY() <= maxCorner.getY()
-            && pos.getZ() >= minCorner.getZ() && pos.getZ() <= maxCorner.getZ();
     }
 
     @Override
@@ -134,8 +105,7 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, float vo
     public static void handle(final PlayAnnouncementPacket payload, final IPayloadContext context) {
         context.enqueueWork(() -> AnnouncementSoundPlayer.play(
             payload.session(), payload.tokens(), payload.audioSources(), payload.volume(), payload.pitch(),
-            payload.positional(), payload.x(), payload.y(), payload.z(), payload.elapsedSeconds(),
-            payload.minCorner(), payload.maxCorner()));
+            payload.positional(), payload.x(), payload.y(), payload.z(), payload.elapsedSeconds()));
     }
 
     public record AudioSource(String url, String hash) {}

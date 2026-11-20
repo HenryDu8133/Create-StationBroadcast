@@ -38,6 +38,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
     private static final int MAX_STATIONS = 32;
     private static final int MAX_TARGETS = 128;
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1_000_000_000L);
+    /** 与 sounds.json 中 announcement 的 attenuation_distance 保持一致。 */
+    private static final double HEAR_RANGE_SQR = 48.0 * 48.0;
 
     public static final Type<BroadcastHostPlayPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_host_play"));
@@ -136,47 +138,48 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
 
         long session = NEXT_SESSION.incrementAndGet();
         long startTime = System.currentTimeMillis();
-        
+
+        // 主机总音量
+        float masterVolume = 1.0F;
+        if (operator.level().getBlockEntity(packet.hostPos())
+                instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity hostBe)
+            masterVolume = hostBe.getMasterVolume();
+        float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * masterVolume;
+
         // 记录播放状态到音箱中，方便后续同步
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
-            speaker.setActivePlayback(session, tokens, audioSources, startTime);
+            speaker.setActivePlayback(session, tokens, audioSources, startTime,
+                baseVolume * speaker.getVolume());
         }
 
         int listeners = 0;
-        // 把 operator 以外在范围内的玩家算上。如果在范围内，交给 SpeakerEvents.onPlayerTick 来自动发包播放。
-        // 为了避免一开始的延迟，我们可以立即手动检查所有玩家。
         for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
             SpeakerBlockEntity nearest = null;
             double nearestDistance = Double.MAX_VALUE;
             for (SpeakerBlockEntity speaker : speakers) {
-                if (speaker.getLevel() != player.level() || !speaker.contains(player.blockPosition()))
+                if (speaker.getLevel() != player.level())
                     continue;
                 double distance = player.distanceToSqr(
                     speaker.getBlockPos().getX() + 0.5,
                     speaker.getBlockPos().getY() + 0.5,
                     speaker.getBlockPos().getZ() + 0.5);
-                if (distance < nearestDistance) {
+                if (distance <= HEAR_RANGE_SQR && distance < nearestDistance) {
                     nearest = speaker;
                     nearestDistance = distance;
                 }
             }
-            if (nearest == null) {
-                // 如果玩家原本在听（比如之前播放没结束，现在重新选区播放但玩家不在新区内），停止
-                PacketDistributor.sendToPlayer(player, new StopAnnouncementPacket());
+            if (nearest == null)
                 continue;
-            }
 
             BlockPos pos = nearest.getBlockPos();
+            float volume = baseVolume * nearest.getVolume();
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                 session, tokens,
-                TrainBroadcastConfig.VOLUME.get().floatValue(),
+                volume,
                 TrainBroadcastConfig.PITCH.get().floatValue(),
-                true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources,
-                nearest.getMinCorner(), nearest.getMaxCorner()));
+                true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));
             listeners++;
-            // 可以通过发个事件或者留给 SpeakerEvents 的 tick 自动加上 currentSession
-            // 因为 tick 是基于 activeSession 和 playingTicks 判断的，所以后续不会重复发包。
         }
 
         LOGGER.info("TrainBroadcast host preview session={} stations={} token={} speakers={} listeners={}",

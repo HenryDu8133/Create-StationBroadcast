@@ -14,6 +14,7 @@ public class BroadcastHostBlockEntity extends BlockEntity {
     private String chineseName = "";
     private java.util.List<String> selectedStations = new java.util.ArrayList<>();
     private String selectedPresetToken = "";
+    private float masterVolume = 1.0F;
 
     public BroadcastHostBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.BROADCAST_HOST_BE.get(), pos, state);
@@ -55,6 +56,16 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    /** 广播主机总音量倍率（0.0 ~ 2.0）。 */
+    public float getMasterVolume() {
+        return masterVolume;
+    }
+
+    public void setMasterVolume(float masterVolume) {
+        this.masterVolume = Math.max(0.0F, Math.min(2.0F, masterVolume));
+        setChanged();
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
@@ -67,6 +78,7 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         }
         tag.put("SelectedStations", stationsList);
         tag.putString("SelectedPresetToken", this.selectedPresetToken);
+        tag.putFloat("MasterVolume", this.masterVolume);
     }
 
     @Override
@@ -83,6 +95,7 @@ public class BroadcastHostBlockEntity extends BlockEntity {
             }
         }
         this.selectedPresetToken = tag.getString("SelectedPresetToken");
+        this.masterVolume = tag.contains("MasterVolume") ? tag.getFloat("MasterVolume") : 1.0F;
     }
 
     @Override

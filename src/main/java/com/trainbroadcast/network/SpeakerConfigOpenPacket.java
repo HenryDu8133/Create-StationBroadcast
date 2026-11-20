@@ -25,7 +25,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * coverage box as stored on the block entity.
  */
 public record SpeakerConfigOpenPacket(BlockPos pos, String customName, List<String> stations,
-                                      BlockPos corner1, BlockPos corner2)
+                                      BlockPos corner1, BlockPos corner2, float volume)
         implements CustomPacketPayload {
 
     public static final Type<SpeakerConfigOpenPacket> TYPE =
@@ -42,13 +42,15 @@ public record SpeakerConfigOpenPacket(BlockPos pos, String customName, List<Stri
                 STATIONS.encode(buf, payload.stations());
                 buf.writeBlockPos(payload.corner1());
                 buf.writeBlockPos(payload.corner2());
+                buf.writeFloat(payload.volume());
             },
             buf -> new SpeakerConfigOpenPacket(
                 buf.readBlockPos(),
                 buf.readUtf(256),
                 STATIONS.decode(buf),
                 buf.readBlockPos(),
-                buf.readBlockPos()));
+                buf.readBlockPos(),
+                buf.readFloat()));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

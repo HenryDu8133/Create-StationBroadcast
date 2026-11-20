@@ -27,7 +27,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * setting the coverage box from two corner coordinates.
  */
 public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> stations,
-                                  BlockPos corner1, BlockPos corner2)
+                                  BlockPos corner1, BlockPos corner2, float volume)
         implements CustomPacketPayload {
 
     public static final Type<UpdateSpeakerPacket> TYPE =
@@ -49,13 +49,15 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
                 STATIONS.encode(buf, payload.stations());
                 buf.writeBlockPos(payload.corner1());
                 buf.writeBlockPos(payload.corner2());
+                buf.writeFloat(payload.volume());
             },
             buf -> new UpdateSpeakerPacket(
                 buf.readBlockPos(),
                 buf.readUtf(256),
                 STATIONS.decode(buf),
                 buf.readBlockPos(),
-                buf.readBlockPos()));
+                buf.readBlockPos(),
+                buf.readFloat()));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
@@ -88,6 +90,7 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
             be.setCustomName(payload.customName());
             be.setBoundStations(stations);
             be.setCoverage(payload.corner1(), payload.corner2());
+            be.setVolume(payload.volume());
             level.sendBlockUpdated(payload.pos(), be.getBlockState(), be.getBlockState(), 3);
 
             for (String stationId : BroadcastHostProfileManager.INSTANCE.stationIds()) {

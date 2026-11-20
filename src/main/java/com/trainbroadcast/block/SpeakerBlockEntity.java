@@ -28,6 +28,7 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     private final List<String> boundStations = new ArrayList<>();
     private String customName = "";
+    private float volume = 1.0F;
     private BlockPos minCorner;
     private BlockPos maxCorner;
     private int playingTicks;
@@ -38,6 +39,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     private Map<String, PlayAnnouncementPacket.AudioSource> activeAudioSources = Map.of();
     private long playbackStartTime = -1;
     private long activeExpireMs = -1;
+    private float activeVolume = 1.0F;
     /** 兜底上限：即使客户端没有上报结束，也不会永远显示为播放中。 */
     private static final long ACTIVE_SAFETY_MS = 10 * 60 * 1000L;
 
@@ -60,6 +62,16 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     public List<String> getBoundStations() {
         return boundStations;
+    }
+
+    /** 单个音箱的音量倍率（0.0 ~ 2.0）。 */
+    public float getVolume() {
+        return volume;
+    }
+
+    public void setVolume(float volume) {
+        this.volume = Math.max(0.0F, Math.min(2.0F, volume));
+        setChanged();
     }
 
     public void setBoundStations(List<String> stations) {
@@ -138,6 +150,18 @@ public class SpeakerBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    public void setActivePlayback(long session, List<String> tokens,
+                                  Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                  long startTime, float volume) {
+        this.activeVolume = volume;
+        setActivePlayback(session, tokens, audioSources, startTime);
+    }
+
+    /** 本次播报实际使用的音量（已包含主机总音量与本音箱音量）。 */
+    public float getActiveVolume() {
+        return activeVolume;
+    }
+
     public void clearActivePlayback() {
         if (this.activeSession == -1)
             return;
@@ -192,6 +216,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putString("CustomName", customName);
+        tag.putFloat("Volume", volume);
         ListTag stations = new ListTag();
         for (String s : boundStations)
             stations.add(StringTag.valueOf(s));
@@ -205,6 +230,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         customName = tag.getString("CustomName");
+        volume = tag.contains("Volume") ? tag.getFloat("Volume") : 1.0F;
         boundStations.clear();
         ListTag stations = tag.getList("BoundStations", Tag.TAG_STRING);
         for (int i = 0; i < stations.size(); i++)

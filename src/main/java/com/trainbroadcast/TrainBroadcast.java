@@ -20,11 +20,11 @@ import com.trainbroadcast.network.BroadcastHostTemplateDataPacket;
 import com.trainbroadcast.network.BroadcastHostTemplateRequestPacket;
 import com.trainbroadcast.network.BroadcastHostUpdateConfigPacket;
 import com.trainbroadcast.network.SpeakerConfigOpenPacket;
-import com.trainbroadcast.network.StopAnnouncementPacket;
 import com.trainbroadcast.network.UpdateSpeakerPacket;
 import com.trainbroadcast.network.AnnouncementFinishedPacket;
 import com.trainbroadcast.network.BroadcastHostSpeakerStatusPacket;
 import com.trainbroadcast.network.BroadcastHostSpeakerStatusRequestPacket;
+import com.trainbroadcast.network.BroadcastHostSetVolumePacket;
 
 import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
@@ -98,10 +98,6 @@ public class TrainBroadcast {
             PlayAnnouncementPacket.STREAM_CODEC,
             PlayAnnouncementPacket::handle);
         registrar.playToClient(
-            StopAnnouncementPacket.TYPE,
-            StopAnnouncementPacket.STREAM_CODEC,
-            StopAnnouncementPacket::handle);
-        registrar.playToClient(
             BroadcastHostSpeakerStatusPacket.TYPE,
             BroadcastHostSpeakerStatusPacket.STREAM_CODEC,
             BroadcastHostSpeakerStatusPacket::handle);
@@ -161,6 +157,10 @@ public class TrainBroadcast {
             BroadcastHostSpeakerStatusRequestPacket.TYPE,
             BroadcastHostSpeakerStatusRequestPacket.STREAM_CODEC,
             BroadcastHostSpeakerStatusRequestPacket::handle);
+        registrar.playToServer(
+            BroadcastHostSetVolumePacket.TYPE,
+            BroadcastHostSetVolumePacket.STREAM_CODEC,
+            BroadcastHostSetVolumePacket::handle);
     }
 
     // -------- Override persistence (supports repo set/save commands) --------

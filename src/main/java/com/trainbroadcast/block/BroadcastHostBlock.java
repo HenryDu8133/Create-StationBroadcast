@@ -93,6 +93,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         String sourceUrl = RemoteAudioIndexManager.sourceUrl();
         java.util.List<String> selectedStations = java.util.List.of();
         String selectedPresetToken = "";
+        float masterVolume = 1.0F;
         if (level.getBlockEntity(pos) instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity be) {
             BroadcastHostProfileManager.AppliedProfile applied =
                 BroadcastHostProfileManager.INSTANCE.refreshHostFromProfile(serverPlayer.server, be);
@@ -102,6 +103,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
                 sourceUrl = applied.sourceUrl;
             selectedStations = applied.selectedStations;
             selectedPresetToken = applied.selectedPresetToken;
+            masterVolume = be.getMasterVolume();
         }
         LOGGER.info("Opening broadcast host at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
             pos, hostStationId, hostChineseName, sourceUrl, selectedStations.size(), selectedPresetToken);
@@ -113,12 +115,13 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
                 java.util.List.copyOf(be.getBoundStations()),
                 be.getMinCorner() == null ? be.getBlockPos() : be.getMinCorner(),
                 be.getMaxCorner() == null ? be.getBlockPos() : be.getMaxCorner(),
-                be.isPlayingAudio()))
+                be.isPlayingAudio(),
+                be.getVolume()))
             .toList();
         var createStations = CreateStationResolver.collectStationNames(serverPlayer.server);
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
             pos, entries, createStations, sourceUrl, serverPlayer.hasPermissions(2),
-            hostStationId, hostChineseName, selectedStations, selectedPresetToken));
+            hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume));
             
         // 自动发送服务端缓存的音频索引，无需等待 HTTP 请求，也让非 OP 玩家能看到 preset 列表
         PacketDistributor.sendToPlayer(serverPlayer, new com.trainbroadcast.network.BroadcastHostAudioIndexDataPacket(

@@ -58,9 +58,7 @@ public final class AnnouncementSequencer {
                                          Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                                          float volume, float pitch,
                                          boolean positional, double x, double y, double z,
-                                         float elapsedSeconds,
-                                         net.minecraft.core.BlockPos minCorner,
-                                         net.minecraft.core.BlockPos maxCorner) {
+                                         float elapsedSeconds) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null) return;
         if (tokens == null || tokens.isEmpty()) return;
@@ -78,8 +76,7 @@ public final class AnnouncementSequencer {
         }
 
         stop(mc);
-        Job fresh = new Job(mc, session, tokens, audioSources, volume, pitch, positional, x, y, z,
-            minCorner, maxCorner);
+        Job fresh = new Job(mc, session, tokens, audioSources, volume, pitch, positional, x, y, z);
         fresh.receivedAtMs = Util.getMillis();
         fresh.elapsedAtReceive = elapsedSeconds;
         fresh.alignTo(elapsedSeconds);
@@ -90,12 +87,6 @@ public final class AnnouncementSequencer {
     public static synchronized void tick() {
         Job current = job;
         if (current == null) return;
-        // 玩家走出音箱覆盖范围：立刻中断播放（与服务器状态无关，避免声音残留）
-        if (current.outOfRange()) {
-            current.stopClip();
-            job = null;
-            return;
-        }
         if (current.isFinished()) {
             // 自然播放结束，通知服务端清理"正在播放"状态
             net.neoforged.neoforge.network.PacketDistributor.sendToServer(
@@ -165,8 +156,6 @@ public final class AnnouncementSequencer {
         private final double x;
         private final double y;
         private final double z;
-        private final net.minecraft.core.BlockPos minCorner;
-        private final net.minecraft.core.BlockPos maxCorner;
         private final float[] durations;
 
         private long receivedAtMs;
@@ -180,8 +169,7 @@ public final class AnnouncementSequencer {
 
         Job(Minecraft mc, long session, List<String> tokens,
             Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch,
-            boolean positional, double x, double y, double z,
-            net.minecraft.core.BlockPos minCorner, net.minecraft.core.BlockPos maxCorner) {
+            boolean positional, double x, double y, double z) {
             this.mc = mc;
             this.session = session;
             this.tokens = tokens;
@@ -192,24 +180,10 @@ public final class AnnouncementSequencer {
             this.x = x;
             this.y = y;
             this.z = z;
-            this.minCorner = minCorner;
-            this.maxCorner = maxCorner;
             this.durations = new float[tokens.size()];
             for (int i = 0; i < tokens.size(); i++) {
                 this.durations[i] = AudioManager.durationSeconds(tokens.get(i));
             }
-        }
-
-        /** 玩家走出音箱覆盖范围后应立刻停止播放。 */
-        boolean outOfRange() {
-            if (!this.positional || this.minCorner == null || this.maxCorner == null)
-                return false;
-            if (this.mc.player == null)
-                return true;
-            var p = this.mc.player.blockPosition();
-            return p.getX() < this.minCorner.getX() || p.getX() > this.maxCorner.getX()
-                || p.getY() < this.minCorner.getY() || p.getY() > this.maxCorner.getY()
-                || p.getZ() < this.minCorner.getZ() || p.getZ() > this.maxCorner.getZ();
         }
 
         boolean isFinished() {

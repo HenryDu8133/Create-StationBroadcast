@@ -1,7 +1,5 @@
 package com.trainbroadcast;
 
-import com.simibubi.create.content.trains.station.GlobalStation;
-import com.simibubi.create.content.trains.station.StationBlockEntity;
 import com.trainbroadcast.item.SpeakerItem;
 
 import net.minecraft.core.BlockPos;
@@ -9,8 +7,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -25,7 +21,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.trainbroadcast.network.PlayAnnouncementPacket;
-import com.trainbroadcast.network.StopAnnouncementPacket;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 
 /**
@@ -34,6 +29,9 @@ import com.trainbroadcast.block.SpeakerBlockEntity;
  * selection on shift+right-click of a speaker, and clear bindings otherwise.
  */
 public class SpeakerEvents {
+
+    /** 与 sounds.json 中 announcement 的 attenuation_distance 保持一致。 */
+    private static final double HEAR_RANGE_SQR = 48.0 * 48.0;
 
     // 记录玩家当前正在听的 session
     private final Map<UUID, Long> playerCurrentSession = new HashMap<>();
@@ -57,18 +55,25 @@ public class SpeakerEvents {
 
         SpeakerBlockEntity playingSpeaker = null;
         
-        // 查找玩家当前所在的正在播放的音箱区域
+        // 找出玩家听觉范围内（声源衰减半径）正在播放的音箱
+        double nearestDistance = Double.MAX_VALUE;
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(player.serverLevel())) {
-            if (speaker.isPlayingAudio() && speaker.contains(player.blockPosition())) {
+            if (!speaker.isPlayingAudio())
+                continue;
+            double distance = player.distanceToSqr(
+                speaker.getBlockPos().getX() + 0.5,
+                speaker.getBlockPos().getY() + 0.5,
+                speaker.getBlockPos().getZ() + 0.5);
+            if (distance <= HEAR_RANGE_SQR && distance < nearestDistance) {
                 playingSpeaker = speaker;
-                break;
+                nearestDistance = distance;
             }
         }
 
         if (playingSpeaker != null) {
             long session = playingSpeaker.getActiveSession();
             if (currentSession == null || currentSession != session) {
-                // 玩家进入了一个正在播放的音箱区域，发送同步包
+                // 玩家进入了声源范围，发送同步包（从当前进度接上）
                 playerCurrentSession.put(player.getUUID(), session);
                 
                 float elapsedSeconds = (System.currentTimeMillis() - playingSpeaker.getPlaybackStartTime()) / 1000.0f;
@@ -76,19 +81,14 @@ public class SpeakerEvents {
                 
                 PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                     session, playingSpeaker.getActiveTokens(),
-                    TrainBroadcastConfig.VOLUME.get().floatValue(),
+                    playingSpeaker.getActiveVolume(),
                     TrainBroadcastConfig.PITCH.get().floatValue(),
                     true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsedSeconds,
-                    playingSpeaker.getActiveAudioSources(),
-                    playingSpeaker.getMinCorner(), playingSpeaker.getMaxCorner()));
+                    playingSpeaker.getActiveAudioSources()));
             }
-        } else {
-            // 玩家不在任何正在播放的音箱区域内
-            if (currentSession != null) {
-                // 离开区域或播放结束，停止客户端的声音
-                playerCurrentSession.remove(player.getUUID());
-                PacketDistributor.sendToPlayer(player, new StopAnnouncementPacket());
-            }
+        } else if (currentSession != null) {
+            // 离开声源范围：声音由声源衰减自然变弱，这里只清除记录，便于再次进入时重新同步
+            playerCurrentSession.remove(player.getUUID());
         }
     }
 
@@ -100,34 +100,10 @@ public class SpeakerEvents {
             return;
 
         Level level = event.getLevel();
-        BlockPos pos = event.getPos();
-        BlockState state = level.getBlockState(pos);
         boolean server = !level.isClientSide;
 
-        // Coverage selection in progress: any block click sets a corner.
-        if (SpeakerItem.isSelectingArea(stack)) {
-            if (server) {
-                int r = SpeakerItem.handleAreaCorner(stack, level, pos);
-                if (r == 1)
-                    player.displayClientMessage(Component.literal("已设置角点1，请右键对角点2"), true);
-                else if (r == 2)
-                    player.displayClientMessage(Component.literal("覆盖区域已设置"), true);
-            }
-            event.setCanceled(true);
-            return;
-        }
-
         if (player.isShiftKeyDown()) {
-            // Shift+right-click a speaker: enter coverage-area selection.
-            if (state.is(ModBlocks.SPEAKER.get())) {
-                if (server) {
-                    SpeakerItem.startAreaSelection(stack, pos);
-                    player.displayClientMessage(Component.literal("进入覆盖区域设置：右键设置两个对角点，shift+右键空气取消"), true);
-                }
-                event.setCanceled(true);
-                return;
-            }
-            // Shift+right-click anything else: clear bindings.
+            // Shift+right-click: clear bindings.
             if (server) {
                 SpeakerItem.clearBindings(stack);
                 player.displayClientMessage(Component.literal("已清除音箱绑定"), true);
@@ -135,23 +111,6 @@ public class SpeakerEvents {
             event.setCanceled(true);
             return;
         }
-
-        // Right-click a train station: bind it. (暂时禁用，等待 VirtualBlockEntity 适配)
-        BlockEntity be = level.getBlockEntity(pos);
-        /*
-        if (be instanceof StationBlockEntity stationBE) {
-            GlobalStation gs = stationBE.getStation();
-            if (gs != null) {
-                if (server) {
-                    boolean added = SpeakerItem.bindStation(stack, gs.name);
-                    player.displayClientMessage(Component.literal(added
-                        ? "已绑定站点：" + gs.name
-                        : "该站点已绑定过"), true);
-                }
-                event.setCanceled(true);
-            }
-        }
-        */
         // Otherwise: fall through to normal block placement.
     }
 }
