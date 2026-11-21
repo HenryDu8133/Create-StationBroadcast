@@ -1,6 +1,6 @@
 package com.trainbroadcast.client;
 
-import java.time.LocalTime;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -568,7 +568,7 @@ public class BroadcastConsoleScreen extends Screen {
         gui.drawString(this.font, fit(title, this.winW - 190), iconX + 14, top + 7, TEXT, false);
 
         // 右上角时钟
-        String clock = LocalTime.now().format(CLOCK);
+        String clock = LocalDateTime.now().format(CLOCK);
         int clockW = 138;
         int clockX = this.winX + this.winW - clockW - 30;
         gui.fill(clockX, top + 3, clockX + clockW, top + 19, CLOCK_BG);
