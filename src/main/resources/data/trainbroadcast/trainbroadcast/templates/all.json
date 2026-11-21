@@ -6,8 +6,8 @@
   "_comment4": "缺失 token 由客户端跳过，不会中断整段播报",
 
   "approaching": "ksts | ja-fc1 ja-{platform} ja-fc2 ja-{terminal} ja-fc3 | ch-fc1 ch-{platform} ch-fc2 ch-fc3 ch-{terminal} ch-fc4",
-  "arrival": "ksts | ja-{platform} ja-{current_station} ja-warn | ch-{platform} ch-{current_station} ch-warn",
-  "arrival_terminal": "ksts | ja-{platform} ja-{line} ja-{terminal} ja-warn | ch-{platform} ch-{line} ch-to ch-{terminal} ch-warn",
+  "arrival": "ksts | ja-{platform} ja-zt ja-{line} ja-{terminal} ja-to ja-nextsta ja-{next_station} ja-warn | ch-{platform} ch-zt ch-{line} ch-to ch-{terminal} ch-nextsta ch-{next_station} ch-warn",
+  "arrival_terminal": "ksts | ja-{platform} ja-zt ja-{line} ja-{terminal} ja-warn | ch-{platform} ch-zt ch-{line} ch-to ch-{terminal} ch-warn",
   "departure": "ja-fc1 ja-{platform} ja-fc2 ja-{terminal} ja-fc3 ja-nextsta ja-{next_station} | ch-fc1 ch-{platform} ch-fc2 ch-fc3 ch-{terminal} ch-nextsta ch-{next_station}",
   "door_close": "fc1 | ja-doorwarn | ch-doorwarn",
 

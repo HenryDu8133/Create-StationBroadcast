@@ -1513,32 +1513,6 @@
           "texture": "#btn_dark"
         }
       }
-    },
-    {
-      "from": [
-        1.5,
-        6.5,
-        12.5
-      ],
-      "to": [
-        14.5,
-        6.52,
-        14.5
-      ],
-      "faces": {
-        "up": {
-          "texture": "#meter_screen",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "down": {
-          "texture": "#dark"
-        }
-      }
     }
   ],
   "display": {
