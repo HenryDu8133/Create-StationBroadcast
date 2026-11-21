@@ -56,11 +56,14 @@ public final class AnnouncementSequencer {
 
         Job running = job;
         if (running != null && running.session == session) {
-            // 本机已经在放同一场播报：只更新音量，绝不重新定位/重播
+            // 本机已经在放同一场播报：只更新音量/声源，绝不重新定位到开头重播
             running.volume = volume;
             running.title = title == null ? "" : title;
-            if (running.instance != null)
+            if (running.instance != null) {
                 running.instance.setVolume(volume);
+                // 走进另一只音箱的范围时，声源跟着挪过去，否则仍按旧音箱的距离衰减
+                running.instance.moveTo(x, y, z);
+            }
             return;
         }
 

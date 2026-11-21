@@ -45,12 +45,17 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  */
 public class AnnouncementDetector implements RailwayBackendListener {
 
+    private static final org.slf4j.Logger LOGGER =
+        com.mojang.logging.LogUtils.getLogger();
+
     /** Upper bound (ticks) assumed for one clip when the server cannot probe its real length. */
     private static final long ASSUMED_CLIP_TICKS = 5L * 20L;
     /** Monotonic broadcast id shared by every packet of one announcement. */
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1L);
     /** 在计划发车前多少毫秒播放关门提示。 */
     private static final long DOOR_CLOSE_LEAD_MS = 5_000L;
+    /** 后端轮询可能直接跨过 5 秒窗口，允许在发车后的一小段时间内补播。 */
+    private static final long DOOR_CLOSE_GRACE_MS = 15_000L;
     /** 到站后至少等待多少 tick 才允许播放关门提示（避免刚进站就播）。 */
     private static final int DOOR_CLOSE_SETTLE_TICKS = 60;
 
@@ -226,7 +231,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 // 有些时刻表里 CRN 的发车时间等于到站时间（发车倒计时一直是 0），
                 // 只看 remaining 会在刚进站时立刻误播关门提示。
                 boolean countingDown = state.lastDepartureRemaining > DOOR_CLOSE_LEAD_MS
-                    && remaining >= 0 && remaining <= DOOR_CLOSE_LEAD_MS;
+                    && remaining <= DOOR_CLOSE_LEAD_MS
+                    && remaining > -DOOR_CLOSE_GRACE_MS;
                 if (countingDown) {
                     state.doorCloseFired = true;
                     AnnouncementContext ctx = AnnouncementContext.builder()
@@ -388,6 +394,10 @@ public class AnnouncementDetector implements RailwayBackendListener {
 
         long startMs = System.currentTimeMillis();
         List<SpeakerBlockEntity> speakers = SpeakerRegistry.getSpeakersFor(stationName);
+        if (type == AnnouncementType.DOOR_CLOSE) {
+            LOGGER.info("TrainBroadcast 关门提示 @ {} tokens={} audioSources={} speakers={}",
+                stationName, tokens, audioSources.size(), speakers.size());
+        }
         // 总输出推子直接参与最终音量：取管理该站点的主机总音量
         float master = 1.0F;
         if (!speakers.isEmpty()

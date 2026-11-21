@@ -140,6 +140,15 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         return s == null ? 0.0F : s.level(lagSeconds);
     }
 
+    /** 玩家换到另一个音箱范围时，把声源挪到新音箱上，保持同一场播报不中断。 */
+    void moveTo(double x, double y, double z) {
+        if (!this.positional)
+            return;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+    }
+
     /** 播放中调整音量时实时生效（SoundEngine 每 tick 重新读取音量）。 */
     void setVolume(float volume) {
         this.targetVolume = Math.max(0.0F, Math.min(2.0F, volume));
