@@ -1053,14 +1053,13 @@ public class BroadcastConsoleScreen extends Screen {
         gui.drawString(this.font, "晚点线路", labelX, this.delayDlgY + 36, TEXT, false);
         gui.drawString(this.font, "涉及站台", labelX, this.delayDlgY + 64, TEXT, false);
         gui.drawString(this.font, "晚点原因", labelX, this.delayDlgY + 92, TEXT, false);
-        gui.drawString(this.font, "晚点时间", labelX, this.delayDlgY + 120, TEXT, false);
-        gui.drawString(this.font, "分钟", this.delayDlgX + 344, this.delayDlgY + 120, TEXT_DIM, false);
-        gui.drawString(this.font, "线路参考: " + (this.lines.isEmpty() ? "line.txt 未配置" : String.join(" / ",
-            this.lines.size() > 4 ? this.lines.subList(0, 4) : this.lines)),
+        gui.drawString(this.font, "晚点时间(分钟)", labelX, this.delayDlgY + 120, TEXT, false);
+        gui.drawString(this.font, fit("线路参考: " + (this.lines.isEmpty() ? "line.txt 未配置" : String.join(" / ",
+            this.lines.size() > 4 ? this.lines.subList(0, 4) : this.lines)), DELAY_W - 32),
             x, this.delayDlgY + 146, TEXT_DIM, false);
-        gui.drawString(this.font, "原因填写音频键，例如 default_delay（默认原因）",
+        gui.drawString(this.font, fit("原因填写音频键，例如 default_delay（默认原因）", DELAY_W - 32),
             x, this.delayDlgY + 162, TEXT_DIM, false);
-        gui.drawString(this.font, "线路也可留空，仅播报晚点分钟数与原因",
+        gui.drawString(this.font, fit("线路也可留空，仅播报晚点分钟数与原因", DELAY_W - 32),
             x, this.delayDlgY + 178, TEXT_DIM, false);
     }
 
