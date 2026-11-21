@@ -71,9 +71,9 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int ICON_CONFIG = 4;
 
     private static final String[] COLS = {"车次", "列车类型", "线路", "发站", "到站", "终到站",
-        "到点", "站台", "状态", "晚点", "变更情况"};
-    private static final float[] WEIGHTS = {0.10F, 0.09F, 0.10F, 0.12F, 0.12F, 0.12F,
-        0.07F, 0.06F, 0.08F, 0.07F, 0.07F};
+        "到点", "开点", "站台", "状态", "晚点", "变更情况"};
+    private static final float[] WEIGHTS = {0.095F, 0.085F, 0.095F, 0.11F, 0.11F, 0.11F,
+        0.065F, 0.065F, 0.055F, 0.075F, 0.065F, 0.07F};
 
     private static final int TITLE_H = 22;
     private static final int TOOLBAR_H = 56;
@@ -666,6 +666,7 @@ public class BroadcastConsoleScreen extends Screen {
             value(row.toStation(), "—"),
             value(row.terminal(), "—"),
             value(row.arrivalClock(), "—"),
+            value(row.departureClock(), "—"),
             value(row.platform(), "—"),
             value(row.state(), "—"),
             row.delaySeconds() > 0 ? "+" + row.delaySeconds() + " 分" : "正点",
@@ -676,13 +677,13 @@ public class BroadcastConsoleScreen extends Screen {
         for (int i = 0; i < values.length; i++) {
             int width = this.colWidths[i];
             int color = TEXT;
-            if (i == 6)
+            if (i == 6 || i == 7)
                 color = TEXT_BLUE;
-            else if (i == 8 && anomaly)
+            else if (i == 9 && anomaly)
                 color = TEXT_RED;
-            else if (i == 9 && row.delaySeconds() > 0)
+            else if (i == 10 && row.delaySeconds() > 0)
                 color = TEXT_RED;
-            else if (i == 10 && !row.changeNote().isEmpty())
+            else if (i == 11 && !row.changeNote().isEmpty())
                 color = TEXT_RED;
             else if (i == 1 || i == 2)
                 color = TEXT_DIM;
