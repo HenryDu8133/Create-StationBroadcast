@@ -39,7 +39,8 @@ import org.slf4j.Logger;
 public class BroadcastHostBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    protected static final VoxelShape SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 8.0D, 16.0D);
+    /** 碰撞/轮廓箱贴合模型顶面（6px），不再高出模型 2px。 */
+    protected static final VoxelShape SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 6.0D, 16.0D);
 
     /** 是否有任意音箱正在播放，用于正面指示灯/电平表（自动同步到客户端）。 */
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
