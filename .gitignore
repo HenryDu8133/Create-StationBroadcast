@@ -58,3 +58,6 @@ DumpClass.java
 DumpClass.class
 libs/crn/
 libs/crn.zip
+
+# Reference source copied in for comparison only
+station_broadcast.lua

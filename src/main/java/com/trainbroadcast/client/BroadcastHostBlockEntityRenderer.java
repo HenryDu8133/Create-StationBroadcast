@@ -63,6 +63,16 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     private static final float LAMP_Y0 = 4.5F / 16.0F;
     private static final float LAMP_Y1 = 4.8F / 16.0F;
 
+    /**
+     * 正面向外的表面坐标（0~1 的方块局部坐标）。
+     *
+     * <p>模型正面并不在方块中心：朝北/朝西时面板在 0.5/16 处，朝南/朝东时
+     * 模型旋转 180° 后落在 15.5/16 处。之前统一按 0.5 计算，面板整个陷在
+     * 实体模型内部，所以“看不到材质变化”。
+     */
+    private static final float FRONT_MIN = 0.5F / 16.0F;
+    private static final float FRONT_MAX = 15.5F / 16.0F;
+
     public BroadcastHostBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
 
@@ -85,7 +95,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         Matrix4f pose = poseStack.last().pose();
 
         // 面板底
-        faceQuad(vc, pose, facing, PANEL_U0, PANEL_U1, PANEL_Y0, PANEL_Y1, 0.040F,
+        faceQuad(vc, pose, facing, PANEL_U0, PANEL_U1, PANEL_Y0, PANEL_Y1, 0.0010F,
             new int[]{0x08, 0x0A, 0x0E, 240});
 
         // 一条细电平条（根据总输出变化）
@@ -97,11 +107,11 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
             int[] color = i < thinLit
                 ? thinColor(i, thinSegments)
                 : new int[]{0x1A, 0x1D, 0x22, 220};
-            faceQuad(vc, pose, facing, BAR_U0, BAR_U1, y0, y0 + thinHeight * 0.78F, 0.050F, color);
+            faceQuad(vc, pose, facing, BAR_U0, BAR_U1, y0, y0 + thinHeight * 0.78F, 0.0035F, color);
         }
 
         // 小屏：动态频谱
-        faceQuad(vc, pose, facing, SCR_U0, SCR_U1, SCR_Y0, SCR_Y1, 0.046F,
+        faceQuad(vc, pose, facing, SCR_U0, SCR_U1, SCR_Y0, SCR_Y1, 0.0020F,
             new int[]{0x05, 0x12, 0x16, 255});
         int bars = 4;
         float gap = 0.45F / 16.0F;
@@ -112,7 +122,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
                 + 0.16 * Math.sin(time * (7.1 + b * 0.9) + b * 0.9);
             float height = (SCR_Y1 - SCR_Y0) * (float) Math.max(0.02, Math.min(1.0, wave * level));
             float u0 = SCR_U0 + gap + b * (barWidth + gap);
-            faceQuad(vc, pose, facing, u0, u0 + barWidth, SCR_Y0, SCR_Y0 + height, 0.054F,
+            faceQuad(vc, pose, facing, u0, u0 + barWidth, SCR_Y0, SCR_Y0 + height, 0.0050F,
                 new int[]{0x2E, 0xC8, 0xC8, 240});
         }
 
@@ -120,7 +130,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         int[] lamp = lit
             ? new int[]{0x50, 0xE8, 0x80, 255}
             : new int[]{0x3A, 0x18, 0x18, 230};
-        faceQuad(vc, pose, facing, LAMP_U0, LAMP_U1, LAMP_Y0, LAMP_Y1, 0.058F, lamp);
+        faceQuad(vc, pose, facing, LAMP_U0, LAMP_U1, LAMP_Y0, LAMP_Y1, 0.0045F, lamp);
 
         // 右侧双列 LED 电平柱
         for (float[] column : COLUMNS) {
@@ -129,7 +139,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
                     ? segmentColor(i)
                     : new int[]{0x2E, 0x32, 0x3A, 225};
                 float y0 = METER_Y0 + i * SEG_PITCH;
-                faceQuad(vc, pose, facing, column[0], column[1], y0, y0 + SEG_HEIGHT, 0.050F, color);
+                faceQuad(vc, pose, facing, column[0], column[1], y0, y0 + SEG_HEIGHT, 0.0035F, color);
             }
         }
     }
@@ -141,37 +151,37 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     /**
      * 在方块正面上绘制一个矩形。
      *
-     * @param u0/u1 沿正面的横向范围（0~1，左到右）
-     * @param y0/y1 垂直范围（0~1，方块底部到顶部）
-     * @param depth 距方块表面的距离（越大越靠外）
+     * @param u0/u1  沿正面的横向范围（0~1，左到右）
+     * @param y0/y1  垂直范围（0~1，方块底部到顶部）
+     * @param offset 从正面表面再向外偏移的距离（越大越靠外，用来分层）
      */
     private static void faceQuad(VertexConsumer vc, Matrix4f pose, Direction facing,
-                                 float u0, float u1, float y0, float y1, float depth, int[] c) {
+                                 float u0, float u1, float y0, float y1, float offset, int[] c) {
         float x0, x1, z0, z1;
         boolean alongX;
         switch (facing) {
             case SOUTH -> {
                 x0 = 1.0F - u1;
                 x1 = 1.0F - u0;
-                z0 = z1 = 0.5F + depth;
+                z0 = z1 = FRONT_MAX + offset;
                 alongX = false;
             }
             case EAST -> {
-                z0 = 1.0F - u1;
-                z1 = 1.0F - u0;
-                x0 = x1 = 0.5F + depth;
+                z0 = u0;
+                z1 = u1;
+                x0 = x1 = FRONT_MAX + offset;
                 alongX = true;
             }
             case WEST -> {
-                z0 = u0;
-                z1 = u1;
-                x0 = x1 = 0.5F - depth;
+                z0 = 1.0F - u1;
+                z1 = 1.0F - u0;
+                x0 = x1 = FRONT_MIN - offset;
                 alongX = true;
             }
             default -> {
                 x0 = u0;
                 x1 = u1;
-                z0 = z1 = 0.5F - depth;
+                z0 = z1 = FRONT_MIN - offset;
                 alongX = false;
             }
         }
