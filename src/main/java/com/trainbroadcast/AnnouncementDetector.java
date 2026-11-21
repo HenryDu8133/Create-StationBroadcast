@@ -515,15 +515,25 @@ public class AnnouncementDetector implements RailwayBackendListener {
         if (stationName == null || stationName.isBlank()) return "";
         String mapped = StationAudioMapping.get(stationName);
         if (mapped != null && !mapped.isBlank() && !isFullToken(mapped))
-            return mapped.trim();
+            return expandStationCode(mapped.trim());
         // Create 站名常带站台后缀（"CK-02 1"），必须取站码：
         // 否则 " 1" 会被模板引擎按空格拆成独立 token，播报时多出一个数字。
         java.util.regex.Matcher matcher = STATION_CODE_IN_NAME.matcher(stationName);
         if (matcher.find())
-            return matcher.group();
+            return expandStationCode(matcher.group());
         String trimmed = stationName.trim().replaceAll("\\s+\\d+$", "").trim();
         int space = trimmed.indexOf(' ');
         return space > 0 ? trimmed.substring(0, space) : trimmed;
+    }
+
+    /**
+     * 把站码补全为音频索引里的完整站码（CK-02 → CK-02/HC-01），
+     * 让模板渲染出的 token 与音频文件全名精确匹配。
+     */
+    private static String expandStationCode(String code) {
+        if (code == null || code.isBlank() || !STATION_CODE_IN_NAME.matcher(code).matches())
+            return code;
+        return RemoteAudioIndexManager.fullStationCode(code);
     }
 
     private static String pickStation(GlobalStation current, GlobalStation destination, String terminal) {

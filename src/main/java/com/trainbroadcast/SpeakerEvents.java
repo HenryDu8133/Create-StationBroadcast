@@ -75,15 +75,23 @@ public class SpeakerEvents {
 
         SpeakerBlockEntity best = null;
         double bestDistance = Double.MAX_VALUE;
+        long bestSession = Long.MIN_VALUE;
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(player.serverLevel())) {
             if (!speaker.isPlayingAudio())
                 continue;
             if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
                 continue;
             double distance = speaker.distanceSq(player.getX(), player.getY(), player.getZ());
-            if (best == null || distance < bestDistance) {
+            long session = speaker.getActiveSession();
+            // 优先收听“最新开始”的播报：否则附近音箱残留的旧播报（可能是上一站/
+            // 上一班的站名播报）会把刚触发的关门提示等新播报顶掉。
+            boolean newer = best == null
+                || session > bestSession
+                || (session == bestSession && distance < bestDistance);
+            if (newer) {
                 best = speaker;
                 bestDistance = distance;
+                bestSession = session;
             }
         }
 
