@@ -146,16 +146,9 @@ public class AudioManager {
         rescanIfNeeded();
         String key = token.toLowerCase(Locale.ROOT);
 
+        // 只用完全同名匹配，避免把相近片段的音频错配到别的 token 上。
         Path exact = TOKEN_INDEX.get(key);
         if (exact != null && Files.isRegularFile(exact)) return exact;
-
-        // Fuzzy lookup: ignore dash/underscore separators for "ch_fc1" == "ch-fc1" etc.
-        String norm = key.replace("-", "").replace("_", "");
-        for (Map.Entry<String, Path> e : TOKEN_INDEX.entrySet()) {
-            if (e.getKey().replace("-", "").replace("_", "").equals(norm)
-                    && Files.isRegularFile(e.getValue()))
-                return e.getValue();
-        }
 
         // Last-ditch: check the HTTP cache directory directly (in case a file
         // landed on disk between two rescan() calls from a parallel download).

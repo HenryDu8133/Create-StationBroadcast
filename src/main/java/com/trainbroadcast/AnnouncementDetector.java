@@ -244,41 +244,12 @@ public class AnnouncementDetector implements RailwayBackendListener {
             state.lastDepartureRemaining = -1L;
         }
 
-        // --- Schedule condition dwell / schedule message ----------------------
-        Schedule schedule = train.runtime.schedule;
-        int curEntryIdx = train.runtime.currentEntry;
-        if (curEntryIdx >= 0 && curEntryIdx < schedule.entries.size()) {
-            ScheduleEntry entry = schedule.entries.get(curEntryIdx);
-            boolean waitingForCondition = !entry.conditions.isEmpty()
-                && current != null
-                && train.navigation != null;
-
-            if (waitingForCondition) {
-                state.scheduleWaitTicks++;
-                int threshold = TrainBroadcastConfig.SCHEDULE_WAIT_TICKS.get();
-                // 正常停站等发车时间不算“时刻表等待”：只有已经错过计划发车时间
-                // （或时刻表根本没有发车时间）时才播，避免在关门前后误播 schwait。
-                long remaining = departureRemainingMs(train);
-                // -1 表示拿不到发车时间，不能据此判定为“等待”
-                boolean overdue = remaining < -1000L;
-                if (overdue && !state.scheduleWaitFired && threshold > 0
-                        && state.scheduleWaitTicks >= threshold) {
-                    state.scheduleWaitFired = true;
-                    AnnouncementContext ctx = AnnouncementContext.builder()
-                        .trainName(trainName).trainId(train.id)
-                        .currentStation(current.name).nextStation(next).terminal(terminal)
-                        .line(lineName).platform(platform)
-                        .delayMinutes(Math.max(1, state.scheduleWaitTicks / 1200))
-                        .build();
-                    announce(server, current.name, AnnouncementType.SCHEDULE_WAIT, ctx);
-                }
-            } else {
-                state.scheduleWaitTicks = 0;
-                state.scheduleWaitFired = false;
-            }
-        }
+        // --- Schedule condition dwell ----------------------------------------
+        // “时刻表等待”广播已按要求取消：停站等待发车不再播报任何内容。
 
         // --- Schedule complete (non-cyclic schedule finished last entry) ------
+        Schedule schedule = train.runtime.schedule;
+        int curEntryIdx = train.runtime.currentEntry;
         if (!schedule.cyclic
                 && curEntryIdx >= schedule.entries.size() - 1
                 && train.navigation != null
@@ -696,8 +667,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
         int arrivedAtTick;
         /** 上一 tick 看到的“距计划发车剩余毫秒”，用于确认发车倒计时确实在走。 */
         long lastDepartureRemaining = -1L;
-        int scheduleWaitTicks;
-        boolean scheduleWaitFired;
         int delayCooldown;
         int signalWaitCooldown = 6000;
         int scheduleWaitCooldown = 6000;

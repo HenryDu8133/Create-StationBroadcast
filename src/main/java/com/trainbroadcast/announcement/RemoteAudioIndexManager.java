@@ -118,24 +118,14 @@ public final class RemoteAudioIndexManager {
     }
 
     /**
-     * 全名匹配：只有与索引项完整同名（忽略 '-' / '_' / 空格）的 token 才会命中，
-     * 绝不再回退到线路名或更短的站码，避免播出错误站点的音频。
+     * 全名匹配：只有与索引项完整同名（忽略大小写）的 token 才会命中。
+     * 不做任何忽略连字符/下划线的模糊匹配，避免把 schwait1 之类的片段
+     * 误匹配到线路或站码音频。
      */
     private static AudioFile findFile(Cache snapshot, String token) {
         Map<String, AudioFile> files = snapshot.files();
         String key = token.trim().toLowerCase(Locale.ROOT);
-        AudioFile exact = files.get(key);
-        if (exact != null)
-            return exact;
-
-        String squashed = squash(key);
-        if (squashed.isEmpty())
-            return null;
-        for (Map.Entry<String, AudioFile> entry : files.entrySet()) {
-            if (squash(entry.getKey()).equals(squashed))
-                return entry.getValue();
-        }
-        return null;
+        return files.get(key);
     }
 
     /**
@@ -165,10 +155,6 @@ public final class RemoteAudioIndexManager {
                 best = body;
         }
         return best == null ? code.trim() : best;
-    }
-
-    private static String squash(String value) {
-        return value.replace("-", "").replace("_", "").replace(" ", "").toLowerCase(Locale.ROOT);
     }
 
     private static RefreshResult refreshBlocking(String rawUrl) {
