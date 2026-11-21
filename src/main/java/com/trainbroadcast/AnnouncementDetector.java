@@ -277,17 +277,10 @@ public class AnnouncementDetector implements RailwayBackendListener {
         }
 
         // --- Arrival ----------------------------------------------------------
+        // 到达广播已按需求关闭，只记录状态（发车播报依赖 arrivedStation）
         if (current != null && state.arrivedStation == null) {
             state.arrivedStation = current.name;
             state.approachedStation = null;
-            AnnouncementContext.Builder cb = AnnouncementContext.builder()
-                .trainName(trainName).trainId(train.id)
-                .currentStation(current.name).nextStation(next).terminal(terminal)
-                .line(lineName).platform(platform);
-            boolean isTerminal = terminal.equals(current.name) || next.isEmpty();
-            announce(server, current.name,
-                isTerminal ? AnnouncementType.ARRIVAL_TERMINAL : AnnouncementType.ARRIVAL,
-                cb.build());
             StationUplinkManager.reportEvent(current.name, "arrived", trainName);
         }
 

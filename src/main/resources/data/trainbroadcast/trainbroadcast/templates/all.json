@@ -23,8 +23,8 @@
   "schedule_message": "ja-msg ch-msg [custom_text]\"{custom_text}\"[/]",
   "enabled": {
     "approaching": true,
-    "arrival": true,
-    "arrival_terminal": true,
+    "arrival": false,
+    "arrival_terminal": false,
     "departure": true,
     "door_close": true,
     "delay_signal": true,

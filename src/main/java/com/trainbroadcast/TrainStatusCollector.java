@@ -48,8 +48,9 @@ public final class TrainStatusCollector {
 
             Optional<TrainPositionSnapshot> positionOpt = RailwayBackendApi.getPosition(train.trainId());
             int distance = 0;
+            TrainPositionSnapshot position = null;
             if (positionOpt.isPresent()) {
-                TrainPositionSnapshot position = positionOpt.get();
+                position = positionOpt.get();
                 if (!position.dimension().equals(level.dimension().location()))
                     continue;
                 distance = (int) Math.round(position.distanceToNextStop());
@@ -57,7 +58,7 @@ public final class TrainStatusCollector {
 
             String state = stateText(train);
             String route = routeText(train);
-            int eta = etaSeconds(journey, train, now);
+            int eta = etaSeconds(journey, train, now, position);
             int delay = (int) Math.round(train.currentDelay() / 60.0);
             boolean anomaly = isAnomaly(train);
             String name = train.trainName();
@@ -149,7 +150,16 @@ public final class TrainStatusCollector {
         return current + " → " + next;
     }
 
-    private static int etaSeconds(JourneySnapshot journey, TrainSnapshot train, long now) {
+    /**
+     * 预计到站秒数。
+     *
+     * <p>优先直接使用 CRN 的实时到站倒计时（{@code realtime().arrivalIn}，
+     * 没有实时数据时退回计划时间）；再用「剩余距离 ÷ 当前速度」做一次下限校验，
+     * 取两者较大值，避免 CRN 数据滞后时出现「还有 62 格却 3 秒到站」。
+     */
+    private static int etaSeconds(JourneySnapshot journey, TrainSnapshot train, long now,
+                                  TrainPositionSnapshot position) {
+        int timeSeconds = -1;
         try {
             Optional<StopSnapshot> nextStop = journey.nextStop();
             if (nextStop.isPresent()) {
@@ -159,21 +169,44 @@ public final class TrainStatusCollector {
                     ? realtime.arrivalIn(now)
                     : stop.scheduled().arrivalIn(now);
                 if (remaining > 0)
-                    return (int) Math.min(Integer.MAX_VALUE / 2, remaining / 1000L);
+                    timeSeconds = (int) Math.min(86_400L, remaining / 1000L);
             }
-            Optional<StopSnapshot> currentStop = journey.currentStop();
-            if (currentStop.isPresent()) {
-                StopTimes realtime = currentStop.get().realtime();
-                long remaining = realtime != null && realtime.isKnown()
-                    ? realtime.departureIn(now)
-                    : currentStop.get().scheduled().departureIn(now);
-                if (remaining > 0)
-                    return (int) Math.min(Integer.MAX_VALUE / 2, remaining / 1000L);
+            if (timeSeconds < 0) {
+                Optional<StopSnapshot> currentStop = journey.currentStop();
+                if (currentStop.isPresent()) {
+                    StopTimes realtime = currentStop.get().realtime();
+                    long remaining = realtime != null && realtime.isKnown()
+                        ? realtime.departureIn(now)
+                        : currentStop.get().scheduled().departureIn(now);
+                    if (remaining > 0)
+                        timeSeconds = (int) Math.min(86_400L, remaining / 1000L);
+                }
             }
         } catch (RuntimeException ignored) {
-            // CRN 数据不全时忽略，界面显示“—”
+            // CRN 数据不全时忽略
         }
-        return -1;
+
+        int distanceSeconds = distanceEtaSeconds(position);
+        if (timeSeconds < 0)
+            return distanceSeconds;
+        if (distanceSeconds < 0)
+            return timeSeconds;
+        return Math.max(timeSeconds, distanceSeconds);
+    }
+
+    /** 用「剩余距离 ÷ 当前速度」估算到站秒数；列车静止或数据缺失时返回 -1。 */
+    private static int distanceEtaSeconds(TrainPositionSnapshot position) {
+        if (position == null || !position.isMoving())
+            return -1;
+        double distance = position.distanceToNextStop();
+        double speed = Math.abs(position.speed());
+        if (distance <= 0.0 || speed <= 0.001)
+            return -1;
+        // CRN 的速度单位是 格/tick，换算成 格/秒
+        double perSecond = speed * 20.0;
+        if (perSecond < 0.5)
+            return -1;
+        return (int) Math.max(0.0, Math.min(86_400.0, distance / perSecond));
     }
 
     /** 当前正在通过受管站点音箱播放的音频（用于状态页显示）。 */
