@@ -831,7 +831,7 @@ public class BroadcastConsoleScreen extends Screen {
         } else {
             String lastLog = this.broadcastLog.isEmpty() ? "暂无播报记录" : this.broadcastLog.get(0);
             gui.drawString(this.font, fit("最近播报: " + lastLog, infoW), infoX, top + 14, TEXT_DIM, false);
-            gui.drawString(this.font, "滚轮浏览列表 · 单击行查看车次详情", infoX, top + 30, TEXT_DIM, false);
+            gui.drawString(this.font, "滚轮浏览 · 右键车次可广播 / 查看详情", infoX, top + 30, TEXT_DIM, false);
         }
     }
 
@@ -1057,7 +1057,7 @@ public class BroadcastConsoleScreen extends Screen {
         gui.drawString(this.font, fit("线路参考: " + (this.lines.isEmpty() ? "line.txt 未配置" : String.join(" / ",
             this.lines.size() > 4 ? this.lines.subList(0, 4) : this.lines)), DELAY_W - 32),
             x, this.delayDlgY + 146, TEXT_DIM, false);
-        gui.drawString(this.font, fit("原因填写音频键，例如 default_delay（默认原因）", DELAY_W - 32),
+        gui.drawString(this.font, fit("原因填写音频键：default_delay 或 delaytrain", DELAY_W - 32),
             x, this.delayDlgY + 162, TEXT_DIM, false);
         gui.drawString(this.font, fit("线路也可留空，仅播报晚点分钟数与原因", DELAY_W - 32),
             x, this.delayDlgY + 178, TEXT_DIM, false);
