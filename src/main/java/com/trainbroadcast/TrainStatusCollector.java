@@ -35,19 +35,16 @@ public final class TrainStatusCollector {
         List<String> managedStations = CreateStationResolver.collectStationNames(server).stream()
             .filter(station -> station.toLowerCase(Locale.ROOT).contains(filter))
             .toList();
-        if (managedStations.isEmpty())
-            return List.of();
 
         long now = RailwayBackendApi.getCurrentTime();
-        List<Row> rows = new ArrayList<>();
+        List<Row> matched = new ArrayList<>();
+        List<Row> all = new ArrayList<>();
 
         for (TrainSnapshot train : RailwayBackendApi.getAllTrains()) {
             Optional<JourneySnapshot> journeyOpt = RailwayBackendApi.getJourney(train.trainId());
             if (journeyOpt.isEmpty())
                 continue;
             JourneySnapshot journey = journeyOpt.get();
-            if (!relatedToStations(journey, managedStations))
-                continue;
 
             Optional<TrainPositionSnapshot> positionOpt = RailwayBackendApi.getPosition(train.trainId());
             int distance = 0;
@@ -70,8 +67,14 @@ public final class TrainStatusCollector {
             String delayReason = train.primaryDelay()
                 .map(de.mrjulsen.crn.core.delay.DelayInstance::translationKey)
                 .orElse("");
-            rows.add(new Row(name, state, route, eta, delay, distance, anomaly, delayReason));
+            Row row = new Row(name, state, route, eta, delay, distance, anomaly, delayReason);
+            all.add(row);
+            if (!managedStations.isEmpty() && relatedToStations(journey, managedStations))
+                matched.add(row);
         }
+
+        // 主机编号没有匹配到任何站点/列车时回退显示全部列车，避免整页空白
+        List<Row> rows = matched.isEmpty() ? all : matched;
 
         rows.sort((a, b) -> {
             if (a.anomaly() != b.anomaly())
@@ -92,8 +95,10 @@ public final class TrainStatusCollector {
             String name = stop.station().name();
             if (name == null || name.isBlank())
                 continue;
+            String lower = name.toLowerCase(Locale.ROOT);
             for (String managed : managedStations) {
-                if (managed.equalsIgnoreCase(name))
+                String key = managed.toLowerCase(Locale.ROOT);
+                if (key.equals(lower) || lower.contains(key) || key.contains(lower))
                     return true;
             }
         }

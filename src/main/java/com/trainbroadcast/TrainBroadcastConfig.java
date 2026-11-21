@@ -187,7 +187,7 @@ public class TrainBroadcastConfig {
         return switch (type) {
             case APPROACHING        -> ENABLE_APPROACHING.get();
             case ARRIVAL, ARRIVAL_TERMINAL -> ENABLE_ARRIVAL.get();
-            case DEPARTURE          -> ENABLE_DEPARTURE.get();
+            case DEPARTURE, DOOR_CLOSE -> ENABLE_DEPARTURE.get();
             case DELAY_SIGNAL       -> ENABLE_DELAY.get();
             case SIGNAL_WAIT        -> ENABLE_SIGNAL_WAIT.get();
             case SCHEDULE_WAIT      -> ENABLE_SCHEDULE_WAIT.get();

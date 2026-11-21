@@ -16,6 +16,8 @@ public enum AnnouncementType {
     ARRIVAL_TERMINAL(true),
     /** Train has left a station and is heading for the next destination. */
     DEPARTURE(true),
+    /** Doors are about to close (played shortly before the scheduled departure). */
+    DOOR_CLOSE(true),
     /** Train is delayed waiting for a Create train signal. */
     DELAY_SIGNAL(true),
     /** Train is held at a signal for longer than the delay threshold. */

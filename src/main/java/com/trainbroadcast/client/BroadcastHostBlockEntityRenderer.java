@@ -49,11 +49,10 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         var state = be.getBlockState();
         boolean active = state.hasProperty(BroadcastHostBlock.ACTIVE)
             && state.getValue(BroadcastHostBlock.ACTIVE);
-        // 客户端正在播放广播时也点亮，避免方块状态同步延迟导致看不到表
-        if (!active && !AnnouncementSequencer.isPlaying())
-            return;
+        // 客户端正在播放广播时也点亮，避免方块状态同步延迟
+        boolean lit = active || AnnouncementSequencer.isPlaying();
 
-        int lit = Math.max(1, Math.round(simulateLevel() * SEGMENTS));
+        int litSegments = lit ? Math.max(1, Math.round(simulateLevel() * SEGMENTS)) : 0;
         Direction facing = state.getValue(BroadcastHostBlock.FACING);
         float yRot = switch (facing) {
             case EAST -> 90.0F;
@@ -69,10 +68,14 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
         VertexConsumer vc = buffer.getBuffer(RenderType.debugQuads());
         Matrix4f pose = poseStack.last().pose();
+        // 面板外框：让电平表在方块正面一眼可见
+        drawFrame(vc, pose, COLUMNS[0][0] - 0.02F, COLUMNS[1][1] + 0.02F,
+            METER_Y0 - 0.01F, METER_Y0 + SEGMENTS * SEG_PITCH + 0.01F, METER_Z + 0.002F,
+            new int[]{0x55, 0x5B, 0x66, 200});
         // 只画 LED 段：未点亮的段用暗色，点亮段按电平变色。
         for (float[] column : COLUMNS) {
             for (int i = 0; i < SEGMENTS; i++) {
-                int[] color = i < lit ? segmentColor(i) : new int[]{0x18, 0x1B, 0x20, 200};
+                int[] color = i < litSegments ? segmentColor(i) : new int[]{0x2E, 0x32, 0x3A, 220};
                 float y0 = METER_Y0 + i * SEG_PITCH;
                 quad(vc, pose, column[0], column[1], y0, y0 + SEG_HEIGHT, color);
             }
@@ -92,6 +95,16 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     private static void quad(VertexConsumer vc, Matrix4f pose, float x0, float x1,
                              float y0, float y1, int[] c) {
         quadZ(vc, pose, x0, x1, y0, y1, METER_Z, c);
+    }
+
+    /** 画一个 1 像素宽的矩形外框。 */
+    private static void drawFrame(VertexConsumer vc, Matrix4f pose, float x0, float x1,
+                                  float y0, float y1, float z, int[] c) {
+        float t = 0.01F;
+        quadZ(vc, pose, x0, x1, y1 - t, y1, z, c);
+        quadZ(vc, pose, x0, x1, y0, y0 + t, z, c);
+        quadZ(vc, pose, x0, x0 + t, y0, y1, z, c);
+        quadZ(vc, pose, x1 - t, x1, y0, y1, z, c);
     }
 
     private static void quadZ(VertexConsumer vc, Matrix4f pose, float x0, float x1,

@@ -50,9 +50,9 @@ public class BroadcastHostScreen extends Screen {
 
     private enum Tab {
         ALLOCATION("音箱分配"),
+        PLAYBACK("音频播控"),
         TOPOLOGY("拓补图"),
         MIXER("调音台"),
-        MAPPING("音频映射"),
         TRAIN_STATUS("列车状态");
 
         final String title;
@@ -823,16 +823,18 @@ public class BroadcastHostScreen extends Screen {
             }
         }
 
-        if (this.currentTab == Tab.MAPPING && button == 0) {
+        if (this.currentTab == Tab.PLAYBACK) {
             int y = 72;
-            int leftW = (this.width - 60) * 2 / 5;
-            int x2 = 20 + leftW + 10;
+            int leftW = 150;
+            int x1 = 20;
+            int x2 = x1 + leftW + 16;
             int rightW = this.width - x2 - 20;
-            int listY = y + 34;
-            if (mouseX >= x2 + 8 && mouseX <= x2 + rightW - 8
-                    && mouseY >= listY && mouseY < listY + MAPPING_PAGE_SIZE * 12) {
+            int audioY = y + 48;
+            int listY = audioY + 34;
+
+            if (mouseX >= x2 + 8 && mouseX <= x2 + rightW - 8 && mouseY >= listY && mouseY < listY + PRESET_PAGE_SIZE * 12) {
                 int row = ((int) mouseY - listY) / 12;
-                assignMapping(row);
+                selectPreset(row);
                 return true;
             }
         }
@@ -891,9 +893,9 @@ public class BroadcastHostScreen extends Screen {
         int contentHeight = this.height - contentY - 24;
         switch (this.currentTab) {
             case ALLOCATION -> renderPage1(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
+            case PLAYBACK -> renderPage2(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case TOPOLOGY -> renderTopologyPage(gui, contentY, contentHeight, mouseX, mouseY);
             case MIXER -> renderMixerPage(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
-            case MAPPING -> renderMappingPage(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case TRAIN_STATUS -> renderTrainStatusPage(gui, contentY, contentHeight);
         }
 
@@ -1332,7 +1334,7 @@ public class BroadcastHostScreen extends Screen {
 
     private void refreshWidgets() {
         boolean isP1 = this.currentTab == Tab.ALLOCATION;
-        boolean isP2 = false; // 音频播控页已移除
+        boolean isP2 = this.currentTab == Tab.PLAYBACK;
 
         this.topologyRoot = null; // force regeneration of topology tree
 
@@ -1403,39 +1405,6 @@ public class BroadcastHostScreen extends Screen {
             ensureSelectedPreset();
             this.presetPage = clampPage(this.presetPage, this.presetTokens.size(), PRESET_PAGE_SIZE);
             setPager(this.presetPrevBtn, this.presetNextBtn, this.presetPage, this.presetTokens.size(), PRESET_PAGE_SIZE);
-        }
-
-        if (this.currentTab == Tab.MAPPING) {
-            List<String> mappingStations = getFilteredStations();
-            this.mappingStationPage = clampPage(this.mappingStationPage, mappingStations.size(), PAGE_SIZE);
-            int mappingStart = this.mappingStationPage * PAGE_SIZE;
-            for (int i = 0; i < this.mappingStationBtns.size(); i++) {
-                Button button = this.mappingStationBtns.get(i);
-                button.visible = true;
-                int index = mappingStart + i;
-                if (index < mappingStations.size()) {
-                    String station = mappingStations.get(index);
-                    String token = this.stationTokens.get(station);
-                    button.setMessage(Component.literal(
-                        (station.equals(this.mappingStation) ? ">> " : "   ") + station
-                        + (token == null || token.isEmpty() ? "" : "  → " + token)));
-                    button.active = true;
-                } else {
-                    button.setMessage(Component.empty());
-                    button.active = false;
-                }
-            }
-            setPager(this.mappingPrevBtn, this.mappingNextBtn,
-                this.mappingStationPage, mappingStations.size(), PAGE_SIZE);
-
-            this.presetTokens = lookupPresets(this.audioTokens);
-            ensureSelectedPreset();
-            this.mappingPresetPage = clampPage(this.mappingPresetPage, this.presetTokens.size(), MAPPING_PAGE_SIZE);
-            setPager(this.mappingPresetPrevBtn, this.mappingPresetNextBtn,
-                this.mappingPresetPage, this.presetTokens.size(), MAPPING_PAGE_SIZE);
-            this.mappingClearBtn.visible = true;
-            this.mappingClearBtn.active = !this.mappingStation.isEmpty()
-                && this.stationTokens.containsKey(this.mappingStation);
         }
 
         if (this.currentTab == Tab.MIXER && this.mixerPrevBtn != null) {

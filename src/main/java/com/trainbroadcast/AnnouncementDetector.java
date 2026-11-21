@@ -49,6 +49,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
     private static final long ASSUMED_CLIP_TICKS = 30L * 20L;
     /** Monotonic broadcast id shared by every packet of one announcement. */
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1L);
+    /** 在计划发车前多少毫秒播放关门提示。 */
+    private static final long DOOR_CLOSE_LEAD_MS = 10_000L;
 
     private final Map<UUID, TrainState> states = new HashMap<>();
     /** Broadcasts that are still playing, keyed by session id, for late-joiner re-sync. */
@@ -193,6 +195,24 @@ public class AnnouncementDetector implements RailwayBackendListener {
         }
 
         if (!haveSchedule || train.runtime.paused) return;
+
+        // --- Door close (played shortly BEFORE the train departs) ------------
+        if (current != null) {
+            if (!state.doorCloseFired) {
+                long remaining = departureRemainingMs(train);
+                if (remaining >= 0 && remaining <= DOOR_CLOSE_LEAD_MS) {
+                    state.doorCloseFired = true;
+                    AnnouncementContext ctx = AnnouncementContext.builder()
+                        .trainName(trainName).trainId(train.id)
+                        .currentStation(current.name).nextStation(next).terminal(terminal)
+                        .line(lineName).platform(platform)
+                        .build();
+                    announce(server, current.name, AnnouncementType.DOOR_CLOSE, ctx);
+                }
+            }
+        } else {
+            state.doorCloseFired = false;
+        }
 
         // --- Schedule condition dwell / schedule message ----------------------
         Schedule schedule = train.runtime.schedule;
@@ -466,6 +486,28 @@ public class AnnouncementDetector implements RailwayBackendListener {
         return terminal;
     }
 
+    /** 距离计划发车还剩多少毫秒；CRN 数据不可用时返回 -1。 */
+    private static long departureRemainingMs(Train train) {
+        try {
+            if (!RailwayBackendApi.isActive())
+                return -1;
+            var journey = RailwayBackendApi.getJourney(train.id);
+            if (journey.isEmpty())
+                return -1;
+            var stop = journey.get().currentStop();
+            if (stop.isEmpty())
+                return -1;
+            var times = stop.get().realtime();
+            if (times == null || !times.isKnown())
+                times = stop.get().scheduled();
+            if (times == null)
+                return -1;
+            return times.departureIn(RailwayBackendApi.getCurrentTime());
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
     /** 读取 CRN 快照；后端未启用或没跟踪该列车时返回 null。 */
     private static TrainSnapshot crnSnapshot(Train train) {
         if (train == null) return null;
@@ -552,6 +594,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         boolean endOfTracksFired;
         boolean pathLost;
         boolean scheduleCompleteFired;
+        boolean doorCloseFired;
         int scheduleWaitTicks;
         int delayCooldown;
         int signalWaitCooldown = 6000;
