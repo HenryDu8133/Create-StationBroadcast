@@ -25,7 +25,7 @@
     "approaching": true,
     "arrival": false,
     "arrival_terminal": false,
-    "departure": true,
+    "departure": false,
     "door_close": true,
     "delay_signal": true,
     "signal_wait": true,

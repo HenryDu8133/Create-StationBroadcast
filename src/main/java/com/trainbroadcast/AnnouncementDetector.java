@@ -387,6 +387,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
     private void announce(MinecraftServer server, String stationName,
                           AnnouncementType type, AnnouncementContext ctx) {
         if (stationName == null || stationName.isBlank()) return;
+        // 先尊重模板开关：否则“整站录音”的映射分支会绕过 enabled 配置继续播放。
+        if (!TemplateManager.INSTANCE.isEnabled(stationName, type)) return;
 
         // 站点音频映射：值是完整 token（ch-/ja- 开头）时整段替换；
         // 否则视为站码，用它替换模板里的站名占位符，让 {terminal}/{next_station} 能命中音频。
