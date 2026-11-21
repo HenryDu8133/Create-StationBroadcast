@@ -46,8 +46,9 @@ final class DecodedAudioStream {
     /**
      * @param raw         byte source; ownership transfers to the returned stream
      * @param skipSeconds seconds of audio to drop from the front (0 = play all)
+     * @param target      拼接流的目标格式；null 表示用本片段自己的格式
      */
-    static EofTrackingStream open(InputStream raw, float skipSeconds) throws IOException {
+    static EofTrackingStream open(InputStream raw, float skipSeconds, AudioFormat target) throws IOException {
         BufferedInputStream in = new BufferedInputStream(raw, 32768);
         in.mark(32);
         byte[] head = in.readNBytes(12);
@@ -69,6 +70,10 @@ final class DecodedAudioStream {
             LOGGER.debug("TrainBroadcast detected PCM-compatible announcement stream");
             decoded = openPcm(in);
         }
+
+        // 所有片段统一到拼接流的目标格式，否则不同采样率/声道的片段会被按
+        // 第一段的格式解释，表现为变慢、变调或杂音。
+        decoded = FormatConvertingStream.wrap(decoded, target);
 
         if (skipSeconds > 0.0F) {
             AudioFormat fmt = decoded.getFormat();

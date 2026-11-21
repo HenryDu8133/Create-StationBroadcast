@@ -2,12 +2,13 @@ package com.trainbroadcast.client;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import javax.sound.sampled.AudioFormat;
 
 import it.unimi.dsi.fastutil.floats.FloatConsumer;
 
-import net.minecraft.client.sounds.AudioStream;
+import net.minecraft.Util;
 import net.minecraft.client.sounds.FloatSampleSource;
 
 import net.neoforged.api.distmarker.Dist;
@@ -20,6 +21,12 @@ import net.neoforged.api.distmarker.OnlyIn;
  * {@link net.minecraft.client.resources.sounds.SoundInstance} 里依次读取每段音频，
  * 段与段之间不再重建声音实例，因此不会有逐句切换造成的停顿和重复起音。
  *
+ * <p>第一段的格式就是整条流的目标格式；后续片段在打开时会被重采样/声道对齐，
+ * 避免不同采样率的片段被按错误速度播放。
+ *
+ * <p>下一段会在当前段播放期间用 IO 线程预打开，防止切段时阻塞声音线程
+ * （网络流打开时会等待缓冲填充），从而消除段间卡顿。
+ *
  * <p>没有音频来源（或解码失败）的 token 会被直接跳过，不会中断整场播报。
  */
 @OnlyIn(Dist.CLIENT)
@@ -30,37 +37,95 @@ final class ConcatAudioStream implements FloatSampleSource {
     private final AudioFormat format;
 
     private EofTrackingStream current;
-    private int segment;
+    private volatile int segment;
+    private int nextIndex;
     private boolean firstOpened;
+
+    private CompletableFuture<EofTrackingStream> prefetch;
+    private int prefetchIndex = -1;
+
     private volatile boolean eof;
 
     ConcatAudioStream(List<AnnouncementSoundInstance.ClipSource> openers, float firstSkipSeconds) throws IOException {
         this.openers = openers;
         this.firstSkipSeconds = Math.max(0.0F, firstSkipSeconds);
-        this.current = this.openers.isEmpty() ? null : openNext();
-        if (this.current == null)
+
+        Opened opened = openFrom(0, null);
+        if (opened == null)
             throw new IOException("No playable announcement clip");
+        this.current = opened.stream();
+        this.segment = opened.index();
+        this.nextIndex = opened.index() + 1;
+        // 第一段的格式定义整条拼接流的格式，后续片段都要对齐到它。
         this.format = this.current.getFormat();
+        schedulePrefetch();
     }
 
-    /** 打开下一个可播放的片段，跳过没有来源/解不出来的 token。 */
-    private EofTrackingStream openNext() {
-        while (this.segment < this.openers.size()) {
-            int index = this.segment;
-            AnnouncementSoundInstance.ClipSource opener = this.openers.get(index);
-            if (opener != null) {
-                try {
-                    float skip = this.firstOpened ? 0.0F : this.firstSkipSeconds;
-                    EofTrackingStream stream = DecodedAudioStream.open(opener.open(), skip);
-                    this.firstOpened = true;
-                    return stream;
-                } catch (IOException ignored) {
-                    // 单个片段不可用：跳过，继续拼下一段
-                }
+    private record Opened(int index, EofTrackingStream stream) {}
+
+    /** 从 {@code from} 开始找到第一个能打开的片段；目标格式为 null 时使用片段自身格式。 */
+    private Opened openFrom(int from, AudioFormat target) {
+        for (int i = from; i < this.openers.size(); i++) {
+            AnnouncementSoundInstance.ClipSource opener = this.openers.get(i);
+            if (opener == null) continue;
+            try {
+                float skip = this.firstOpened ? 0.0F : this.firstSkipSeconds;
+                EofTrackingStream stream = DecodedAudioStream.open(opener.open(), skip, target);
+                this.firstOpened = true;
+                return new Opened(i, stream);
+            } catch (IOException ignored) {
+                // 单个片段不可用：跳过，继续拼下一段
             }
-            this.segment++;
         }
         return null;
+    }
+
+    /** 在当前片段播放期间，用 IO 线程提前打开下一段。 */
+    private void schedulePrefetch() {
+        int next = this.nextIndex;
+        while (next < this.openers.size() && this.openers.get(next) == null)
+            next++;
+        if (next >= this.openers.size()) {
+            this.prefetchIndex = -1;
+            return;
+        }
+        AnnouncementSoundInstance.ClipSource opener = this.openers.get(next);
+        this.prefetchIndex = next;
+        this.prefetch = CompletableFuture.supplyAsync(() -> {
+            try {
+                return DecodedAudioStream.open(opener.open(), 0.0F, this.format);
+            } catch (IOException e) {
+                return null;
+            }
+        }, Util.ioPool());
+    }
+
+    /** 取下一段：优先用预打开结果，失败时退回同步打开。 */
+    private EofTrackingStream takeNext() {
+        CompletableFuture<EofTrackingStream> future = this.prefetch;
+        int index = this.prefetchIndex;
+        this.prefetch = null;
+        this.prefetchIndex = -1;
+
+        if (future != null) {
+            EofTrackingStream stream = null;
+            try {
+                stream = future.join();
+            } catch (RuntimeException ignored) {
+                // 预打开失败，走同步兜底
+            }
+            if (stream != null && index >= 0) {
+                this.segment = index;
+                this.nextIndex = index + 1;
+                return stream;
+            }
+        }
+
+        Opened opened = openFrom(this.nextIndex, this.format);
+        if (opened == null) return null;
+        this.segment = opened.index();
+        this.nextIndex = opened.index() + 1;
+        return opened.stream();
     }
 
     @Override
@@ -80,8 +145,8 @@ final class ConcatAudioStream implements FloatSampleSource {
                 return true;
 
             stream.close();
-            this.segment++;
-            this.current = openNext();
+            this.current = takeNext();
+            schedulePrefetch();
         }
     }
 
@@ -105,5 +170,19 @@ final class ConcatAudioStream implements FloatSampleSource {
         this.current = null;
         if (stream != null)
             stream.close();
+
+        CompletableFuture<EofTrackingStream> future = this.prefetch;
+        this.prefetch = null;
+        this.prefetchIndex = -1;
+        if (future != null)
+            future.thenAccept(prefetched -> {
+                if (prefetched != null) {
+                    try {
+                        prefetched.close();
+                    } catch (IOException ignored) {
+                        // 关闭失败无需处理
+                    }
+                }
+            });
     }
 }
