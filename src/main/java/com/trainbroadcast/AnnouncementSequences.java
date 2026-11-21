@@ -13,19 +13,24 @@ public final class AnnouncementSequences {
     private AnnouncementSequences() {
     }
 
-    /** 进站预告 (doc 3.1)：ksts + 日文/中文两轨，只播站台信息与终点站，不播线路名。 */
-    public static List<String> approaching(String terminal) {
+    /** 进站预告 (doc 3.1)：ksts + 日文/中文两轨。 */
+    public static List<String> approaching(String platform, String terminal, String lineName) {
         List<String> seq = new ArrayList<>();
         seq.add("ksts");
-        seq.add("ja-fc1");
-        seq.add("ja-fc2");
+        seq.add("ja-jz1");
+        seq.add("ja-" + platform);
+        seq.add("ja-jz2");
         seq.add("ja-" + terminal);
-        seq.add("ja-fc3");
-        seq.add("ch-fc1");
-        seq.add("ch-fc2");
-        seq.add("ch-fc3");
+        seq.add("ja-jz3");
+        seq.add("ja-" + lineName);
+        seq.add("ja-jz4");
+        seq.add("ch-jz1");
         seq.add("ch-" + terminal);
-        seq.add("ch-fc4");
+        seq.add("ch-jz2");
+        seq.add("ch-" + lineName);
+        seq.add("ch-jz3");
+        seq.add("ch-" + platform);
+        seq.add("ch-jz4");
         return seq;
     }
 

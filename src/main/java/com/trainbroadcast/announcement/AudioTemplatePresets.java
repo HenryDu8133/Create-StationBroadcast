@@ -21,7 +21,7 @@ public final class AudioTemplatePresets {
     private static final Pattern DELAY_MIN_JA = Pattern.compile("ja-\\d+min", Pattern.CASE_INSENSITIVE);
     private static final Pattern DELAY_MIN_CH = Pattern.compile("ch-\\d+", Pattern.CASE_INSENSITIVE);
     private static final Set<String> FIXED_CLIPS = Set.of(
-        "ksts", "fc1", "fc2", "fc3", "fc4",
+        "ksts", "fc1", "fc2", "fc3", "fc4", "jz1", "jz2", "jz3", "jz4",
         "zt", "to", "nextsta", "warn", "doorwarn",
         "delay1", "delay2", "delay3", "delay4", "cancel1", "cancel2");
     private static final Set<String> DELAY_REASONS = Set.of(
@@ -38,8 +38,8 @@ public final class AudioTemplatePresets {
         switch (type) {
             case APPROACHING -> {
                 addIfPresent(out, available, "ksts");
-                addApproachingLanguage(out, available, "ja", DESTINATION_JA);
-                addApproachingLanguage(out, available, "ch", DESTINATION_CH);
+                addApproachingLanguage(out, available, "ja", PLATFORM_JA, DESTINATION_JA, LINE_JA);
+                addApproachingLanguage(out, available, "ch", PLATFORM_CH, DESTINATION_CH, LINE_CH);
             }
             case ARRIVAL -> {
                 addIfPresent(out, available, "ksts");
@@ -71,20 +71,23 @@ public final class AudioTemplatePresets {
         return String.join(" ", out);
     }
 
-    /** 进站预告预设：与 all.json 一致，只用 fc/zt，不播线路名。 */
     private static void addApproachingLanguage(List<String> out, Set<String> available, String lang,
-                                                Pattern destination) {
-        addIfPresent(out, available, lang + "-fc1");
-        addIfPresent(out, available, lang + "-zt");
-        addIfPresent(out, available, lang + "-fc2");
+                                                Pattern platform, Pattern destination, Pattern line) {
+        addIfPresent(out, available, lang + "-jz1");
         if ("ch".equals(lang)) {
-            addIfPresent(out, available, lang + "-fc3");
             addDynamicIfAvailable(out, available, lang + "-{terminal}", destination);
-            addIfPresent(out, available, lang + "-fc4");
+            addIfPresent(out, available, lang + "-jz2");
+            addLineIfAvailable(out, available, lang, line);
+            addIfPresent(out, available, lang + "-jz3");
+            addDynamicIfAvailable(out, available, lang + "-{platform}", platform);
         } else {
+            addDynamicIfAvailable(out, available, lang + "-{platform}", platform);
+            addIfPresent(out, available, lang + "-jz2");
             addDynamicIfAvailable(out, available, lang + "-{terminal}", destination);
-            addIfPresent(out, available, lang + "-fc3");
+            addIfPresent(out, available, lang + "-jz3");
+            addLineIfAvailable(out, available, lang, line);
         }
+        addIfPresent(out, available, lang + "-jz4");
     }
 
     private static void addArrivalLanguage(List<String> out, Set<String> available, String lang,
