@@ -19,10 +19,11 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * 服务端 -> 客户端：打开广播控制台并下发该站点的监控数据。
  */
 public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, String chineseName,
-                                         List<String> coveredStations, List<String> presets,
-                                         int speakerCount) implements CustomPacketPayload {
+                                         List<String> coveredStations, List<String> lines,
+                                         List<String> presets, int speakerCount) implements CustomPacketPayload {
 
     private static final int MAX_STATIONS = 512;
+    private static final int MAX_LINES = 128;
     private static final int MAX_PRESETS = 4096;
 
     public static final Type<BroadcastConsoleOpenPacket> TYPE =
@@ -33,6 +34,7 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
 
     public BroadcastConsoleOpenPacket {
         coveredStations = List.copyOf(coveredStations);
+        lines = List.copyOf(lines);
         presets = List.copyOf(presets);
     }
 
@@ -43,6 +45,9 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
         buf.writeVarInt(packet.coveredStations().size());
         for (String station : packet.coveredStations())
             buf.writeUtf(safe(station, 128), 128);
+        buf.writeVarInt(packet.lines().size());
+        for (String line : packet.lines())
+            buf.writeUtf(safe(line, 128), 128);
         buf.writeVarInt(packet.presets().size());
         for (String token : packet.presets())
             buf.writeUtf(safe(token, 256), 256);
@@ -63,11 +68,15 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
         List<String> stations = new ArrayList<>(stationCount);
         for (int i = 0; i < stationCount; i++)
             stations.add(buf.readUtf(128));
+        int lineCount = readCount(buf, MAX_LINES, "line");
+        List<String> lines = new ArrayList<>(lineCount);
+        for (int i = 0; i < lineCount; i++)
+            lines.add(buf.readUtf(128));
         int presetCount = readCount(buf, MAX_PRESETS, "preset");
         List<String> presets = new ArrayList<>(presetCount);
         for (int i = 0; i < presetCount; i++)
             presets.add(buf.readUtf(256));
-        return new BroadcastConsoleOpenPacket(pos, stationId, chineseName, stations, presets, buf.readVarInt());
+        return new BroadcastConsoleOpenPacket(pos, stationId, chineseName, stations, lines, presets, buf.readVarInt());
     }
 
     private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {

@@ -1,0 +1,96 @@
+package com.trainbroadcast;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+
+import com.trainbroadcast.announcement.RemoteAudioIndexManager;
+import com.trainbroadcast.block.SpeakerBlockEntity;
+import com.trainbroadcast.network.PlayAnnouncementPacket;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * 控制台手动播报的公共派发逻辑：把一组 token 推给指定站点的音箱，
+ * 并向音箱覆盖范围内的在线玩家下发空间音频包。
+ */
+public final class ConsoleAnnouncementDispatcher {
+
+    private static final AtomicLong NEXT_SESSION = new AtomicLong(2_000_000_000L);
+
+    /** @return 实际触发的音箱数量；0 表示没有可用音箱或音频缺失。 */
+    public static int play(ServerPlayer operator, List<String> stations, List<String> tokens, String title) {
+        if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty())
+            return 0;
+        if (!(operator.level() instanceof ServerLevel level))
+            return 0;
+
+        Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new LinkedHashMap<>();
+        RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
+            audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
+        if (audioSources.isEmpty()) {
+            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                "远端音频索引里没有找到对应音频，请先同步音频库"), true);
+            return 0;
+        }
+
+        List<SpeakerBlockEntity> speakers = new ArrayList<>();
+        for (String station : stations) {
+            for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(station)) {
+                if (!speakers.contains(speaker))
+                    speakers.add(speaker);
+            }
+        }
+        if (speakers.isEmpty()) {
+            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                "当前站点没有在线音箱，无法播放"), true);
+            return 0;
+        }
+
+        float master = BroadcastHostRegistry.masterVolumeFor(level, stations.get(0));
+        float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
+        long session = NEXT_SESSION.incrementAndGet();
+        long startTime = System.currentTimeMillis();
+        for (SpeakerBlockEntity speaker : speakers) {
+            speaker.triggerPlaying();
+            speaker.setActivePlayback(session, tokens, title, audioSources, startTime,
+                baseVolume * speaker.getVolume());
+        }
+
+        int listeners = 0;
+        for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
+            SpeakerBlockEntity nearest = null;
+            float nearestFactor = 0.0F;
+            for (SpeakerBlockEntity speaker : speakers) {
+                if (speaker.getLevel() != player.level())
+                    continue;
+                float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
+                if (factor > nearestFactor) {
+                    nearest = speaker;
+                    nearestFactor = factor;
+                }
+            }
+            if (nearest == null)
+                continue;
+            BlockPos pos = nearest.getBlockPos();
+            PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
+                session, tokens, title,
+                baseVolume * nearest.getVolume() * nearestFactor,
+                TrainBroadcastConfig.PITCH.get().floatValue(),
+                true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));
+            listeners++;
+        }
+
+        BroadcastLog.add(title + "（" + speakers.size() + " 个音箱 / " + listeners + " 位听众）");
+        return speakers.size();
+    }
+
+    private ConsoleAnnouncementDispatcher() {
+    }
+}

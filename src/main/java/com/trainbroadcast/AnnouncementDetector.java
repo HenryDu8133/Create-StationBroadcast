@@ -500,7 +500,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
     }
 
     /** 把模板里的站名占位符替换成配置的站码（如有）。 */
-    private static AnnouncementContext withAudioCodes(AnnouncementContext ctx) {
+    public static AnnouncementContext withAudioCodes(AnnouncementContext ctx) {
         AnnouncementContext.Builder builder = ctx.copy();
         for (String key : new String[]{"current_station", "next_station", "terminal"})
             builder.put(key, audioCode(ctx.get(key)));

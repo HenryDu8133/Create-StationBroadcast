@@ -10,6 +10,7 @@ import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.CreateStationResolver;
 import com.trainbroadcast.ModBlocks;
 import com.trainbroadcast.SpeakerRegistry;
+import com.trainbroadcast.StationDirectory;
 import com.trainbroadcast.announcement.RemoteAudioIndexManager;
 import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 import com.trainbroadcast.network.BroadcastConsoleOpenPacket;
@@ -103,21 +104,22 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
         if (chineseName.isEmpty() && profile != null && profile.chineseName != null)
             chineseName = profile.chineseName;
 
-        List<String> covered = relatedStations(player, stationId);
+        List<String> covered = coveredStations(player.server, stationId);
         if (covered.isEmpty() && profile != null && profile.selectedStations != null)
             covered = List.copyOf(profile.selectedStations);
 
         PacketDistributor.sendToPlayer(player, new BroadcastConsoleOpenPacket(
-            pos, stationId, chineseName, covered, presetTokens(), speakerCount(player, covered)));
+            pos, stationId, chineseName, covered, StationDirectory.lineDisplayNames(),
+            presetTokens(), speakerCount(player, covered)));
     }
 
     /** 该站点编号管理下的所有 Create 车站名（忽略大小写包含匹配）。 */
-    private static List<String> relatedStations(ServerPlayer player, String stationId) {
-        if (stationId == null || stationId.isBlank())
+    public static List<String> coveredStations(net.minecraft.server.MinecraftServer server, String stationId) {
+        if (server == null || stationId == null || stationId.isBlank())
             return List.of();
         String filter = stationId.toLowerCase(Locale.ROOT);
         List<String> result = new ArrayList<>();
-        for (String station : CreateStationResolver.collectStationNames(player.server)) {
+        for (String station : CreateStationResolver.collectStationNames(server)) {
             if (station != null && station.toLowerCase(Locale.ROOT).contains(filter))
                 result.add(station);
         }

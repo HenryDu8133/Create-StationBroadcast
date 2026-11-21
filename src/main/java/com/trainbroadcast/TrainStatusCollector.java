@@ -77,16 +77,25 @@ public final class TrainStatusCollector {
                 .orElse("");
 
             String category = train.hasCategory() ? text(train.category().name()) : "";
-            String line = train.line() == null ? "" : text(train.line().nameOr(""));
-            String fromStation = train.currentStation() == null ? "" : text(train.currentStation().displayName());
-            String toStation = train.nextStation() == null ? "" : text(train.nextStation().displayName());
-            String terminal = text(train.destinationText());
+            String crnLine = train.line() == null ? "" : text(train.line().nameOr(""));
+            String rawCurrent = train.currentStation() == null ? "" : text(train.currentStation().displayName());
+            String rawNext = train.nextStation() == null ? "" : text(train.nextStation().displayName());
+            String rawTerminal = text(train.destinationText());
+            List<String> stopNames = new ArrayList<>();
+            for (StopSnapshot stop : journey.stops()) {
+                if (stop.station() != null && stop.station().displayName() != null)
+                    stopNames.add(stop.station().displayName());
+            }
+            String detectedLine = StationDirectory.resolveLineName(stopNames);
+            String line = detectedLine.isEmpty() ? crnLine : detectedLine;
+            String fromStation = StationDirectory.chineseName(rawCurrent);
+            String toStation = StationDirectory.chineseName(rawNext);
+            String terminal = StationDirectory.chineseName(rawTerminal);
             de.mrjulsen.crn.api.core.ref.StationRef platformRef = train.nextStation();
-            if ((platformRef == null || !platformRef.hasPlatform())
-                    && train.liveState() == LiveTrainState.AT_STATION)
-                platformRef = train.currentStation();
-            String platform = platformRef != null && platformRef.hasPlatform()
-                ? text(platformRef.platform()) : "";
+            String platformSource = !rawNext.isBlank() ? rawNext : rawCurrent;
+            String platform = StationDirectory.platformFor(platformSource);
+            if (platform.isEmpty() && platformRef != null && platformRef.hasPlatform())
+                platform = text(platformRef.platform());
             String arrivalClock = clock(journey, now, true);
             String departureClock = clock(journey, now, false);
             String changeNote = changeNote(train);
