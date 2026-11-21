@@ -74,7 +74,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         String trainName = train.trainName();
 
         String lineName = train.hasLine() ? train.line().nameOr("") : "";
-        String platform = crnPlatform(train);
+        String platform = platformFor(next != null && !next.isEmpty() ? next : terminal);
 
         AnnouncementContext ctx = AnnouncementContext.builder()
             .trainName(trainName).trainId(train.trainId())
@@ -123,7 +123,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
         // 渲染出来的 "ja-"、"ch-" 这类空 token 在音频库里不存在，所以不播。
         TrainSnapshot crn = crnSnapshot(train);
         String lineName = crn != null && crn.hasLine() ? crn.line().nameOr("") : "";
-        String platform = crnPlatform(crn);
         if (crn != null && crn.destination() != null && crn.destination().isKnown()) {
             String destName = crn.destination().name();
             if (destName != null && !destName.isBlank())
@@ -147,6 +146,10 @@ public class AnnouncementDetector implements RailwayBackendListener {
                     next = nextName;
             }
         }
+        // 站台号从站点编号推断（CK-03 → 3）；进站预告用目的地，其余用当前站
+        String platformStation = current != null ? current.name
+            : destination != null ? destination.name : terminal;
+        String platform = platformFor(platformStation);
 
         // --- Derailment -------------------------------------------------------
         if (train.derailed != state.wasDerailed) {
@@ -291,7 +294,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
                 .currentStation(from).nextStation(next).terminal(terminal)
-                .line(lineName).platform(platform)
+                .line(lineName).platform(platformFor(from))
                 .build();
             announce(server, from, AnnouncementType.DEPARTURE, ctx);
             StationUplinkManager.reportEvent(from, "departing", trainName);
@@ -512,22 +515,16 @@ public class AnnouncementDetector implements RailwayBackendListener {
         }
     }
 
-    /** 站台号：优先当前停靠站，否则下一站；与参考实现一致，取数字并兜底 1。 */
-    private static String crnPlatform(TrainSnapshot snap) {
-        if (snap == null) return "1";
-        String p = platformOf(snap.currentStation());
-        if (!p.isEmpty()) return p;
-        p = platformOf(snap.nextStation());
-        if (!p.isEmpty()) return p;
-        return "1";
-    }
-
-    private static String platformOf(StationRef ref) {
-        if (ref == null || !ref.hasPlatform()) return "";
-        String p = ref.platform();
-        if (p == null) return "";
-        String digits = p.replaceAll("[^0-9]", "");
-        return digits;
+    /** 站台号：从站点编号里取最后一段数字（CK-03 → 3，CK-03-HC-01 → 1）；取不到时用 1。 */
+    private static String platformFor(String stationName) {
+        if (stationName == null || stationName.isBlank())
+            return "1";
+        java.util.regex.Matcher matcher =
+            java.util.regex.Pattern.compile("(\\d+)(?!.*\\d)").matcher(stationName);
+        if (!matcher.find())
+            return "1";
+        String digits = matcher.group(1).replaceFirst("^0+(?!$)", "");
+        return digits.isEmpty() ? "1" : digits;
     }
 
     // ------------------------------------------------------------------
