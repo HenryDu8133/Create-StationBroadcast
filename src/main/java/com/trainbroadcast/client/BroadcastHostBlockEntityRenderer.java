@@ -29,14 +29,13 @@ import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
- * 广播主机正面屏幕 + 顶部调音台电平。
- *
- * <p>正面的深色屏 / 文字 / 指示灯用自带白色贴图 + 实体渲染类型绘制，
- * 不依赖 {@code debugQuads}，因此在光影/着色器环境下也能正常显示；
- * 四个朝向都按世界坐标直接计算，不会出现“背面朝外看不见”的问题。
+ * 广播主机：正面显示屏 + 顶部共用大电平表 + 凸起指示灯。
  *
  * <p>模型正面并不在方块中心：朝北/朝西时面板在 0.5/16 处，朝南/朝东时
- * 模型旋转 180° 后落在 15.5/16 处，所以面板坐标必须按朝向分别取。
+ * 模型旋转 180° 后落在 15.5/16 处，所以所有面板坐标必须按朝向分别取。
+ *
+ * <p>发光效果用 {@code entityTranslucentEmissive} 在每颗灯珠外围叠一圈
+ * 半透明同色光晕（核心用不透明色块），看起来有“亮起来”的感觉。
  */
 @OnlyIn(Dist.CLIENT)
 public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<BroadcastHostBlockEntity> {
@@ -54,18 +53,18 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     private static final float PANEL_Y0 = 1.1F / 16.0F;
     private static final float PANEL_Y1 = 5.0F / 16.0F;
 
-    /** 屏幕文字区域（左/右锚点由朝向决定）。 */
+    /** 屏幕文字：字号是原来的一半，可放 4 行。 */
     private static final float TEXT_U0 = 2.45F / 16.0F;
     private static final float TEXT_U1 = 10.15F / 16.0F;
-    private static final float TEXT_Y = 4.8F / 16.0F;
-    /** 每个字体像素对应的方块尺寸。 */
-    private static final float TEXT_SCALE = 1.0F / 96.0F;
+    private static final float TEXT_Y = 4.75F / 16.0F;
+    private static final float TEXT_SCALE = 1.0F / 192.0F;
+    private static final float TEXT_LINE_PITCH = 9.0F;
 
-    /** 播放指示灯。 */
-    private static final float LAMP_U0 = 9.55F / 16.0F;
-    private static final float LAMP_U1 = 9.95F / 16.0F;
-    private static final float LAMP_Y0 = 4.45F / 16.0F;
-    private static final float LAMP_Y1 = 4.85F / 16.0F;
+    /** 凸起指示灯（屏幕左上角）。 */
+    private static final float LAMP_U0 = 1.3F / 16.0F;
+    private static final float LAMP_U1 = 1.95F / 16.0F;
+    private static final float LAMP_Y0 = 4.9F / 16.0F;
+    private static final float LAMP_Y1 = 5.55F / 16.0F;
 
     /** 右侧双列 LED 电平柱。 */
     private static final int SEGMENTS = 12;
@@ -77,21 +76,19 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         {12.5F / 16.0F, 13.3F / 16.0F}
     };
 
-    /** 顶部调音台：4 条通道（3 个分路 + 1 个总输出）的 LED 电平条。 */
-    private static final float[][] TOP_CHANNELS = {
-        {2.75F / 16.0F, 3.25F / 16.0F},
-        {5.75F / 16.0F, 6.25F / 16.0F},
-        {8.75F / 16.0F, 9.25F / 16.0F},
-        {12.625F / 16.0F, 13.375F / 16.0F}
-    };
-    private static final float TOP_Y = 6.52F / 16.0F;
-    private static final float TOP_Z0 = 5.55F / 16.0F;
-    private static final float TOP_Z1 = 6.95F / 16.0F;
-    private static final int TOP_SEGMENTS = 8;
+    /** 顶部共用电平表（横贯整机的一条长表）。 */
+    private static final int TOP_SEGMENTS = 32;
+    private static final float TOP_METER_X0 = 1.6F / 16.0F;
+    private static final float TOP_METER_X1 = 14.4F / 16.0F;
+    private static final float TOP_METER_Z0 = 1.7F / 16.0F;
+    private static final float TOP_METER_Z1 = 3.9F / 16.0F;
+    private static final float TOP_METER_Y = 6.56F / 16.0F;
 
     private static final int TEXT_MAIN = 0xFFE7B0;
     private static final int TEXT_LIVE = 0x7CF08C;
     private static final int TEXT_IDLE = 0x8A939E;
+    private static final int TEXT_TIME = 0x9FD8FF;
+    private static final int TEXT_DIM = 0x9AA6B2;
 
     public BroadcastHostBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -108,70 +105,95 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
         float master = Math.max(0.0F, Math.min(2.0F, be.getMasterVolume()));
         float level = lit ? Math.min(1.0F, simulateLevel() * Math.max(0.05F, master)) : 0.0F;
-        double time = (System.currentTimeMillis() % 60_000L) / 1000.0;
         Direction facing = state.getValue(BroadcastHostBlock.FACING);
 
         VertexConsumer vc = buffer.getBuffer(RenderType.entitySolid(PANEL_TEXTURE));
+        VertexConsumer glow = buffer.getBuffer(RenderType.entityTranslucentEmissive(PANEL_TEXTURE));
         Matrix4f pose = poseStack.last().pose();
 
         // 正面深色显示屏
         faceQuad(vc, pose, facing, PANEL_U0, PANEL_U1, PANEL_Y0, PANEL_Y1, 0.0010F,
-            new int[]{0x08, 0x0A, 0x0E, 240});
-        // 屏内顶部高光条，让屏幕有“亮着”的感觉
+            new int[]{0x08, 0x0A, 0x0E, 255});
+        // 屏内顶部高光，让屏幕有“亮着”的感觉
         faceQuad(vc, pose, facing, PANEL_U0, PANEL_U1, PANEL_Y1 - 0.06F / 16.0F, PANEL_Y1,
-            0.0016F, new int[]{0x1B, 0x26, 0x30, 240});
+            0.0016F, new int[]{0x1B, 0x26, 0x30, 255});
 
-        // 播放指示灯
-        int[] lamp = lit
-            ? new int[]{0x50, 0xE8, 0x80, 255}
-            : new int[]{0x3A, 0x18, 0x18, 230};
-        faceQuad(vc, pose, facing, LAMP_U0, LAMP_U1, LAMP_Y0, LAMP_Y1, 0.0045F, lamp);
+        // 凸起指示灯：深色底座 + 发光灯芯 + 光晕
+        int[] lampColor = lit
+            ? new int[]{0x46, 0xF0, 0x76}
+            : new int[]{0x55, 0x22, 0x22};
+        frontBox(vc, pose, facing, LAMP_U0, LAMP_U1, LAMP_Y0, LAMP_Y1, 0.0010F, 0.0090F,
+            new int[]{0x18, 0x1B, 0x20, 255});
+        frontBox(vc, pose, facing, LAMP_U0 + 0.12F / 16.0F, LAMP_U1 - 0.12F / 16.0F,
+            LAMP_Y0 + 0.12F / 16.0F, LAMP_Y1 - 0.12F / 16.0F, 0.0090F, 0.0190F, lampColor);
+        if (lit)
+            faceGlow(glow, pose, facing, LAMP_U0 + 0.02F / 16.0F, LAMP_U1 - 0.02F / 16.0F,
+                LAMP_Y0 + 0.02F / 16.0F, LAMP_Y1 - 0.02F / 16.0F, 0.0175F, lampColor);
 
-        // 右侧双列 LED 电平柱
+        // 右侧双列 LED 电平柱（核心 + 光晕）
+        int litSeg = litSegments(level);
         for (float[] column : COLUMNS) {
             for (int i = 0; i < SEGMENTS; i++) {
-                int[] color = i < litSegments(level)
-                    ? segmentColor(i)
-                    : new int[]{0x2E, 0x32, 0x3A, 225};
                 float y0 = METER_Y0 + i * SEG_PITCH;
-                faceQuad(vc, pose, facing, column[0], column[1], y0, y0 + SEG_HEIGHT, 0.0035F, color);
+                if (i < litSeg) {
+                    int[] color = segmentColor(i);
+                    faceGlow(glow, pose, facing, column[0] - 0.10F / 16.0F, column[1] + 0.10F / 16.0F,
+                        y0 - 0.05F / 16.0F, y0 + SEG_HEIGHT + 0.05F / 16.0F, 0.0030F, color);
+                    faceQuad(vc, pose, facing, column[0], column[1], y0, y0 + SEG_HEIGHT, 0.0035F, color);
+                } else {
+                    faceQuad(vc, pose, facing, column[0], column[1], y0, y0 + SEG_HEIGHT, 0.0035F,
+                        new int[]{0x24, 0x29, 0x31, 255});
+                }
             }
         }
 
-        // 顶部调音台：每条通道一组 LED 电平条（不播报时只显示暗格）
-        for (int channel = 0; channel < TOP_CHANNELS.length; channel++) {
-            float channelLevel = lit
-                ? Math.max(0.0F, Math.min(1.0F, level * (0.72F + 0.28F
-                    * (float) Math.sin(time * (2.1 + channel * 0.7) + channel * 1.9))))
-                : 0.0F;
-            int litSeg = Math.round(channelLevel * TOP_SEGMENTS);
-            float[] column = TOP_CHANNELS[channel];
-            for (int i = 0; i < TOP_SEGMENTS; i++) {
-                float z0 = TOP_Z0 + i * ((TOP_Z1 - TOP_Z0) / TOP_SEGMENTS);
-                float z1 = z0 + ((TOP_Z1 - TOP_Z0) / TOP_SEGMENTS) * 0.72F;
-                int[] color = i < litSeg ? topColor(i) : new int[]{0x1E, 0x22, 0x28, 235};
-                topQuad(vc, pose, column[0], column[1], z0, z1, color);
+        // 顶部共用大电平表
+        float segWidth = (TOP_METER_X1 - TOP_METER_X0) / TOP_SEGMENTS;
+        int topLit = Math.round(level * TOP_SEGMENTS);
+        for (int i = 0; i < TOP_SEGMENTS; i++) {
+            float x0 = TOP_METER_X0 + i * segWidth;
+            float x1 = x0 + segWidth * 0.72F;
+            if (i < topLit) {
+                int[] color = topColor(i);
+                topGlow(glow, pose, x0 - 0.04F / 16.0F, x0 + segWidth * 0.80F,
+                    TOP_METER_Z0 - 0.10F / 16.0F, TOP_METER_Z1 + 0.06F / 16.0F, color);
+                topQuad(vc, pose, x0, x1, TOP_METER_Z0, TOP_METER_Z1, TOP_METER_Y, color);
+            } else {
+                topQuad(vc, pose, x0, x1, TOP_METER_Z0, TOP_METER_Z1, TOP_METER_Y,
+                    new int[]{0x24, 0x29, 0x31, 255});
             }
         }
 
-        // 屏上文字（站名 + 状态）
         drawPanelText(be, poseStack, buffer, facing, lit);
     }
 
-    /** 在正面屏幕上绘制两行文字：站点名 / 播放状态。 */
+    /** 屏幕文字：站点名 / 状态 / 时间 / 正在播放的内容。 */
     private static void drawPanelText(BroadcastHostBlockEntity be, PoseStack poseStack,
                                       MultiBufferSource buffer, Direction facing, boolean lit) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.font == null)
             return;
-        List<String> lines = new ArrayList<>(2);
+
         String site = be.getChineseName();
         if (site == null || site.isBlank())
             site = be.getStationId();
         if (site == null || site.isBlank())
             site = "未绑定";
+
+        String token = lit ? AnnouncementSequencer.getCurrentToken() : "";
+        if (token == null || token.isBlank())
+            token = "—";
+
+        List<String> lines = new ArrayList<>(4);
+        List<Integer> colors = new ArrayList<>(4);
         lines.add(site);
+        colors.add(TEXT_MAIN);
         lines.add(lit ? "播放中" : "待机");
+        colors.add(lit ? TEXT_LIVE : TEXT_IDLE);
+        lines.add(timeText(be));
+        colors.add(TEXT_TIME);
+        lines.add("> " + token);
+        colors.add(TEXT_DIM);
 
         poseStack.pushPose();
         float offset = 0.0018F;
@@ -194,12 +216,22 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
         Font font = mc.font;
         for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
-            int color = i == 0 ? TEXT_MAIN : (lit ? TEXT_LIVE : TEXT_IDLE);
-            font.drawInBatch(line, 0.0F, i * 10.0F, color, false,
+            font.drawInBatch(lines.get(i), 0.0F, i * TEXT_LINE_PITCH, colors.get(i), false,
                 poseStack.last().pose(), buffer, Font.DisplayMode.NORMAL, 0, 0xF000F0);
         }
         poseStack.popPose();
+    }
+
+    /** 游戏内时间 HH:mm（0 tick = 06:00）。 */
+    private static String timeText(BroadcastHostBlockEntity be) {
+        var level = be.getLevel();
+        if (level == null)
+            return "--:--";
+        long dayTime = Math.floorMod(level.getDayTime(), 24_000L);
+        int totalMinutes = (int) (dayTime * 24L * 60L / 24_000L);
+        int hours = (totalMinutes / 60 + 6) % 24;
+        int minutes = totalMinutes % 60;
+        return String.format("%02d:%02d", hours, minutes);
     }
 
     private static int litSegments(float level) {
@@ -215,6 +247,12 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
      */
     private static void faceQuad(VertexConsumer vc, Matrix4f pose, Direction facing,
                                  float u0, float u1, float y0, float y1, float offset, int[] c) {
+        faceQuad(vc, pose, facing, u0, u1, y0, y1, offset, c, c.length > 3 ? c[3] : 255);
+    }
+
+    private static void faceQuad(VertexConsumer vc, Matrix4f pose, Direction facing,
+                                 float u0, float u1, float y0, float y1, float offset,
+                                 int[] c, int alpha) {
         float x0, x1, z0, z1;
         boolean alongX;
         switch (facing) {
@@ -246,77 +284,130 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
         if (alongX) {
             float x = x0;
-            addVertex(vc, pose, x, y0, z0, c);
-            addVertex(vc, pose, x, y1, z0, c);
-            addVertex(vc, pose, x, y1, z1, c);
-            addVertex(vc, pose, x, y0, z1, c);
-            // 反面
-            addVertex(vc, pose, x, y0, z1, c);
-            addVertex(vc, pose, x, y1, z1, c);
-            addVertex(vc, pose, x, y1, z0, c);
-            addVertex(vc, pose, x, y0, z0, c);
+            addVertex(vc, pose, x, y0, z0, c, alpha);
+            addVertex(vc, pose, x, y1, z0, c, alpha);
+            addVertex(vc, pose, x, y1, z1, c, alpha);
+            addVertex(vc, pose, x, y0, z1, c, alpha);
+            addVertex(vc, pose, x, y0, z1, c, alpha);
+            addVertex(vc, pose, x, y1, z1, c, alpha);
+            addVertex(vc, pose, x, y1, z0, c, alpha);
+            addVertex(vc, pose, x, y0, z0, c, alpha);
         } else {
             float z = z0;
-            addVertex(vc, pose, x0, y0, z, c);
-            addVertex(vc, pose, x0, y1, z, c);
-            addVertex(vc, pose, x1, y1, z, c);
-            addVertex(vc, pose, x1, y0, z, c);
-            // 反面
-            addVertex(vc, pose, x1, y0, z, c);
-            addVertex(vc, pose, x1, y1, z, c);
-            addVertex(vc, pose, x0, y1, z, c);
-            addVertex(vc, pose, x0, y0, z, c);
+            addVertex(vc, pose, x0, y0, z, c, alpha);
+            addVertex(vc, pose, x0, y1, z, c, alpha);
+            addVertex(vc, pose, x1, y1, z, c, alpha);
+            addVertex(vc, pose, x1, y0, z, c, alpha);
+            addVertex(vc, pose, x1, y0, z, c, alpha);
+            addVertex(vc, pose, x1, y1, z, c, alpha);
+            addVertex(vc, pose, x0, y1, z, c, alpha);
+            addVertex(vc, pose, x0, y0, z, c, alpha);
         }
+    }
+
+    /** 半透明发光光晕（比灯珠本身略大，形成亮边）。 */
+    private static void faceGlow(VertexConsumer glow, Matrix4f pose, Direction facing,
+                                 float u0, float u1, float y0, float y1, float offset, int[] c) {
+        faceQuad(glow, pose, facing, u0, u1, y0, y1, offset, c, 115);
+    }
+
+    /** 正面凸起的小方块（指示灯用）：外侧正面 + 四个侧面。 */
+    private static void frontBox(VertexConsumer vc, Matrix4f pose, Direction facing,
+                                 float u0, float u1, float y0, float y1,
+                                 float dIn, float dOut, int[] c) {
+        float[] a0y0i = frontPoint(facing, u0, y0, dIn);
+        float[] a0y1i = frontPoint(facing, u0, y1, dIn);
+        float[] a1y0i = frontPoint(facing, u1, y0, dIn);
+        float[] a1y1i = frontPoint(facing, u1, y1, dIn);
+        float[] a0y0o = frontPoint(facing, u0, y0, dOut);
+        float[] a0y1o = frontPoint(facing, u0, y1, dOut);
+        float[] a1y0o = frontPoint(facing, u1, y0, dOut);
+        float[] a1y1o = frontPoint(facing, u1, y1, dOut);
+
+        panelQuad(vc, pose, a0y0o, a0y1o, a1y1o, a1y0o, c);   // 正面
+        panelQuad(vc, pose, a0y1i, a1y1i, a1y1o, a0y1o, c);   // 顶面
+        panelQuad(vc, pose, a0y0o, a1y0o, a1y0i, a0y0i, c);   // 底面
+        panelQuad(vc, pose, a0y0i, a0y1i, a0y1o, a0y0o, c);   // 左侧
+        panelQuad(vc, pose, a1y0o, a1y1o, a1y1i, a1y0i, c);   // 右侧
+    }
+
+    private static float[] frontPoint(Direction facing, float a, float y, float depth) {
+        return switch (facing) {
+            case SOUTH -> new float[]{1.0F - a, y, FRONT_MAX + depth};
+            case EAST -> new float[]{FRONT_MAX + depth, y, a};
+            case WEST -> new float[]{FRONT_MIN - depth, y, 1.0F - a};
+            default -> new float[]{a, y, FRONT_MIN - depth};
+        };
+    }
+
+    private static void panelQuad(VertexConsumer vc, Matrix4f pose,
+                                  float[] p0, float[] p1, float[] p2, float[] p3, int[] c) {
+        int alpha = c.length > 3 ? c[3] : 255;
+        addVertex(vc, pose, p0[0], p0[1], p0[2], c, alpha);
+        addVertex(vc, pose, p1[0], p1[1], p1[2], c, alpha);
+        addVertex(vc, pose, p2[0], p2[1], p2[2], c, alpha);
+        addVertex(vc, pose, p3[0], p3[1], p3[2], c, alpha);
+        addVertex(vc, pose, p3[0], p3[1], p3[2], c, alpha);
+        addVertex(vc, pose, p2[0], p2[1], p2[2], c, alpha);
+        addVertex(vc, pose, p1[0], p1[1], p1[2], c, alpha);
+        addVertex(vc, pose, p0[0], p0[1], p0[2], c, alpha);
     }
 
     /** 顶部平面上的矩形（法线朝上）。 */
     private static void topQuad(VertexConsumer vc, Matrix4f pose,
-                                float x0, float x1, float z0, float z1, int[] c) {
-        float y = TOP_Y;
-        addVertexUp(vc, pose, x0, y, z0, c);
-        addVertexUp(vc, pose, x0, y, z1, c);
-        addVertexUp(vc, pose, x1, y, z1, c);
-        addVertexUp(vc, pose, x1, y, z0, c);
-        // 反面（避免某些视角被背面剔除）
-        addVertexUp(vc, pose, x1, y, z0, c);
-        addVertexUp(vc, pose, x1, y, z1, c);
-        addVertexUp(vc, pose, x0, y, z1, c);
-        addVertexUp(vc, pose, x0, y, z0, c);
+                                float x0, float x1, float z0, float z1, float y, int[] c) {
+        int alpha = c.length > 3 ? c[3] : 255;
+        addVertexUp(vc, pose, x0, y, z0, c, alpha);
+        addVertexUp(vc, pose, x0, y, z1, c, alpha);
+        addVertexUp(vc, pose, x1, y, z1, c, alpha);
+        addVertexUp(vc, pose, x1, y, z0, c, alpha);
+        addVertexUp(vc, pose, x1, y, z0, c, alpha);
+        addVertexUp(vc, pose, x1, y, z1, c, alpha);
+        addVertexUp(vc, pose, x0, y, z1, c, alpha);
+        addVertexUp(vc, pose, x0, y, z0, c, alpha);
     }
 
-    private static void addVertex(VertexConsumer vc, Matrix4f pose, float x, float y, float z, int[] c) {
+    private static void topGlow(VertexConsumer glow, Matrix4f pose,
+                                float x0, float x1, float z0, float z1, int[] c) {
+        topQuad(glow, pose, x0, x1, z0, z1, TOP_METER_Y - 0.0002F, c);
+    }
+
+    private static void addVertex(VertexConsumer vc, Matrix4f pose, float x, float y, float z,
+                                  int[] c, int alpha) {
         vc.addVertex(pose, x, y, z)
-            .setColor(c[0], c[1], c[2], c[3])
+            .setColor(c[0], c[1], c[2], alpha)
             .setUv(0.5F, 0.5F)
             .setOverlay(OverlayTexture.NO_OVERLAY)
             .setLight(0xF000F0)
             .setNormal(0.0F, 0.0F, -1.0F);
     }
 
-    private static void addVertexUp(VertexConsumer vc, Matrix4f pose, float x, float y, float z, int[] c) {
+    private static void addVertexUp(VertexConsumer vc, Matrix4f pose, float x, float y, float z,
+                                    int[] c, int alpha) {
         vc.addVertex(pose, x, y, z)
-            .setColor(c[0], c[1], c[2], c[3])
+            .setColor(c[0], c[1], c[2], alpha)
             .setUv(0.5F, 0.5F)
             .setOverlay(OverlayTexture.NO_OVERLAY)
             .setLight(0xF000F0)
             .setNormal(0.0F, 1.0F, 0.0F);
     }
 
+    /** 正面电平柱配色（更亮的荧光色）。 */
     private static int[] segmentColor(int index) {
         if (index >= SEGMENTS - 2)
-            return new int[]{0xE0, 0x50, 0x50, 235};
+            return new int[]{0xFF, 0x45, 0x3A};
         if (index >= SEGMENTS - 5)
-            return new int[]{0xE0, 0xC0, 0x40, 235};
-        return new int[]{0x3F, 0xBF, 0x6F, 235};
+            return new int[]{0xFF, 0xD1, 0x3A};
+        return new int[]{0x2F, 0xF0, 0x5F};
     }
 
-    /** 顶部通道电平条配色（绿 → 黄 → 红）。 */
+    /** 顶部共用大电平表配色。 */
     private static int[] topColor(int index) {
-        if (index >= TOP_SEGMENTS - 1)
-            return new int[]{0xE0, 0x50, 0x50, 235};
         if (index >= TOP_SEGMENTS - 3)
-            return new int[]{0xE0, 0xC0, 0x40, 235};
-        return new int[]{0x3F, 0xBF, 0x6F, 235};
+            return new int[]{0xFF, 0x45, 0x3A};
+        if (index >= TOP_SEGMENTS - 8)
+            return new int[]{0xFF, 0xD1, 0x3A};
+        return new int[]{0x2F, 0xF0, 0x5F};
     }
 
     /** 多段正弦模拟电平，0~1。 */
