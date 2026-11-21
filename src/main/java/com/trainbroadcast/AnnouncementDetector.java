@@ -259,7 +259,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 // 正常停站等发车时间不算“时刻表等待”：只有已经错过计划发车时间
                 // （或时刻表根本没有发车时间）时才播，避免在关门前后误播 schwait。
                 long remaining = departureRemainingMs(train);
-                boolean overdue = remaining < 0;
+                // -1 表示拿不到发车时间，不能据此判定为“等待”
+                boolean overdue = remaining < -1000L;
                 if (overdue && !state.scheduleWaitFired && threshold > 0
                         && state.scheduleWaitTicks >= threshold) {
                     state.scheduleWaitFired = true;

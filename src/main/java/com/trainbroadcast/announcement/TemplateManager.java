@@ -296,7 +296,6 @@ public class TemplateManager {
         String cur = ctx.get("current_station");
         String next = ctx.get("next_station");
         String term = ctx.get("terminal");
-        String platform = ctx.get("platform");
         String line = ctx.get("line");
         String reason = ctx.get("delay_reason");
         int delayMins;
@@ -304,7 +303,7 @@ public class TemplateManager {
         catch (NumberFormatException e) { delayMins = 1; }
 
         return switch (type) {
-            case APPROACHING     -> com.trainbroadcast.AnnouncementSequences.approaching(platform, term, line);
+            case APPROACHING     -> com.trainbroadcast.AnnouncementSequences.approaching(term);
             case ARRIVAL         -> com.trainbroadcast.AnnouncementSequences.arrival(cur.isEmpty() ? term : cur, next);
             case ARRIVAL_TERMINAL-> com.trainbroadcast.AnnouncementSequences.arrivalTerminal(term.isEmpty() ? cur : term);
             case DEPARTURE       -> com.trainbroadcast.AnnouncementSequences.departure(cur, next.isEmpty() ? term : next);
