@@ -43,6 +43,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
+    /** 晚点原因的候选 token，只有音频库里存在对应 ch-/ja- 音频时才会出现在界面上。 */
+    private static final List<String> DELAY_REASON_TOKENS = List.of(
+        "default_delay", "delaytrain", "prev", "prio", "signal",
+        "track", "staff", "ops", "special", "oos");
+
     public BroadcastConsoleBlock(Properties properties) {
         super(properties);
         registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
@@ -114,7 +119,34 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
 
         PacketDistributor.sendToPlayer(player, new BroadcastConsoleOpenPacket(
             pos, stationId, chineseName, covered, StationDirectory.lineDisplayNames(),
-            presetTokens(), beepTokens(), speakerCount(player, covered)));
+            presetTokens(), beepTokens(), delayReasons(), platforms(covered),
+            speakerCount(player, covered)));
+    }
+
+    /** 音频库里确实存在 ch-/ja- 音频的晚点原因。 */
+    private static List<String> delayReasons() {
+        List<String> result = new ArrayList<>();
+        for (String reason : DELAY_REASON_TOKENS) {
+            if (!RemoteAudioIndexManager.clipsForTokens(List.of("ch-" + reason, "ja-" + reason)).isEmpty())
+                result.add(reason);
+        }
+        return List.copyOf(result);
+    }
+
+    /** 本站已配置的站台号：取覆盖站点编号的最后数字，按数值升序。 */
+    private static List<String> platforms(List<String> coveredStations) {
+        java.util.TreeSet<Integer> values = new java.util.TreeSet<>();
+        for (String station : coveredStations) {
+            String platform = StationDirectory.platformFor(station);
+            if (platform.isEmpty())
+                continue;
+            try {
+                values.add(Integer.parseInt(platform));
+            } catch (NumberFormatException ignored) {
+                // 非数字站台号忽略
+            }
+        }
+        return values.stream().map(String::valueOf).toList();
     }
 
     /** 该站点编号管理下的所有 Create 车站名（忽略大小写包含匹配）。 */

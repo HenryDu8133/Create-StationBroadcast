@@ -178,9 +178,11 @@ public class BroadcastConsoleScreen extends Screen {
     private int delayPlatformSel;
     private String delayReason = "default_delay";
     private int delayLineScroll;
+    private List<String> delayReasons = List.of();
+    private List<String> platforms = List.of();
 
     private static final int DELAY_W = 420;
-    private static final int DELAY_H = 250;
+    private static final int DELAY_H = 300;
 
     public BroadcastConsoleScreen(BroadcastConsoleOpenPacket packet) {
         super(Component.literal("全自动铁路客运广播系统"));
@@ -207,7 +209,15 @@ public class BroadcastConsoleScreen extends Screen {
         this.lines = packet.lines();
         this.presets = packet.presets();
         this.beepTokens = packet.beepTokens();
+        this.delayReasons = packet.delayReasons();
+        this.platforms = packet.platforms();
         this.speakerCount = packet.speakerCount();
+        if (this.delayReasons.isEmpty())
+            this.delayReason = "";
+        else if (!this.delayReasons.contains(this.delayReason))
+            this.delayReason = this.delayReasons.get(0);
+        if (!this.platforms.contains(String.valueOf(this.delayPlatformSel)))
+            this.delayPlatformSel = 0;
         if (this.selectedBeep >= this.beepTokens.size())
             this.selectedBeep = -1;
         this.chosenStations.retainAll(this.coveredStations);
@@ -317,7 +327,7 @@ public class BroadcastConsoleScreen extends Screen {
 
         this.delayDlgX = (this.width - DELAY_W) / 2;
         this.delayDlgY = (this.height - DELAY_H) / 2;
-        this.delayMinutesBox = new EditBox(this.font, this.delayDlgX + 204, this.delayDlgY + 158, 100, 18,
+        this.delayMinutesBox = new EditBox(this.font, this.delayDlgX + 204, this.delayDlgY + 204, 100, 18,
             Component.literal("晚点时间"));
         this.delayMinutesBox.setMaxLength(3);
         this.delayMinutesBox.setValue("5");
@@ -500,7 +510,7 @@ public class BroadcastConsoleScreen extends Screen {
         this.delayDialogOpen = true;
         this.delayLineSel = 0;
         this.delayPlatformSel = 0;
-        this.delayReason = "default_delay";
+        this.delayReason = this.delayReasons.isEmpty() ? "" : this.delayReasons.get(0);
         this.delayLineScroll = 0;
         if (this.delayMinutesBox != null)
             this.delayMinutesBox.setValue("5");
@@ -509,13 +519,8 @@ public class BroadcastConsoleScreen extends Screen {
             int lineIndex = this.lines.indexOf(row.line());
             if (lineIndex >= 0)
                 this.delayLineSel = lineIndex + 1;
-            try {
-                int platform = Integer.parseInt(row.platform());
-                if (platform >= 1 && platform <= 6)
-                    this.delayPlatformSel = platform;
-            } catch (NumberFormatException ignored) {
-                // 没有数字站台时保持不指定
-            }
+            if (this.platforms.contains(row.platform()))
+                this.delayPlatformSel = Integer.parseInt(row.platform());
         }
         refreshWidgets();
     }
@@ -652,19 +657,18 @@ public class BroadcastConsoleScreen extends Screen {
             }
             return true;
         }
-        for (int platform = 1; platform <= 6; platform++) {
-            if (inside(mouseX, mouseY, delayPlatformX(platform), delayPlatformY(platform), 34, 18)) {
-                this.delayPlatformSel = this.delayPlatformSel == platform ? 0 : platform;
+        for (int i = 0; i < this.platforms.size(); i++) {
+            if (inside(mouseX, mouseY, delayPlatformX(i), delayPlatformY(i), 34, 18)) {
+                int value = Integer.parseInt(this.platforms.get(i));
+                this.delayPlatformSel = this.delayPlatformSel == value ? 0 : value;
                 return true;
             }
         }
-        if (inside(mouseX, mouseY, this.delayDlgX + 204, this.delayDlgY + 100, 176, 16)) {
-            this.delayReason = "default_delay";
-            return true;
-        }
-        if (inside(mouseX, mouseY, this.delayDlgX + 204, this.delayDlgY + 118, 176, 16)) {
-            this.delayReason = "delaytrain";
-            return true;
+        for (int i = 0; i < this.delayReasons.size(); i++) {
+            if (inside(mouseX, mouseY, delayReasonX(i), delayReasonY(i), 84, 16)) {
+                this.delayReason = this.delayReasons.get(i);
+                return true;
+            }
         }
         return false;
     }
@@ -690,12 +694,20 @@ public class BroadcastConsoleScreen extends Screen {
         return Math.max(0, this.lines.size() + 1 - visible);
     }
 
-    private int delayPlatformX(int platform) {
-        return this.delayDlgX + 204 + ((platform - 1) % 4) * 37;
+    private int delayPlatformX(int index) {
+        return this.delayDlgX + 204 + (index % 4) * 37;
     }
 
-    private int delayPlatformY(int platform) {
-        return this.delayDlgY + 38 + ((platform - 1) / 4) * 22;
+    private int delayPlatformY(int index) {
+        return this.delayDlgY + 38 + (index / 4) * 22;
+    }
+
+    private int delayReasonX(int index) {
+        return this.delayDlgX + 204 + (index % 2) * 88;
+    }
+
+    private int delayReasonY(int index) {
+        return this.delayDlgY + 100 + (index / 2) * 17;
     }
 
     private int bcListH() {
@@ -1214,10 +1226,12 @@ public class BroadcastConsoleScreen extends Screen {
 
         int rightX = this.delayDlgX + 204;
         gui.drawString(this.font, "涉及站台", rightX, this.delayDlgY + 20, TEXT, false);
-        for (int platform = 1; platform <= 6; platform++) {
-            int px = delayPlatformX(platform);
-            int py = delayPlatformY(platform);
-            boolean selected = platform == this.delayPlatformSel;
+        if (this.platforms.isEmpty())
+            gui.drawString(this.font, "未配置站台", rightX, this.delayDlgY + 42, TEXT_DIM, false);
+        for (int i = 0; i < this.platforms.size() && i < 8; i++) {
+            int px = delayPlatformX(i);
+            int py = delayPlatformY(i);
+            boolean selected = Integer.parseInt(this.platforms.get(i)) == this.delayPlatformSel;
             int face = selected ? ACCENT_BLUE : 0xFFFFFFFF;
             int border = selected ? ACCENT_BLUE : WIN_BORDER;
             gui.fill(px, py, px + 34, py + 18, face);
@@ -1225,24 +1239,45 @@ public class BroadcastConsoleScreen extends Screen {
             gui.fill(px, py + 17, px + 34, py + 18, border);
             gui.fill(px, py, px + 1, py + 18, border);
             gui.fill(px + 33, py, px + 34, py + 18, border);
-            drawCentered(gui, String.valueOf(platform), px + 17, py + 5,
+            drawCentered(gui, this.platforms.get(i), px + 17, py + 5,
                 selected ? 0xFFFFFFFF : TEXT);
         }
 
         gui.drawString(this.font, "晚点原因", rightX, this.delayDlgY + 84, TEXT, false);
-        drawDelayReason(gui, rightX, this.delayDlgY + 100, "默认原因", "default_delay");
-        drawDelayReason(gui, rightX, this.delayDlgY + 118, "列车晚点", "delaytrain");
-        gui.drawString(this.font, "晚点时间(分钟)", rightX, this.delayDlgY + 144, TEXT, false);
+        if (this.delayReasons.isEmpty())
+            gui.drawString(this.font, "音频库未同步", rightX, this.delayDlgY + 100, TEXT_DIM, false);
+        for (int i = 0; i < this.delayReasons.size(); i++) {
+            String key = this.delayReasons.get(i);
+            int rx = delayReasonX(i);
+            int ry = delayReasonY(i);
+            boolean selected = key.equals(this.delayReason);
+            int border = selected ? ACCENT_BLUE : WIN_BORDER;
+            gui.fill(rx, ry, rx + 84, ry + 16, selected ? ROW_SELECT : 0xFFFFFFFF);
+            gui.fill(rx, ry, rx + 84, ry + 1, border);
+            gui.fill(rx, ry + 15, rx + 84, ry + 16, border);
+            gui.fill(rx, ry, rx + 1, ry + 16, border);
+            gui.fill(rx + 83, ry, rx + 84, ry + 16, border);
+            gui.drawString(this.font, fit(delayReasonLabel(key), 72), rx + 6, ry + 4,
+                selected ? TEXT_BLUE : TEXT, false);
+        }
+        gui.drawString(this.font, "晚点时间(分钟)", rightX, this.delayDlgY + 190, TEXT, false);
     }
 
-    private void drawDelayReason(GuiGraphics gui, int x, int y, String label, String key) {
-        boolean selected = key.equals(this.delayReason);
-        gui.fill(x, y, x + 176, y + 16, selected ? ROW_SELECT : 0xFFFFFFFF);
-        gui.fill(x, y, x + 176, y + 1, WIN_BORDER);
-        gui.fill(x, y + 15, x + 176, y + 16, WIN_BORDER);
-        gui.fill(x, y, x + 1, y + 16, WIN_BORDER);
-        gui.fill(x + 175, y, x + 176, y + 16, WIN_BORDER);
-        gui.drawString(this.font, label, x + 8, y + 4, selected ? TEXT_BLUE : TEXT, false);
+    /** 晚点原因 token → 界面中文名。 */
+    private static String delayReasonLabel(String key) {
+        return switch (key) {
+            case "default_delay" -> "其他原因";
+            case "delaytrain" -> "列车晚点";
+            case "prev" -> "前车晚点";
+            case "prio" -> "优先待避";
+            case "signal" -> "红灯信号";
+            case "track" -> "线路故障";
+            case "staff" -> "人员不足";
+            case "ops" -> "运营调整";
+            case "special" -> "特殊列车";
+            case "oos" -> "列车停运";
+            default -> key;
+        };
     }
 
     private void drawDetail(GuiGraphics gui) {
