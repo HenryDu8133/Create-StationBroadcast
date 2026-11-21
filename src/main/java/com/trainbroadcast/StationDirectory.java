@@ -73,6 +73,9 @@ public final class StationDirectory {
         ensureLoaded();
         String code = stationCode(stationName);
         if (!code.isEmpty()) {
+            String remote = RemoteNameMapManager.stationChineseName(code);
+            if (remote != null && !remote.isBlank())
+                return remote;
             String mapped = stationNames.get(code.toLowerCase(Locale.ROOT));
             if (mapped != null && !mapped.isBlank())
                 return mapped;
@@ -96,6 +99,9 @@ public final class StationDirectory {
         if (prefix == null || prefix.isBlank())
             return "";
         ensureLoaded();
+        String remote = RemoteNameMapManager.lineChineseName(prefix);
+        if (remote != null && !remote.isBlank())
+            return remote;
         return lineNames.getOrDefault(prefix.toLowerCase(Locale.ROOT), "");
     }
 
@@ -105,13 +111,22 @@ public final class StationDirectory {
         if (code.isEmpty())
             return "";
         ensureLoaded();
+        String remote = RemoteNameMapManager.lineChineseName(code);
+        if (remote != null && !remote.isBlank())
+            return remote;
         return lineNames.getOrDefault(code.toLowerCase(Locale.ROOT), "");
     }
 
-    /** line.txt 里配置的全部线路名（去重、排序），供晚点广播下拉使用。 */
+    /** line.txt / LineNam.txt 里配置的全部线路名（去重、排序），供晚点广播下拉使用。 */
     public static List<String> lineDisplayNames() {
         ensureLoaded();
-        return lineDisplayNames;
+        List<String> names = new ArrayList<>(lineDisplayNames);
+        for (String name : RemoteNameMapManager.lineChineseNames()) {
+            if (!names.contains(name))
+                names.add(name);
+        }
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        return List.copyOf(names);
     }
 
     /**
@@ -158,8 +173,8 @@ public final class StationDirectory {
             return;
         lastCheck = now;
 
-        List<Path> stationFiles = candidates("list.txt");
-        List<Path> lineFiles = candidates("line.txt");
+        List<Path> stationFiles = candidates("StaNam.txt", "list.txt");
+        List<Path> lineFiles = candidates("LineNam.txt", "line.txt");
         long stamp = 0L;
         for (Path path : stationFiles)
             stamp = Math.max(stamp, lastModified(path));
@@ -188,13 +203,15 @@ public final class StationDirectory {
         LOGGER.debug("Loaded station directory: stations={} lines={}", stationNames.size(), lineNames.size());
     }
 
-    private static List<Path> candidates(String fileName) {
+    private static List<Path> candidates(String... fileNames) {
         List<Path> result = new ArrayList<>();
         Path configBase = FMLPaths.CONFIGDIR.get().resolve(TrainBroadcast.MODID);
-        addIfExists(result, configBase.resolve(fileName));
-        addIfExists(result, configBase.resolve("Configuration").resolve(fileName));
-        addIfExists(result, FMLPaths.GAMEDIR.get().resolve("Configuration").resolve(fileName));
-        addIfExists(result, FMLPaths.GAMEDIR.get().resolve(fileName));
+        for (String fileName : fileNames) {
+            addIfExists(result, configBase.resolve(fileName));
+            addIfExists(result, configBase.resolve("Configuration").resolve(fileName));
+            addIfExists(result, FMLPaths.GAMEDIR.get().resolve("Configuration").resolve(fileName));
+            addIfExists(result, FMLPaths.GAMEDIR.get().resolve(fileName));
+        }
         return result;
     }
 
@@ -221,28 +238,43 @@ public final class StationDirectory {
                 if (split < 0)
                     continue;
                 String left = line.substring(0, split).trim();
-                String right = line.substring(split).replaceFirst("^[=:|：\\s]+", "").trim();
-                if (left.isEmpty())
+                String right = firstField(line.substring(split).replaceFirst("^[=:|：\\s]+", ""));
+                if (left.isEmpty() || right.isEmpty())
                     continue;
                 // 音频映射（CK-01==ch-CK-01.wav,...）没有中文名，跳过
                 if (!lineFile && (right.contains(".wav") || right.startsWith("ch-") || right.startsWith("en-")))
-                    right = "";
+                    continue;
                 for (String token : left.split("[,/，、\\s]+")) {
                     String key = token.trim();
                     if (key.isEmpty())
                         continue;
                     if (lineFile) {
                         String prefix = key.contains("-") ? key.substring(0, key.indexOf('-')) : key;
-                        if (!prefix.isEmpty() && !right.isEmpty())
-                            out.put(prefix.toLowerCase(Locale.ROOT), right);
-                    } else if (!right.isEmpty()) {
-                        out.put(key.toLowerCase(Locale.ROOT), right);
+                        if (!prefix.isEmpty())
+                            out.putIfAbsent(prefix.toLowerCase(Locale.ROOT), right);
+                    } else {
+                        out.putIfAbsent(key.toLowerCase(Locale.ROOT), right);
                     }
                 }
             }
         } catch (IOException e) {
             LOGGER.debug("Failed to read station directory file {}", path, e);
         }
+    }
+
+    /**
+     * 取名称字段：兼容 CODE==中文==英文、CODE==中文|英文、CODE,中文,英文 等写法，
+     * 统一返回第一部分（中文名）。
+     */
+    private static String firstField(String value) {
+        String rest = value == null ? "" : value.trim();
+        int cut = rest.length();
+        for (String sep : new String[]{"==", "|", ",", "\t"}) {
+            int idx = rest.indexOf(sep);
+            if (idx >= 0 && idx < cut)
+                cut = idx;
+        }
+        return rest.substring(0, cut).trim();
     }
 
     /** 返回分隔符的结束位置；优先识别 ==，其次 = : ： | Tab，最后退回首个空格。 */

@@ -11,6 +11,7 @@ import com.trainbroadcast.CreateStationResolver;
 import com.trainbroadcast.ModBlocks;
 import com.trainbroadcast.SpeakerRegistry;
 import com.trainbroadcast.StationDirectory;
+import com.trainbroadcast.RemoteNameMapManager;
 import com.trainbroadcast.announcement.RemoteAudioIndexManager;
 import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 import com.trainbroadcast.network.BroadcastConsoleOpenPacket;
@@ -103,6 +104,9 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
             stationId.isEmpty() ? null : BroadcastHostProfileManager.INSTANCE.getProfile(stationId);
         if (chineseName.isEmpty() && profile != null && profile.chineseName != null)
             chineseName = profile.chineseName;
+        String remoteBase = profile != null && profile.sourceUrl != null && !profile.sourceUrl.isBlank()
+            ? profile.sourceUrl : RemoteAudioIndexManager.sourceUrl();
+        RemoteNameMapManager.requestRefresh(remoteBase);
 
         List<String> covered = coveredStations(player.server, stationId);
         if (covered.isEmpty() && profile != null && profile.selectedStations != null)

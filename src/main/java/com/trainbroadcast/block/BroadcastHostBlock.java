@@ -5,6 +5,7 @@ import com.mojang.logging.LogUtils;
 import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.CreateStationResolver;
 import com.trainbroadcast.ModBlocks;
+import com.trainbroadcast.RemoteNameMapManager;
 import com.trainbroadcast.SpeakerRegistry;
 import com.trainbroadcast.announcement.RemoteAudioIndexManager;
 import com.trainbroadcast.network.BroadcastHostOpenPacket;
@@ -134,6 +135,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         }
         LOGGER.debug("Opening broadcast host at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
             pos, hostStationId, hostChineseName, sourceUrl, selectedStations.size(), selectedPresetToken);
+        RemoteNameMapManager.requestRefresh(sourceUrl);
         
         var entries = SpeakerRegistry.getLoadedSpeakers(serverPlayer.server).stream()
             .map(be -> new BroadcastHostOpenPacket.SpeakerEntry(
