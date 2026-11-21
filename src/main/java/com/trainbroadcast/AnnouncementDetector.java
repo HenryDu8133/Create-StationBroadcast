@@ -320,7 +320,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
         if (current != null && state.arrivedStation == null) {
             state.arrivedStation = current.name;
             state.arrivedAtTick = server.getTickCount();
-            state.approachedStation = null;
+            // 不要在这里清空 approachedStation：列车停站/刚起步时导航终点仍是本站，
+            // 清空后进站预告会在关门前后再次触发，播出“站台…线路名…线路名”。
             StationUplinkManager.reportEvent(current.name, "arrived", trainName);
         }
 

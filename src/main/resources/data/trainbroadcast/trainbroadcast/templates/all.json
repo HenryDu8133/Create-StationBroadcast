@@ -9,7 +9,7 @@
   "arrival": "ksts | ja-zt ja-{line} ja-{terminal} ja-to[has_next] ja-nextsta ja-{next_station}[/] ja-warn | ch-zt ch-{line} ch-to ch-{terminal}[has_next] ch-nextsta ch-{next_station}[/] ch-warn",
   "arrival_terminal": "ksts | ja-zt ja-{line} ja-{terminal} ja-warn | ch-zt ch-{line} ch-to ch-{terminal} ch-warn",
   "departure": "ja-fc1 ja-zt ja-fc2 ja-{terminal} ja-fc3[has_next] ja-nextsta ja-{next_station}[/] | ch-fc1 ch-zt ch-fc2 ch-fc3 ch-{terminal}[has_next] ch-nextsta ch-{next_station}[/]",
-  "door_close": "",
+  "door_close": "doorwarn",
 
   "delay_signal": "ksts | ja-delay1 ja-{line} ja-{delay_reason} ja-delay2 ja-{delay_minutes}min ja-delay3 | ch-delay1 ch-{line} ch-delay2 ch-{delay_reason} ch-delay3 ch-{delay_minutes} ch-delay4",
   "signal_wait": "ja-signal | ch-signal",
