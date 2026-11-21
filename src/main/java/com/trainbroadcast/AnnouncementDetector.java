@@ -75,7 +75,14 @@ public class AnnouncementDetector implements RailwayBackendListener {
         String next = train.nextStation() != null ? train.nextStation().name() : terminal;
         String trainName = train.trainName();
 
-        String lineName = train.hasLine() ? train.line().nameOr("") : "";
+        // {line} 统一取站码首段（CE-01 → CE），取不到时再用 CRN 线路名
+        String codeSource = next != null && !next.isBlank() ? next : terminal;
+        String lineName = "";
+        int dash = codeSource == null ? -1 : codeSource.indexOf('-');
+        if (dash > 0)
+            lineName = codeSource.substring(0, dash);
+        if (lineName.isBlank() && train.hasLine())
+            lineName = train.line().nameOr("");
         String platform = platformFor(next != null && !next.isEmpty() ? next : terminal);
 
         AnnouncementContext ctx = AnnouncementContext.builder()
