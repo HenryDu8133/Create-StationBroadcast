@@ -40,6 +40,24 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         {12.5F / 16.0F, 13.3F / 16.0F}
     };
 
+    // 正面左侧：一条细电平条 + 右侧小块动态屏 + 指示灯
+    private static final float PANEL_X0 = 4.55F / 16.0F;
+    private static final float PANEL_X1 = 9.45F / 16.0F;
+    private static final float PANEL_Y0 = 1.55F / 16.0F;
+    private static final float PANEL_Y1 = 4.45F / 16.0F;
+    private static final float BAR_X0 = 4.75F / 16.0F;
+    private static final float BAR_X1 = 5.05F / 16.0F;
+    private static final float BAR_Y0 = 1.7F / 16.0F;
+    private static final float BAR_Y1 = 4.3F / 16.0F;
+    private static final float SCR_X0 = 5.3F / 16.0F;
+    private static final float SCR_X1 = 9.3F / 16.0F;
+    private static final float SCR_Y0 = 1.7F / 16.0F;
+    private static final float SCR_Y1 = 4.3F / 16.0F;
+    private static final float LAMP_X0 = 9.6F / 16.0F;
+    private static final float LAMP_X1 = 9.9F / 16.0F;
+    private static final float LAMP_Y0 = 4.5F / 16.0F;
+    private static final float LAMP_Y1 = 4.8F / 16.0F;
+
     public BroadcastHostBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
 
@@ -68,6 +86,51 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
         VertexConsumer vc = buffer.getBuffer(RenderType.debugQuads());
         Matrix4f pose = poseStack.last().pose();
+
+        // ---- 正面左侧：细电平条 + 动态小屏 + 指示灯 --------------------
+        float master = Math.max(0.0F, Math.min(2.0F, be.getMasterVolume()));
+        float level = lit ? Math.min(1.0F, simulateLevel() * Math.max(0.05F, master)) : 0.0F;
+        double time = (System.currentTimeMillis() % 60_000L) / 1000.0;
+
+        // 面板底
+        quadZ(vc, pose, PANEL_X0, PANEL_X1, PANEL_Y0, PANEL_Y1, 0.454F,
+            new int[]{0x08, 0x0A, 0x0E, 240});
+
+        // 一条细电平条（根据总输出变化）
+        int thinSegments = 16;
+        float thinHeight = (BAR_Y1 - BAR_Y0) / thinSegments;
+        int thinLit = Math.round(level * thinSegments);
+        for (int i = 0; i < thinSegments; i++) {
+            float y0 = BAR_Y0 + i * thinHeight;
+            int[] color = i < thinLit
+                ? thinColor(i, thinSegments)
+                : new int[]{0x1A, 0x1D, 0x22, 200};
+            quadZ(vc, pose, BAR_X0, BAR_X1, y0, y0 + thinHeight * 0.78F, 0.450F, color);
+        }
+
+        // 小屏：动态频谱
+        quadZ(vc, pose, SCR_X0, SCR_X1, SCR_Y0, SCR_Y1, 0.452F,
+            new int[]{0x05, 0x12, 0x16, 255});
+        int bars = 4;
+        float gap = 0.45F / 16.0F;
+        float barWidth = (SCR_X1 - SCR_X0 - gap * (bars + 1)) / bars;
+        for (int b = 0; b < bars; b++) {
+            double wave = 0.42
+                + 0.30 * Math.sin(time * (2.4 + b * 0.6) + b * 1.7)
+                + 0.16 * Math.sin(time * (7.1 + b * 0.9) + b * 0.9);
+            float height = (SCR_Y1 - SCR_Y0) * (float) Math.max(0.02, Math.min(1.0, wave * level));
+            float x0 = SCR_X0 + gap + b * (barWidth + gap);
+            quadZ(vc, pose, x0, x0 + barWidth, SCR_Y0, SCR_Y0 + height, 0.449F,
+                new int[]{0x2E, 0xC8, 0xC8, 235});
+        }
+
+        // 播放指示灯
+        int[] lamp = lit
+            ? new int[]{0x50, 0xE8, 0x80, 255}
+            : new int[]{0x3A, 0x18, 0x18, 220};
+        quadZ(vc, pose, LAMP_X0, LAMP_X1, LAMP_Y0, LAMP_Y1, 0.448F, lamp);
+
+        // ---- 右侧双列 LED 电平柱 ----------------------------------------
         // 面板外框：让电平表在方块正面一眼可见
         drawFrame(vc, pose, COLUMNS[0][0] - 0.02F, COLUMNS[1][1] + 0.02F,
             METER_Y0 - 0.01F, METER_Y0 + SEGMENTS * SEG_PITCH + 0.01F, METER_Z + 0.002F,
@@ -88,6 +151,15 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         if (index >= SEGMENTS - 2)
             return new int[]{0xE0, 0x50, 0x50, 235};
         if (index >= SEGMENTS - 5)
+            return new int[]{0xE0, 0xC0, 0x40, 235};
+        return new int[]{0x3F, 0xBF, 0x6F, 235};
+    }
+
+    /** 正面细电平条的配色（绿 → 黄 → 红）。 */
+    private static int[] thinColor(int index, int segments) {
+        if (index >= segments - 2)
+            return new int[]{0xE0, 0x50, 0x50, 235};
+        if (index >= segments - 5)
             return new int[]{0xE0, 0xC0, 0x40, 235};
         return new int[]{0x3F, 0xBF, 0x6F, 235};
     }

@@ -659,6 +659,11 @@ public class BroadcastHostScreen extends Screen {
         float volume = MixerChannelStrip.faderToVolume(strip.value());
         if (strip.isMaster()) {
             this.masterVolume = volume;
+            // 同步到本地方块实体，让主机正面的电平表立即跟随总输出变化
+            if (net.minecraft.client.Minecraft.getInstance().level != null
+                    && net.minecraft.client.Minecraft.getInstance().level.getBlockEntity(this.hostPos)
+                        instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity hostBe)
+                hostBe.setMasterVolume(volume);
             PacketDistributor.sendToServer(new BroadcastHostSetVolumePacket(this.hostPos, null, volume));
         } else if (!strip.group().isEmpty()) {
             // 分区推子：整组音箱一起调整

@@ -354,44 +354,6 @@
     },
     {
       "from": [
-        4.5,
-        1.5,
-        0.25
-      ],
-      "to": [
-        9.5,
-        4.5,
-        0.5
-      ],
-      "faces": {
-        "north": {
-          "texture": "#screen",
-          "uv": [
-            0,
-            4,
-            16,
-            12
-          ]
-        },
-        "east": {
-          "texture": "#dark"
-        },
-        "south": {
-          "texture": "#dark"
-        },
-        "west": {
-          "texture": "#dark"
-        },
-        "up": {
-          "texture": "#dark"
-        },
-        "down": {
-          "texture": "#dark"
-        }
-      }
-    },
-    {
-      "from": [
         4.75,
         0.5,
         0.25
