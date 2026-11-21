@@ -5,13 +5,13 @@
   "_comment3": "| 分隔中日两条语言轨道；每段内裸站名/裸数字会自动补 ja-/ch- 前缀",
   "_comment4": "缺失 token 由客户端跳过，不会中断整段播报",
 
-  "approaching": "ksts | ja-fc1 ja-zt ja-fc2 ja-{terminal} ja-fc3 | ch-fc1 ch-zt ch-fc2 ch-fc3 ch-{terminal} ch-fc4",
+  "approaching": "ksts | ja-jz1 ja-{platform} ja-jz2 ja-{terminal} ja-jz3 ja-{line} ja-jz4 | ch-jz1 ch-{terminal} ch-jz2 ch-{line} ch-jz3 ch-{platform} ch-jz4",
   "arrival": "ksts | ja-zt ja-{line} ja-{terminal} ja-to[has_next] ja-nextsta ja-{next_station}[/] ja-warn | ch-zt ch-{line} ch-to ch-{terminal}[has_next] ch-nextsta ch-{next_station}[/] ch-warn",
   "arrival_terminal": "ksts | ja-zt ja-{line} ja-{terminal} ja-warn | ch-zt ch-{line} ch-to ch-{terminal} ch-warn",
   "departure": "ja-fc1 ja-zt ja-fc2 ja-{terminal} ja-fc3[has_next] ja-nextsta ja-{next_station}[/] | ch-fc1 ch-zt ch-fc2 ch-fc3 ch-{terminal}[has_next] ch-nextsta ch-{next_station}[/]",
-  "door_close": "fc1 | ja-doorwarn | ch-doorwarn",
+  "door_close": "doorwarn",
 
-  "delay_signal": "ksts | ja-delay1 ja-{line} ja-{delay_reason} ja-delay2 ja-{delay_minutes}min ja-delay3 | ch-delay1 ch-{line} ch-delay2 ch-{delay_reason} ch-delay3 ch-{delay_minutes} ch-min ch-delay4",
+  "delay_signal": "ksts | ja-delay1 ja-{line} ja-{delay_reason} ja-delay2 ja-{delay_minutes}min ja-delay3 | ch-delay1 ch-{line} ch-delay2 ch-{delay_reason} ch-delay3 ch-{delay_minutes} ch-delay4",
   "signal_wait": "ja-signal | ch-signal",
   "schedule_wait": "ja-schwait1 | ch-schwait1",
   "schedule_complete": "ja-schdone1 ja-{current_station} ja-schdone2 | ch-schdone1 ch-{current_station} ch-schdone2",

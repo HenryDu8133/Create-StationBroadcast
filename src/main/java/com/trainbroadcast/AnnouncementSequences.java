@@ -13,20 +13,30 @@ public final class AnnouncementSequences {
     private AnnouncementSequences() {
     }
 
-    /** 进站预告 (doc 3.1, platform number omitted). */
-    public static List<String> approaching(String destName) {
+    /** 进站预告 (doc 3.1)：ksts + 日文/中文两轨。 */
+    public static List<String> approaching(String platform, String terminal, String lineName) {
         List<String> seq = new ArrayList<>();
         seq.add("ksts");
-        seq.add("ja-fc1");
-        seq.add("ja-fc2");
-        seq.add("ja-" + destName);
-        seq.add("ja-fc3");
-        seq.add("ch-fc1");
-        seq.add("ch-fc2");
-        seq.add("ch-fc3");
-        seq.add("ch-" + destName);
-        seq.add("ch-fc4");
+        seq.add("ja-jz1");
+        seq.add("ja-" + platform);
+        seq.add("ja-jz2");
+        seq.add("ja-" + terminal);
+        seq.add("ja-jz3");
+        seq.add("ja-" + lineName);
+        seq.add("ja-jz4");
+        seq.add("ch-jz1");
+        seq.add("ch-" + terminal);
+        seq.add("ch-jz2");
+        seq.add("ch-" + lineName);
+        seq.add("ch-jz3");
+        seq.add("ch-" + platform);
+        seq.add("ch-jz4");
         return seq;
+    }
+
+    /** 关门提醒：整段音频直接播放。 */
+    public static List<String> doorClose() {
+        return List.of("doorwarn");
     }
 
     /** 到达[非终点站] (doc 3.4 branch 1, platform/line omitted). */
@@ -80,20 +90,21 @@ public final class AnnouncementSequences {
     }
 
     /** 延误通知 (doc 3.2). */
-    public static List<String> delayed(String reason, int minutes) {
+    public static List<String> delayed(String lineName, String reason, int minutes) {
         List<String> seq = new ArrayList<>();
         seq.add("ksts");
         seq.add("ja-delay1");
+        seq.add("ja-" + lineName);
         seq.add("ja-" + reason);
         seq.add("ja-delay2");
         seq.add("ja-" + minutes + "min");
         seq.add("ja-delay3");
         seq.add("ch-delay1");
+        seq.add("ch-" + lineName);
         seq.add("ch-delay2");
         seq.add("ch-" + reason);
         seq.add("ch-delay3");
         seq.add("ch-" + minutes);
-        seq.add("ch-min");
         seq.add("ch-delay4");
         return seq;
     }
