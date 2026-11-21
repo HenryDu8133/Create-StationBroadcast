@@ -22,6 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -51,6 +52,8 @@ public final class RemoteAudioIndexManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final int MAX_FILES = 20_000;
     private static final int MAX_CLIENT_TOKENS = 8_192;
+    /** 站码里的数字段，用于判断是否是多段站码（CE-13-HC-02）。 */
+    private static final Pattern NUMERIC_GROUP = Pattern.compile("-\\d+");
     private static final Path CACHE_FILE = FMLPaths.CONFIGDIR.get()
         .resolve("trainbroadcast").resolve("audio-index-cache.json");
     private static final ScheduledExecutorService WORKER = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -191,14 +194,13 @@ public final class RemoteAudioIndexManager {
         return false;
     }
 
-    /** ch-ce-13 → ch-ce-13-hc-02：取最短的、以该 token 开头的索引项。 */
+    /** ch-ce-13 → ch-ce-13/hc-02：取最短的、以该站码为前缀的索引项。 */
     private static AudioFile findStationByPrefix(Map<String, AudioFile> files, String key) {
-        String prefix = key.endsWith("-") ? key : key + "-";
         AudioFile best = null;
         int bestLength = Integer.MAX_VALUE;
         for (Map.Entry<String, AudioFile> entry : files.entrySet()) {
             String candidate = entry.getKey();
-            if (!candidate.startsWith(prefix))
+            if (!isStationPrefix(key, candidate))
                 continue;
             if (candidate.length() < bestLength) {
                 best = entry.getValue();
@@ -208,13 +210,27 @@ public final class RemoteAudioIndexManager {
         return best;
     }
 
+    /** key 必须是 candidate 的完整站码段，后面紧跟 '/'（共线站）或 '-'（多段站码）。 */
+    private static boolean isStationPrefix(String key, String candidate) {
+        if (!candidate.startsWith(key) || candidate.length() == key.length())
+            return false;
+        char next = candidate.charAt(key.length());
+        return next == '-' || next == '/';
+    }
+
     /** ch-ce-13-hc-02 → ch-ce-13：若该 token 以索引里的某个更短站码开头，取最长的那一个。 */
     private static AudioFile findStationByReversePrefix(Map<String, AudioFile> files, String key) {
+        // 只有多段站码才允许退回更短前缀；否则 ja-CK-02 会被错误退回到线路 ja-CK。
+        if (!isCompositeStationCode(key))
+            return null;
         AudioFile best = null;
         int bestLength = -1;
         for (Map.Entry<String, AudioFile> entry : files.entrySet()) {
             String candidate = entry.getKey();
             if (candidate.length() >= key.length() || !key.startsWith(candidate))
+                continue;
+            // 更短的候选必须本身是带数字的站码，绝不能退回到纯字母线路名。
+            if (!containsDigitAfterPrefix(candidate))
                 continue;
             if (!candidate.endsWith("-") && candidate.length() < 4)
                 continue;
@@ -224,6 +240,19 @@ public final class RemoteAudioIndexManager {
             }
         }
         return best;
+    }
+
+    /** 是否包含多个站码段（CE-13/HC-02 或 CE-13-HC-02），单段站码不算。 */
+    private static boolean isCompositeStationCode(String key) {
+        if (key.indexOf('/') >= 0)
+            return true;
+        var matcher = NUMERIC_GROUP.matcher(key);
+        int groups = 0;
+        while (matcher.find()) {
+            if (++groups >= 2)
+                return true;
+        }
+        return false;
     }
 
     private static RefreshResult refreshBlocking(String rawUrl) {
