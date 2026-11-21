@@ -351,8 +351,13 @@ public class AnnouncementDetector implements RailwayBackendListener {
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
 
         long startMs = System.currentTimeMillis();
-        float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue();
         List<SpeakerBlockEntity> speakers = SpeakerRegistry.getSpeakersFor(stationName);
+        // 总输出推子直接参与最终音量：取管理该站点的主机总音量
+        float master = 1.0F;
+        if (!speakers.isEmpty()
+                && speakers.get(0).getLevel() instanceof net.minecraft.server.level.ServerLevel speakerLevel)
+            master = BroadcastHostRegistry.masterVolumeFor(speakerLevel, stationName);
+        float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
         long session = NEXT_SESSION.getAndIncrement();
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();

@@ -58,10 +58,15 @@ public record BroadcastHostSetVolumePacket(BlockPos hostPos, BlockPos speakerPos
                 if (!(host instanceof BroadcastHostBlockEntity be))
                     return;
                 be.setMasterVolume(volume);
-                // 总音量变化会影响所有正在播放的音箱，实时刷新有效音量并推送给听众
+                // 总音量直接作用于最终音频：刷新本主机所管理音箱的有效音量并推送
                 float base = com.trainbroadcast.TrainBroadcastConfig.VOLUME.get().floatValue() * volume;
+                String stationId = be.getStationId();
+                String filter = stationId == null ? "" : stationId.toLowerCase(java.util.Locale.ROOT);
                 for (SpeakerBlockEntity speaker : com.trainbroadcast.SpeakerRegistry.getAllLoaded(level)) {
                     if (!speaker.isPlayingAudio())
+                        continue;
+                    if (!filter.isBlank() && speaker.getBoundStations().stream()
+                            .noneMatch(station -> station.toLowerCase(java.util.Locale.ROOT).contains(filter)))
                         continue;
                     float active = base * speaker.getVolume();
                     speaker.setActiveVolume(active);

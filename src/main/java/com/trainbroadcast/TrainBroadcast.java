@@ -94,6 +94,7 @@ public class TrainBroadcast {
     public static void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
         StationAudioMapping.clear();
         BroadcastLog.clear();
+        BroadcastHostRegistry.clear();
     }
 
     public static void registerPayloads(final RegisterPayloadHandlersEvent event) {
