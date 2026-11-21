@@ -100,7 +100,7 @@ public class SpeakerEvents {
                 float elapsedSeconds =
                     (System.currentTimeMillis() - best.getPlaybackStartTime()) / 1000.0f;
                 PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
-                    session, best.getActiveTokens(), volume,
+                    session, best.getActiveTokens(), best.getActiveTitle(), volume,
                     TrainBroadcastConfig.PITCH.get().floatValue(),
                     true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsedSeconds,
                     best.getActiveAudioSources()));

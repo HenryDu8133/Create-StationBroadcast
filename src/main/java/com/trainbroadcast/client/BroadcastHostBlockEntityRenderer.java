@@ -29,7 +29,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 /**
- * 广播主机：正面显示屏 + 顶部共用大电平表 + 凸起指示灯。
+ * 广播主机：正面显示屏 + 凸起指示灯 + 双列 LED 电平柱。
  *
  * <p>模型正面并不在方块中心：朝北/朝西时面板在 0.5/16 处，朝南/朝东时
  * 模型旋转 180° 后落在 15.5/16 处，所以所有面板坐标必须按朝向分别取。
@@ -75,16 +75,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         {10.75F / 16.0F, 11.35F / 16.0F},
         {12.55F / 16.0F, 13.15F / 16.0F}
     };
-
-    /** 顶部共用电平表：横贯整机的一条细长表。 */
-    private static final int TOP_SEGMENTS = 40;
-    private static final float TOP_METER_X0 = 1.6F / 16.0F;
-    private static final float TOP_METER_X1 = 14.4F / 16.0F;
-    private static final float TOP_METER_Z0 = 2.55F / 16.0F;
-    private static final float TOP_METER_Z1 = 3.35F / 16.0F;
-    private static final float TOP_METER_Y = 6.56F / 16.0F;
-    /** 每段占空比（越大越粗）。 */
-    private static final float TOP_SEG_FILL = 0.62F;
 
     /** 未点亮的灯格：压得很暗，才能衬出亮着的部分在发光。 */
     private static final int[] OFF_COLOR = {0x14, 0x18, 0x1E, 255};
@@ -143,16 +133,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
             }
         }
 
-        // 顶部共用大电平表
-        float segWidth = (TOP_METER_X1 - TOP_METER_X0) / TOP_SEGMENTS;
-        int topLit = Math.round(level * TOP_SEGMENTS);
-        for (int i = 0; i < TOP_SEGMENTS; i++) {
-            float x0 = TOP_METER_X0 + i * segWidth;
-            float x1 = x0 + segWidth * TOP_SEG_FILL;
-            topQuad(vc, pose, x0, x1, TOP_METER_Z0, TOP_METER_Z1, TOP_METER_Y,
-                i < topLit ? topColor(i) : OFF_COLOR);
-        }
-
         drawPanelText(be, poseStack, buffer, facing, lit);
     }
 
@@ -169,9 +149,9 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         if (site == null || site.isBlank())
             site = "未绑定";
 
-        String token = lit ? AnnouncementSequencer.getCurrentToken() : "";
-        if (token == null || token.isBlank())
-            token = "—";
+        String content = lit ? AnnouncementSequencer.getCurrentTitle() : "";
+        if (content == null || content.isBlank())
+            content = "—";
 
         List<String> lines = new ArrayList<>(4);
         List<Integer> colors = new ArrayList<>(4);
@@ -181,7 +161,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         colors.add(lit ? TEXT_LIVE : TEXT_IDLE);
         lines.add(timeText(be));
         colors.add(TEXT_TIME);
-        lines.add("> " + token);
+        lines.add("> " + content);
         colors.add(TEXT_DIM);
 
         poseStack.pushPose();
@@ -211,16 +191,20 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         poseStack.popPose();
     }
 
-    /** 游戏内时间 HH:mm:ss（0 tick = 06:00）。 */
+    /**
+     * 主机面板时钟 HH:mm:ss（世界起点为 06:00）。
+     *
+     * <p>用 {@code gameTime} 而不是 {@code dayTime}：后者在服务器关闭昼夜循环时
+     * 会完全停住，导致秒数不走；gameTime 每 tick 都推进，换算成 20 tick/秒即可真正读秒。
+     */
     private static String timeText(BroadcastHostBlockEntity be) {
         var level = be.getLevel();
         if (level == null)
             return "--:--:--";
-        long dayTime = Math.floorMod(level.getDayTime(), 24_000L);
-        int totalSeconds = (int) (dayTime * 24L * 3600L / 24_000L);
-        int hours = (totalSeconds / 3600 + 6) % 24;
-        int minutes = (totalSeconds / 60) % 60;
-        int seconds = totalSeconds % 60;
+        long totalSeconds = Math.floorMod(level.getGameTime() / 20L + 6L * 3600L, 86_400L);
+        int hours = (int) (totalSeconds / 3600L);
+        int minutes = (int) (totalSeconds / 60L % 60L);
+        int seconds = (int) (totalSeconds % 60L);
         return String.format("%02d:%02d:%02d", hours, minutes, seconds);
     }
 
@@ -337,20 +321,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         addVertex(vc, pose, p0[0], p0[1], p0[2], c, alpha);
     }
 
-    /** 顶部平面上的矩形（法线朝上）。 */
-    private static void topQuad(VertexConsumer vc, Matrix4f pose,
-                                float x0, float x1, float z0, float z1, float y, int[] c) {
-        int alpha = c.length > 3 ? c[3] : 255;
-        addVertexUp(vc, pose, x0, y, z0, c, alpha);
-        addVertexUp(vc, pose, x0, y, z1, c, alpha);
-        addVertexUp(vc, pose, x1, y, z1, c, alpha);
-        addVertexUp(vc, pose, x1, y, z0, c, alpha);
-        addVertexUp(vc, pose, x1, y, z0, c, alpha);
-        addVertexUp(vc, pose, x1, y, z1, c, alpha);
-        addVertexUp(vc, pose, x0, y, z1, c, alpha);
-        addVertexUp(vc, pose, x0, y, z0, c, alpha);
-    }
-
     private static void addVertex(VertexConsumer vc, Matrix4f pose, float x, float y, float z,
                                   int[] c, int alpha) {
         vc.addVertex(pose, x, y, z)
@@ -361,30 +331,11 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
             .setNormal(0.0F, 0.0F, -1.0F);
     }
 
-    private static void addVertexUp(VertexConsumer vc, Matrix4f pose, float x, float y, float z,
-                                    int[] c, int alpha) {
-        vc.addVertex(pose, x, y, z)
-            .setColor(c[0], c[1], c[2], alpha)
-            .setUv(0.5F, 0.5F)
-            .setOverlay(OverlayTexture.NO_OVERLAY)
-            .setLight(0xF000F0)
-            .setNormal(0.0F, 1.0F, 0.0F);
-    }
-
     /** 正面电平柱配色：高亮度荧光色，本身就像发光的 LED。 */
     private static int[] segmentColor(int index) {
         if (index >= SEGMENTS - 2)
             return new int[]{0xFF, 0x6B, 0x5E};
         if (index >= SEGMENTS - 5)
-            return new int[]{0xFF, 0xE0, 0x66};
-        return new int[]{0x66, 0xFF, 0x99};
-    }
-
-    /** 顶部共用大电平表配色。 */
-    private static int[] topColor(int index) {
-        if (index >= TOP_SEGMENTS - 4)
-            return new int[]{0xFF, 0x6B, 0x5E};
-        if (index >= TOP_SEGMENTS - 10)
             return new int[]{0xFF, 0xE0, 0x66};
         return new int[]{0x66, 0xFF, 0x99};
     }

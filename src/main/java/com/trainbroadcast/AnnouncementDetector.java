@@ -415,7 +415,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         long session = NEXT_SESSION.getAndIncrement();
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
-            speaker.setActivePlayback(session, tokens, audioSources, startMs,
+            speaker.setActivePlayback(session, tokens, type.displayName(), audioSources, startMs,
                 baseVolume * speaker.getVolume());
         }
 

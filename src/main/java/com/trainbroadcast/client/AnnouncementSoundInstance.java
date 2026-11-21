@@ -104,7 +104,7 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
                 ConcatAudioStream s = new ConcatAudioStream(this.openers, this.skipSeconds);
                 this.stream = s;
                 this.opened = true;
-                return s;
+                return new BroadcastSoundEffectStream(s);
             } catch (Exception e) {
                 this.stopped = true;
                 LOGGER.debug("TrainBroadcast failed to open announcement stream", e);

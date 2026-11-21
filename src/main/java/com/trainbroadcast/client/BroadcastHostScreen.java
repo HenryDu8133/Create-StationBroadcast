@@ -986,11 +986,16 @@ public class BroadcastHostScreen extends Screen {
 
         if (AnnouncementSequencer.isPlaying()) {
             float progress = AnnouncementSequencer.getProgress();
+            String currentTitle = AnnouncementSequencer.getCurrentTitle();
             String currentToken = AnnouncementSequencer.getCurrentToken();
             int controlY = y + height - 34;
             int barY = controlY - 10;
-            
-            String displayTxt = currentToken.isEmpty() ? "正在播放" : "正在播放: " + currentToken;
+
+            String displayTxt;
+            if (!currentTitle.isEmpty())
+                displayTxt = "正在播放: " + currentTitle;
+            else
+                displayTxt = currentToken.isEmpty() ? "正在播放" : "正在播放: " + currentToken;
             gui.drawString(this.font, displayTxt, x2 + 8, barY - 12, TEXT_GREEN, false);
 
             gui.fill(x2 + 8, barY, x2 + rightW - 8, barY + 4, 0xFF1E222B);

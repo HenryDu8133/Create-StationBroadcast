@@ -30,7 +30,8 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * speaker-anchored 3D sound and a non-positional one for the "no speakers
  * bound" global fallback.
  */
-public record PlayAnnouncementPacket(long session, List<String> tokens, float volume, float pitch,
+public record PlayAnnouncementPacket(long session, List<String> tokens, String title,
+                                     float volume, float pitch,
                                      boolean positional, double x, double y, double z,
                                      float elapsedSeconds, Map<String, AudioSource> audioSources)
         implements CustomPacketPayload {
@@ -48,6 +49,7 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, float vo
             (buf, payload) -> {
                 buf.writeVarLong(payload.session());
                 TOKENS.encode(buf, payload.tokens());
+                buf.writeUtf(payload.title(), 64);
                 buf.writeFloat(payload.volume());
                 buf.writeFloat(payload.pitch());
                 buf.writeBoolean(payload.positional());
@@ -65,6 +67,7 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, float vo
             buf -> {
                 long session = buf.readVarLong();
                 List<String> tokens = TOKENS.decode(buf);
+                String title = buf.readUtf(64);
                 float volume = buf.readFloat();
                 float pitch = buf.readFloat();
                 boolean positional = buf.readBoolean();
@@ -81,17 +84,19 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, float vo
                     sources.put(buf.readUtf(256),
                         new AudioSource(buf.readUtf(2048), buf.readUtf(64)));
                 return new PlayAnnouncementPacket(
-                    session, tokens, volume, pitch, positional, x, y, z, elapsed, sources);
+                    session, tokens, title, volume, pitch, positional, x, y, z, elapsed, sources);
             });
 
-    public PlayAnnouncementPacket(long session, List<String> tokens, float volume, float pitch,
+    public PlayAnnouncementPacket(long session, List<String> tokens, String title,
+                                  float volume, float pitch,
                                   boolean positional, double x, double y, double z,
                                   float elapsedSeconds) {
-        this(session, tokens, volume, pitch, positional, x, y, z, elapsedSeconds, Map.of());
+        this(session, tokens, title, volume, pitch, positional, x, y, z, elapsedSeconds, Map.of());
     }
 
     public PlayAnnouncementPacket {
         tokens = List.copyOf(tokens);
+        title = title == null ? "" : title;
         audioSources = Map.copyOf(audioSources);
         if (audioSources.size() > MAX_AUDIO_SOURCES)
             throw new IllegalArgumentException("Too many remote audio sources");
@@ -104,7 +109,8 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, float vo
 
     public static void handle(final PlayAnnouncementPacket payload, final IPayloadContext context) {
         context.enqueueWork(() -> AnnouncementSoundPlayer.play(
-            payload.session(), payload.tokens(), payload.audioSources(), payload.volume(), payload.pitch(),
+            payload.session(), payload.tokens(), payload.title(), payload.audioSources(),
+            payload.volume(), payload.pitch(),
             payload.positional(), payload.x(), payload.y(), payload.z(), payload.elapsedSeconds()));
     }
 

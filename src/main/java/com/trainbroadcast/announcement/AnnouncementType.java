@@ -49,6 +49,27 @@ public enum AnnouncementType {
         return name().toLowerCase(Locale.ROOT);
     }
 
+    /** 主机/面板上显示的中文类型名。 */
+    public String displayName() {
+        return switch (this) {
+            case APPROACHING -> "进站预告";
+            case ARRIVAL -> "到站广播";
+            case ARRIVAL_TERMINAL -> "终到广播";
+            case DEPARTURE -> "发车广播";
+            case DOOR_CLOSE -> "关门提示";
+            case DELAY_SIGNAL -> "晚点信息";
+            case SIGNAL_WAIT -> "信号等待";
+            case SCHEDULE_WAIT -> "时刻表等待";
+            case SCHEDULE_COMPLETE -> "时刻表完成";
+            case SCHEDULE_MESSAGE -> "时刻表消息";
+            case TRANSIT_STATUS -> "运行状态";
+            case END_OF_TRACKS -> "线路受阻";
+            case DERAILMENT -> "脱轨告警";
+            case TRACK_OBSERVER -> "观测点";
+            case WAYPOINT -> "途经点";
+        };
+    }
+
     public static AnnouncementType byId(String id) {
         if (id == null) return null;
         for (AnnouncementType t : values())

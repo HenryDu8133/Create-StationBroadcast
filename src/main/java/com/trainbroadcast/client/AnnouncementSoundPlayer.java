@@ -18,14 +18,14 @@ import net.neoforged.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 public class AnnouncementSoundPlayer {
 
-    public static void play(long session, List<String> tokens,
+    public static void play(long session, List<String> tokens, String title,
                             Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                             float volume, float pitch,
                             boolean positional, double x, double y, double z, float elapsedSeconds) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null)
             return;
-        AnnouncementSequencer.play(session, tokens, audioSources, volume, pitch,
+        AnnouncementSequencer.play(session, tokens, title, audioSources, volume, pitch,
             positional, x, y, z, elapsedSeconds);
     }
 

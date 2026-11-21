@@ -35,6 +35,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     // Transient playback state for synchronization
     private long activeSession = -1;
     private List<String> activeTokens = List.of();
+    private String activeTitle = "";
     private Map<String, PlayAnnouncementPacket.AudioSource> activeAudioSources = Map.of();
     private long playbackStartTime = -1;
     private long activeExpireMs = -1;
@@ -152,21 +153,17 @@ public class SpeakerBlockEntity extends BlockEntity {
      * 记录这次播报的状态，供走进范围的玩家同步以及主机界面展示。
      * 真实时长由客户端上报结束事件来清理，这里只保留一个安全上限。
      */
-    public void setActivePlayback(long session, List<String> tokens,
-                                  Map<String, PlayAnnouncementPacket.AudioSource> audioSources, long startTime) {
+    public void setActivePlayback(long session, List<String> tokens, String title,
+                                  Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                  long startTime, float volume) {
         this.activeSession = session;
         this.activeTokens = List.copyOf(tokens);
+        this.activeTitle = title == null ? "" : title;
         this.activeAudioSources = Map.copyOf(audioSources);
         this.playbackStartTime = startTime;
         this.activeExpireMs = startTime + ACTIVE_SAFETY_MS;
+        this.activeVolume = Math.max(0.0F, Math.min(2.0F, volume));
         setChanged();
-    }
-
-    public void setActivePlayback(long session, List<String> tokens,
-                                  Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
-                                  long startTime, float volume) {
-        this.activeVolume = volume;
-        setActivePlayback(session, tokens, audioSources, startTime);
     }
 
     /** 本次播报实际使用的音量（已包含主机总音量与本音箱音量）。 */
@@ -184,6 +181,7 @@ public class SpeakerBlockEntity extends BlockEntity {
             return;
         this.activeSession = -1;
         this.activeTokens = List.of();
+        this.activeTitle = "";
         this.activeAudioSources = Map.of();
         this.playbackStartTime = -1;
         this.activeExpireMs = -1;
@@ -196,6 +194,11 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     public List<String> getActiveTokens() {
         return activeTokens;
+    }
+
+    /** 本次播报的类型名（如“进站预告”“晚点信息”）。 */
+    public String getActiveTitle() {
+        return activeTitle;
     }
 
     public Map<String, PlayAnnouncementPacket.AudioSource> getActiveAudioSources() {
@@ -254,6 +257,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         // 播放状态是临时的，重载后不应继续"正在播放"
         activeSession = -1;
         activeTokens = List.of();
+        activeTitle = "";
         activeAudioSources = Map.of();
         playbackStartTime = -1;
         activeExpireMs = -1;
