@@ -2,6 +2,7 @@ package com.trainbroadcast.client;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import com.trainbroadcast.ModBlocks;
 import com.trainbroadcast.TrainBroadcast;
@@ -100,8 +101,9 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         var state = be.getBlockState();
         if (!state.hasProperty(BroadcastHostBlock.FACING))
             return;
-        // 只跟随本机实际出声的播报：服务端 ACTIVE 会在发包时就亮，比声音早
-        boolean lit = AnnouncementSequencer.isAudible();
+        // 只跟随本机实际出声、且属于本站的播报：
+        // 服务端 ACTIVE 在发包时就亮，比声音早；全局播放状态也会让别站主机一起亮。
+        boolean lit = ownsCurrentBroadcast(be) && AnnouncementSequencer.isAudible();
 
         float master = Math.max(0.0F, Math.min(2.0F, be.getMasterVolume()));
         float target = lit
@@ -147,6 +149,19 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         }
 
         drawPanelText(be, poseStack, buffer, facing, lit);
+    }
+
+    /** 这台主机是否管理当前正在播放的站点（避免不同范围的主机一起亮）。 */
+    private static boolean ownsCurrentBroadcast(BroadcastHostBlockEntity be) {
+        String scope = AnnouncementSequencer.getCurrentStation();
+        if (scope.isBlank())
+            return true;
+        String id = be.getStationId() == null ? "" : be.getStationId().trim().toLowerCase(Locale.ROOT);
+        String name = be.getChineseName() == null ? "" : be.getChineseName().trim();
+        String lower = scope.toLowerCase(Locale.ROOT);
+        if (!id.isEmpty() && (lower.equals(id) || lower.contains(id) || id.contains(lower)))
+            return true;
+        return !name.isEmpty() && scope.equalsIgnoreCase(name);
     }
 
     /** 屏幕文字：站点名 / 状态 / 时间 / 正在播放的内容。 */

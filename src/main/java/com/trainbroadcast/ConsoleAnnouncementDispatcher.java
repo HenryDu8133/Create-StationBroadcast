@@ -59,7 +59,7 @@ public final class ConsoleAnnouncementDispatcher {
         long startTime = System.currentTimeMillis();
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
-            speaker.setActivePlayback(session, tokens, title, audioSources, startTime,
+            speaker.setActivePlayback(session, tokens, title, stations.get(0), audioSources, startTime,
                 baseVolume * speaker.getVolume());
         }
 
@@ -80,7 +80,7 @@ public final class ConsoleAnnouncementDispatcher {
                 continue;
             BlockPos pos = nearest.getBlockPos();
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
-                session, tokens, title,
+                session, tokens, title, stations.get(0),
                 baseVolume * nearest.getVolume() * nearestFactor,
                 TrainBroadcastConfig.PITCH.get().floatValue(),
                 true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));

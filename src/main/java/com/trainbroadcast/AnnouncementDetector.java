@@ -226,6 +226,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             boolean settled = state.arrivedAtTick > 0
                 && server.getTickCount() - state.arrivedAtTick >= DOOR_CLOSE_SETTLE_TICKS;
             long remaining = settled ? departureRemainingMs(train) : -1L;
+            float speed = settled ? trainSpeedBps(train) : 0.0F;
             if (settled && !state.doorCloseFired) {
                 // 必须真实看到发车倒计时从 > LEAN 降到 <= LEAN 才播。
                 // 有些时刻表里 CRN 的发车时间等于到站时间（发车倒计时一直是 0），
@@ -233,7 +234,10 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 boolean countingDown = state.lastDepartureRemaining > DOOR_CLOSE_LEAD_MS
                     && remaining <= DOOR_CLOSE_LEAD_MS
                     && remaining > -DOOR_CLOSE_GRACE_MS;
-                if (countingDown) {
+                // 发车时间数据不可用时，退化为“停稳后重新起步”的那一刻补播，
+                // 保证关门提示不会因为拿不到时刻表而完全不响。
+                boolean startingMove = state.lastStationSpeed < 0.05F && speed > 0.2F;
+                if (countingDown || startingMove) {
                     state.doorCloseFired = true;
                     AnnouncementContext ctx = AnnouncementContext.builder()
                         .trainName(trainName).trainId(train.id)
@@ -244,10 +248,13 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 }
             }
             state.lastDepartureRemaining = remaining;
+            state.lastStationSpeed = speed;
         } else {
-            state.doorCloseFired = false;
+            // 离开站台后的“补播”与状态复位放在下面的 Departure 分支，
+            // 否则这里先清掉 doorCloseFired 会导致关门提示重复播放。
             state.arrivedAtTick = 0;
             state.lastDepartureRemaining = -1L;
+            state.lastStationSpeed = 0.0F;
         }
 
         // --- Schedule condition dwell ----------------------------------------
@@ -314,6 +321,17 @@ public class AnnouncementDetector implements RailwayBackendListener {
         if (current == null && state.arrivedStation != null) {
             String from = state.arrivedStation;
             state.arrivedStation = null;
+            // 一直没等到发车倒计时/起步信号就离开了站台：在确认离站时补播一次关门提示
+            if (!state.doorCloseFired) {
+                state.doorCloseFired = true;
+                AnnouncementContext doorCtx = AnnouncementContext.builder()
+                    .trainName(trainName).trainId(train.id)
+                    .currentStation(from).nextStation(announceNext).terminal(terminal)
+                    .line(lineName).platform(platformFor(from))
+                    .build();
+                announce(server, from, AnnouncementType.DOOR_CLOSE, doorCtx);
+            }
+            state.doorCloseFired = false;
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
                 .currentStation(from).nextStation(announceNext).terminal(terminal)
@@ -407,7 +425,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         long session = NEXT_SESSION.getAndIncrement();
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
-            speaker.setActivePlayback(session, tokens, type.displayName(), audioSources, startMs,
+            speaker.setActivePlayback(session, tokens, type.displayName(), stationName, audioSources, startMs,
                 baseVolume * speaker.getVolume());
         }
 
@@ -554,6 +572,20 @@ public class AnnouncementDetector implements RailwayBackendListener {
         }
     }
 
+    /** 列车当前速度（格/秒）；后端不可用时返回 0。 */
+    private static float trainSpeedBps(Train train) {
+        try {
+            if (!RailwayBackendApi.isActive())
+                return 0.0F;
+            var positionOpt = RailwayBackendApi.getPosition(train.id);
+            if (positionOpt.isEmpty())
+                return 0.0F;
+            return (float) (Math.abs(positionOpt.get().speed()) * 20.0);
+        } catch (Throwable ignored) {
+            return 0.0F;
+        }
+    }
+
     /**
      * 预计还有多少秒到下一站；CRN 没有数据时返回 -1。
      *
@@ -677,6 +709,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
         int arrivedAtTick;
         /** 上一 tick 看到的“距计划发车剩余毫秒”，用于确认发车倒计时确实在走。 */
         long lastDepartureRemaining = -1L;
+        /** 上一 tick 的列车速度（格/秒），用于检测停稳后重新起步。 */
+        float lastStationSpeed;
         int delayCooldown;
         int signalWaitCooldown = 6000;
         int scheduleWaitCooldown = 6000;

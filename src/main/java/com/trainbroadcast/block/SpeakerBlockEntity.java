@@ -36,6 +36,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     private long activeSession = -1;
     private List<String> activeTokens = List.of();
     private String activeTitle = "";
+    private String activeStation = "";
     private Map<String, PlayAnnouncementPacket.AudioSource> activeAudioSources = Map.of();
     private long playbackStartTime = -1;
     private long activeExpireMs = -1;
@@ -153,12 +154,13 @@ public class SpeakerBlockEntity extends BlockEntity {
      * 记录这次播报的状态，供走进范围的玩家同步以及主机界面展示。
      * 真实时长由客户端上报结束事件来清理，这里只保留一个安全上限。
      */
-    public void setActivePlayback(long session, List<String> tokens, String title,
+    public void setActivePlayback(long session, List<String> tokens, String title, String station,
                                   Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                                   long startTime, float volume) {
         this.activeSession = session;
         this.activeTokens = List.copyOf(tokens);
         this.activeTitle = title == null ? "" : title;
+        this.activeStation = station == null ? "" : station;
         this.activeAudioSources = Map.copyOf(audioSources);
         this.playbackStartTime = startTime;
         this.activeExpireMs = startTime + estimatedDurationMs(tokens);
@@ -193,6 +195,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         this.activeSession = -1;
         this.activeTokens = List.of();
         this.activeTitle = "";
+        this.activeStation = "";
         this.activeAudioSources = Map.of();
         this.playbackStartTime = -1;
         this.activeExpireMs = -1;
@@ -210,6 +213,11 @@ public class SpeakerBlockEntity extends BlockEntity {
     /** 本次播报的类型名（如“进站预告”“晚点信息”）。 */
     public String getActiveTitle() {
         return activeTitle;
+    }
+
+    /** 本场播报归属的站点名。 */
+    public String getActiveStation() {
+        return activeStation;
     }
 
     public Map<String, PlayAnnouncementPacket.AudioSource> getActiveAudioSources() {

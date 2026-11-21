@@ -157,7 +157,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         // 记录播放状态到音箱中，方便后续同步
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
-            speaker.setActivePlayback(session, tokens, "手动播报", audioSources, startTime,
+            speaker.setActivePlayback(session, tokens, "手动播报", stations.get(0), audioSources, startTime,
                 baseVolume * speaker.getVolume());
         }
 
@@ -180,7 +180,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             BlockPos pos = nearest.getBlockPos();
             float volume = baseVolume * nearest.getVolume() * nearestFactor;
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
-                session, tokens, "手动播报",
+                session, tokens, "手动播报", stations.get(0),
                 volume,
                 TrainBroadcastConfig.PITCH.get().floatValue(),
                 true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));

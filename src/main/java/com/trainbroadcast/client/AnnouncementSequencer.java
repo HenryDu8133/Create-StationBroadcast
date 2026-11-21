@@ -45,7 +45,7 @@ public final class AnnouncementSequencer {
      * @param session        服务端播报 id；相同 id 视为同一场，只更新音量
      * @param elapsedSeconds 服务端已经播到的位置（中途进入范围时用于续播）
      */
-    public static synchronized void play(long session, List<String> tokens, String title,
+    public static synchronized void play(long session, List<String> tokens, String title, String station,
                                          Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                                          float volume, float pitch,
                                          boolean positional, double x, double y, double z,
@@ -59,6 +59,7 @@ public final class AnnouncementSequencer {
             // 本机已经在放同一场播报：只更新音量/声源，绝不重新定位到开头重播
             running.volume = volume;
             running.title = title == null ? "" : title;
+            running.station = station == null ? "" : station;
             if (running.instance != null) {
                 running.instance.setVolume(volume);
                 // 走进另一只音箱的范围时，声源跟着挪过去，否则仍按旧音箱的距离衰减
@@ -68,7 +69,7 @@ public final class AnnouncementSequencer {
         }
 
         stop(mc);
-        Job fresh = new Job(mc, session, tokens, title, audioSources, volume, pitch, positional, x, y, z);
+        Job fresh = new Job(mc, session, tokens, title, station, audioSources, volume, pitch, positional, x, y, z);
         fresh.start(elapsedSeconds);
         job = fresh;
     }
@@ -156,6 +157,12 @@ public final class AnnouncementSequencer {
         return job.title;
     }
 
+    /** 当前播报归属的站点名；用于让不同管理范围的主机只显示自己的播放状态。 */
+    public static synchronized String getCurrentStation() {
+        if (job == null || job.isFinished()) return "";
+        return job.station;
+    }
+
     private static void stop(Minecraft mc) {
         if (job != null) job.stopClip();
     }
@@ -171,6 +178,7 @@ public final class AnnouncementSequencer {
         private final List<String> tokens;
         private final Map<String, PlayAnnouncementPacket.AudioSource> audioSources;
         private String title;
+        private String station;
         private float volume;
         private final float pitch;
         private final boolean positional;
@@ -184,13 +192,14 @@ public final class AnnouncementSequencer {
         private boolean finished;
         private AnnouncementSoundInstance instance;
 
-        Job(Minecraft mc, long session, List<String> tokens, String title,
+        Job(Minecraft mc, long session, List<String> tokens, String title, String station,
             Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch,
             boolean positional, double x, double y, double z) {
             this.mc = mc;
             this.session = session;
             this.tokens = List.copyOf(tokens);
             this.title = title == null ? "" : title;
+            this.station = station == null ? "" : station;
             this.audioSources = Map.copyOf(audioSources);
             this.volume = volume;
             this.pitch = pitch;
