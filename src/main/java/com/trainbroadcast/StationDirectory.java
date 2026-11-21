@@ -39,7 +39,8 @@ import net.neoforged.fml.loading.FMLPaths;
 public final class StationDirectory {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final Pattern STATION_CODE = Pattern.compile("(?i)[a-z]{1,4}(?:-\\d+)+");
+    private static final Pattern STATION_CODE =
+        Pattern.compile("(?i)[a-z]{1,4}(?:-\\d+)+(?:/[a-z]{1,4}(?:-\\d+)+)*");
     private static final Pattern TRAILING_NUMBER = Pattern.compile("(\\d+)(?!.*\\d)");
     private static final long RELOAD_INTERVAL_MS = 2_000L;
 
@@ -59,11 +60,26 @@ public final class StationDirectory {
 
     /** 站码前面的字母，例如 CK-02 → CK。 */
     public static String stationPrefix(String stationName) {
+        List<String> prefixes = stationPrefixes(stationName);
+        return prefixes.isEmpty() ? "" : prefixes.get(0);
+    }
+
+    /** 组合站码里的全部前缀，例如 CW-08/SC-01 → [CW, SC]。 */
+    public static List<String> stationPrefixes(String stationName) {
         String code = stationCode(stationName);
         if (code.isEmpty())
-            return "";
-        int dash = code.indexOf('-');
-        return dash > 0 ? code.substring(0, dash) : code;
+            return List.of();
+        List<String> result = new ArrayList<>();
+        for (String segment : code.split("/")) {
+            String trimmed = segment.trim();
+            if (trimmed.isEmpty())
+                continue;
+            int dash = trimmed.indexOf('-');
+            String prefix = dash > 0 ? trimmed.substring(0, dash) : trimmed;
+            if (!prefix.isEmpty() && !result.contains(prefix))
+                result.add(prefix);
+        }
+        return result;
     }
 
     /** 站名 → 中文站名；找不到映射时返回原名。 */
@@ -79,6 +95,20 @@ public final class StationDirectory {
             String mapped = stationNames.get(code.toLowerCase(Locale.ROOT));
             if (mapped != null && !mapped.isBlank())
                 return mapped;
+        }
+        // 组合站码（CW-08/SC-01）：逐个分段尝试
+        if (code.contains("/")) {
+            for (String segment : code.split("/")) {
+                String part = segment.trim();
+                if (part.isEmpty())
+                    continue;
+                String partRemote = RemoteNameMapManager.stationChineseName(part);
+                if (partRemote != null && !partRemote.isBlank())
+                    return partRemote;
+                String partMapped = stationNames.get(part.toLowerCase(Locale.ROOT));
+                if (partMapped != null && !partMapped.isBlank())
+                    return partMapped;
+            }
         }
         return stationName.trim();
     }
@@ -134,6 +164,22 @@ public final class StationDirectory {
      * 查不到时再尝试按完整站码匹配。
      */
     public static String resolveLineName(Iterable<String> stops) {
+        String code = resolveLineCode(stops);
+        if (code.isEmpty())
+            return "";
+        String name = lineNameForPrefix(code);
+        if (!name.isEmpty())
+            return name;
+        for (String stop : stops) {
+            String direct = lineNameForStation(stop);
+            if (!direct.isEmpty())
+                return direct;
+        }
+        return "";
+    }
+
+    /** 推断线路的音频编号（站码前缀，如 SC）；用于模板里的 {@code ch-{line}} 音频。 */
+    public static String resolveLineCode(Iterable<String> stops) {
         if (stops == null)
             return "";
         ensureLoaded();
@@ -141,11 +187,7 @@ public final class StationDirectory {
         for (String stop : stops) {
             if (stop == null || stop.isBlank())
                 continue;
-            String direct = lineNameForStation(stop);
-            if (!direct.isEmpty())
-                return direct;
-            String prefix = stationPrefix(stop);
-            if (!prefix.isEmpty())
+            for (String prefix : stationPrefixes(stop))
                 prefixCounts.merge(prefix.toLowerCase(Locale.ROOT), 1, Integer::sum);
         }
         String best = "";
@@ -156,9 +198,22 @@ public final class StationDirectory {
                 best = entry.getKey();
             }
         }
-        if (best.isEmpty())
+        return best.toUpperCase(Locale.ROOT);
+    }
+
+    /** 中文线路名 → 音频编号（例如 穹镜线 → SC）。 */
+    public static String lineCodeForName(String displayName) {
+        if (displayName == null || displayName.isBlank())
             return "";
-        return lineNames.getOrDefault(best, "");
+        ensureLoaded();
+        String remote = RemoteNameMapManager.lineCodeForName(displayName);
+        if (!remote.isBlank())
+            return remote;
+        for (Map.Entry<String, String> entry : lineNames.entrySet()) {
+            if (displayName.trim().equalsIgnoreCase(entry.getValue()))
+                return entry.getKey().toUpperCase(Locale.ROOT);
+        }
+        return "";
     }
 
     /** 站点列表被修改后强制刷新（例如管理员执行重载）。 */

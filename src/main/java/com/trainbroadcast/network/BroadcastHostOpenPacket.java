@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speakers,
+                                      List<ConsoleEntry> consoles,
                                       List<String> createStations, String remoteAudioUrl, boolean canConfigureRemoteAudio,
                                       String hostStationId, String hostChineseName,
                                       List<String> selectedStations, String selectedPresetToken,
@@ -25,6 +26,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         implements CustomPacketPayload {
 
     private static final int MAX_SPEAKERS = 4096;
+    private static final int MAX_CONSOLES = 256;
     private static final int MAX_STATIONS_PER_SPEAKER = 32;
     private static final int MAX_CREATE_STATIONS = 1024;
     private static final int MAX_SELECTED_STATIONS = 256;
@@ -38,6 +40,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
 
     public BroadcastHostOpenPacket {
         speakers = List.copyOf(speakers);
+        consoles = List.copyOf(consoles);
         createStations = List.copyOf(createStations);
         selectedStations = List.copyOf(selectedStations);
         stationTokens = Map.copyOf(stationTokens);
@@ -72,6 +75,13 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                 buf.writeUtf(safe(station, 128), 128);
             buf.writeBoolean(entry.isPlaying());
             buf.writeFloat(entry.volume());
+        }
+        buf.writeVarInt(packet.consoles().size());
+        for (ConsoleEntry entry : packet.consoles()) {
+            buf.writeUtf(entry.dimension() == null ? "minecraft:overworld" : entry.dimension().toString(), 256);
+            buf.writeBlockPos(entry.pos());
+            buf.writeUtf(safe(entry.stationId(), 64), 64);
+            buf.writeUtf(safe(entry.chineseName(), 64), 64);
         }
     }
 
@@ -115,8 +125,18 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
             float volume = buf.readFloat();
             speakers.add(new SpeakerEntry(dimension, pos, customName, stations, isPlaying, volume));
         }
-        return new BroadcastHostOpenPacket(hostPos, speakers, createStations, remoteAudioUrl, canConfigureRemoteAudio,
-            hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume, stationTokens);
+        int consoleCount = readCount(buf, MAX_CONSOLES, "console");
+        List<ConsoleEntry> consoles = new ArrayList<>(consoleCount);
+        for (int i = 0; i < consoleCount; i++) {
+            ResourceLocation dimension = ResourceLocation.parse(buf.readUtf(256));
+            BlockPos pos = buf.readBlockPos();
+            String stationId = buf.readUtf(64);
+            String chineseName = buf.readUtf(64);
+            consoles.add(new ConsoleEntry(dimension, pos, stationId, chineseName));
+        }
+        return new BroadcastHostOpenPacket(hostPos, speakers, consoles, createStations, remoteAudioUrl,
+            canConfigureRemoteAudio, hostStationId, hostChineseName, selectedStations, selectedPresetToken,
+            masterVolume, stationTokens);
     }
 
     private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {
@@ -139,5 +159,8 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         public SpeakerEntry {
             stations = List.copyOf(stations);
         }
+    }
+
+    public record ConsoleEntry(ResourceLocation dimension, BlockPos pos, String stationId, String chineseName) {
     }
 }

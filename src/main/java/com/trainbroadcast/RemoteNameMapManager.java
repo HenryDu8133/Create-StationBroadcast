@@ -72,7 +72,19 @@ public final class RemoteNameMapManager {
 
     public static String stationChineseName(String code) {
         NameEntry entry = lookup(state.stations(), code);
-        return entry == null ? "" : entry.zh();
+        if (entry != null)
+            return entry.zh();
+        if (code == null || code.isBlank())
+            return "";
+        String key = code.trim().toUpperCase(Locale.ROOT);
+        // 组合站码：CW-08 可能只存在于 CW-08/SC-01，或反过来
+        for (Map.Entry<String, NameEntry> candidate : state.stations().entrySet()) {
+            for (String segment : candidate.getKey().split("/")) {
+                if (segment.trim().equalsIgnoreCase(key))
+                    return candidate.getValue().zh();
+            }
+        }
+        return "";
     }
 
     public static String stationEnglishName(String code) {
@@ -83,6 +95,18 @@ public final class RemoteNameMapManager {
     public static String lineChineseName(String code) {
         NameEntry entry = lookup(state.lines(), code);
         return entry == null ? "" : entry.zh();
+    }
+
+    /** 中文线路名 → 线路编号（例如 穹镜线 → SC）。 */
+    public static String lineCodeForName(String displayName) {
+        if (displayName == null || displayName.isBlank() || state.lines().isEmpty())
+            return "";
+        String target = displayName.trim();
+        for (NameEntry entry : state.lines().values()) {
+            if (entry.zh() != null && entry.zh().equalsIgnoreCase(target))
+                return entry.code() == null ? "" : entry.code().toUpperCase(Locale.ROOT);
+        }
+        return "";
     }
 
     public static List<String> lineChineseNames() {

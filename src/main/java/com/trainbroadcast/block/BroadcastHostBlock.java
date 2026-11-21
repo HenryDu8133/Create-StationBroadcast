@@ -146,8 +146,13 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
                 be.getVolume()))
             .toList();
         var createStations = CreateStationResolver.collectStationNames(serverPlayer.server);
+        var consoles = com.trainbroadcast.BroadcastConsoleRegistry.allLoaded(serverPlayer.server).stream()
+            .map(be -> new BroadcastHostOpenPacket.ConsoleEntry(
+                be.getLevel().dimension().location(), be.getBlockPos(),
+                be.getStationId(), be.getChineseName()))
+            .toList();
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
-            pos, entries, createStations, sourceUrl, serverPlayer.hasPermissions(2),
+            pos, entries, consoles, createStations, sourceUrl, serverPlayer.hasPermissions(2),
             hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume, stationTokens));
             
         // 自动发送服务端缓存的音频索引，无需等待 HTTP 请求，也让非 OP 玩家能看到 preset 列表

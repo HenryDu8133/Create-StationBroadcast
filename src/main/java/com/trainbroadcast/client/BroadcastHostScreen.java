@@ -73,6 +73,7 @@ public class BroadcastHostScreen extends Screen {
 
     private final BlockPos hostPos;
     private final List<BroadcastHostOpenPacket.SpeakerEntry> speakers;
+    private final List<BroadcastHostOpenPacket.ConsoleEntry> consoles;
     private final List<String> allCreateStations;
     private final String remoteAudioUrl;
     private final boolean canConfigureRemoteAudio;
@@ -173,6 +174,7 @@ public class BroadcastHostScreen extends Screen {
         super(Component.literal("广播主机"));
         this.hostPos = packet.hostPos();
         this.speakers = new ArrayList<>(packet.speakers());
+        this.consoles = new ArrayList<>(packet.consoles());
         this.remoteAudioUrl = packet.remoteAudioUrl();
         this.canConfigureRemoteAudio = packet.canConfigureRemoteAudio();
         this.hostStationId = packet.hostStationId() == null ? "" : packet.hostStationId();
@@ -709,6 +711,10 @@ public class BroadcastHostScreen extends Screen {
     private void switchTab(Tab tab) {
         this.currentTab = tab;
         refreshWidgets();
+        if (tab == Tab.TRAIN_STATUS)
+            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos));
+        else if (tab == Tab.TOPOLOGY || tab == Tab.MIXER)
+            PacketDistributor.sendToServer(new BroadcastHostSpeakerStatusRequestPacket());
     }
 
     private void saveHostConfig() {
@@ -1128,6 +1134,19 @@ public class BroadcastHostScreen extends Screen {
         root.id = "host";
         root.name = this.hostChineseName.isEmpty() ? "广播主机" : this.hostChineseName;
         root.icon = new net.minecraft.world.item.ItemStack(com.trainbroadcast.ModBlocks.BROADCAST_HOST.get());
+
+        for (BroadcastHostOpenPacket.ConsoleEntry console : this.consoles) {
+            TopologyNode consoleNode = new TopologyNode();
+            consoleNode.id = "console_" + console.pos().toShortString();
+            String consoleName = console.chineseName() == null ? "" : console.chineseName().trim();
+            if (consoleName.isEmpty())
+                consoleName = console.stationId() == null || console.stationId().isBlank()
+                    ? "广播控制台" : "控制台 " + console.stationId();
+            consoleNode.name = consoleName;
+            consoleNode.icon = new net.minecraft.world.item.ItemStack(
+                com.trainbroadcast.ModBlocks.BROADCAST_CONSOLE_ITEM.get());
+            root.children.add(consoleNode);
+        }
 
         List<String> stations = getFilteredStations();
         for (String stationName : stations) {

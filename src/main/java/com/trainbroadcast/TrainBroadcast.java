@@ -95,6 +95,7 @@ public class TrainBroadcast {
         StationAudioMapping.clear();
         BroadcastLog.clear();
         BroadcastHostRegistry.clear();
+        BroadcastConsoleRegistry.clear();
     }
 
     public static void registerPayloads(final RegisterPayloadHandlersEvent event) {

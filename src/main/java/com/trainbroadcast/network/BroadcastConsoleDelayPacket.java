@@ -76,9 +76,13 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
 
             String reason = packet.reason() == null || packet.reason().isBlank()
                 ? "default_delay" : packet.reason().trim();
+            String displayLine = packet.line() == null ? "" : packet.line().trim();
+            String lineCode = com.trainbroadcast.StationDirectory.lineCodeForName(displayLine);
+            if (lineCode.isEmpty())
+                lineCode = displayLine;
             int minutes = Math.max(1, Math.min(99, packet.minutes()));
             AnnouncementContext ctx = AnnouncementContext.builder()
-                .line(packet.line() == null ? "" : packet.line().trim())
+                .line(lineCode)
                 .platform(packet.platform() == null ? "" : packet.platform().trim())
                 .delayReason(reason)
                 .delayMinutes(minutes)

@@ -42,6 +42,19 @@ public class BroadcastConsoleBlockEntity extends BlockEntity {
     }
 
     @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide)
+            com.trainbroadcast.BroadcastConsoleRegistry.register(this);
+    }
+
+    @Override
+    public void setRemoved() {
+        super.setRemoved();
+        com.trainbroadcast.BroadcastConsoleRegistry.unregister(this);
+    }
+
+    @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         tag.putString("StationId", this.stationId);

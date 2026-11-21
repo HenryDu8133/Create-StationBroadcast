@@ -101,7 +101,7 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         String rawCurrent = train.currentStation() == null ? "" : train.currentStation().displayName();
         String rawNext = train.nextStation() == null ? "" : train.nextStation().displayName();
         String terminal = train.destinationText() == null ? "" : train.destinationText();
-        String line = StationDirectory.resolveLineName(stopNames);
+        String line = StationDirectory.resolveLineCode(stopNames);
         if (line.isEmpty() && train.line() != null)
             line = train.line().nameOr("");
         String platformStation = type == AnnouncementType.APPROACHING ? rawNext : rawCurrent;
