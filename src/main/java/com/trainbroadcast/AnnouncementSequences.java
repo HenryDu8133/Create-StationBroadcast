@@ -34,8 +34,11 @@ public final class AnnouncementSequences {
         return seq;
     }
 
-    /** 关门提醒：整段音频直接播放。 */
+    /** 关门提醒：优先使用分语言音频，缺失时回退到旧的整段 doorwarn。 */
     public static List<String> doorClose() {
+        List<String> langTokens = List.of("ja-doorwarn", "ch-doorwarn");
+        if (!com.trainbroadcast.announcement.RemoteAudioIndexManager.clipsForTokens(langTokens).isEmpty())
+            return langTokens;
         return List.of("doorwarn");
     }
 

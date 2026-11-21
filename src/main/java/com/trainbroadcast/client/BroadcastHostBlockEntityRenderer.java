@@ -85,6 +85,12 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     private static final int TEXT_TIME = 0x9FD8FF;
     private static final int TEXT_DIM = 0x9AA6B2;
 
+    /** 电平表滞后秒数：抵消声音引擎提前读取缓冲区造成的“抢拍”。 */
+    private static final float METER_LAG_SECONDS = 0.20F;
+
+    /** 渲染线程上的电平缓冲，做出快速起、缓慢落的表头手感。 */
+    private float meterLevel;
+
     public BroadcastHostBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
 
@@ -96,10 +102,20 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
             return;
         boolean active = state.hasProperty(BroadcastHostBlock.ACTIVE)
             && state.getValue(BroadcastHostBlock.ACTIVE);
-        boolean lit = active || AnnouncementSequencer.isPlaying();
+        // 服务端的 ACTIVE 比客户端真正出声早（网络 + 缓冲），必须等本机音频流打开
+        boolean audible = AnnouncementSequencer.isAudible();
+        boolean lit = active && audible;
 
         float master = Math.max(0.0F, Math.min(2.0F, be.getMasterVolume()));
-        float level = lit ? Math.min(1.0F, simulateLevel() * Math.max(0.05F, master)) : 0.0F;
+        float target = lit
+            ? Math.min(1.0F, AnnouncementSequencer.currentLevel(METER_LAG_SECONDS)
+                * Math.max(0.05F, master))
+            : 0.0F;
+        if (target > this.meterLevel)
+            this.meterLevel = target;
+        else
+            this.meterLevel += (target - this.meterLevel) * 0.25F;
+        float level = this.meterLevel;
         Direction facing = state.getValue(BroadcastHostBlock.FACING);
 
         // 注意：同一个 BufferSource 上切换 RenderType 会结束上一批，
@@ -338,16 +354,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         if (index >= SEGMENTS - 5)
             return new int[]{0xFF, 0xE0, 0x66};
         return new int[]{0x66, 0xFF, 0x99};
-    }
-
-    /** 多段正弦模拟电平，0~1。 */
-    private static float simulateLevel() {
-        double t = (System.currentTimeMillis() % 60_000L) / 1000.0;
-        double wave = 0.58
-            + 0.22 * Math.sin(t * 3.1)
-            + 0.12 * Math.sin(t * 7.7 + 1.3)
-            + 0.06 * Math.sin(t * 17.3 + 0.6);
-        return (float) Math.max(0.06, Math.min(1.0, wave));
     }
 
     public static void register(EntityRenderersEvent.RegisterRenderers event) {

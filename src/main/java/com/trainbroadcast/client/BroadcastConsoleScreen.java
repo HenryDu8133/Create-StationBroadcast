@@ -98,6 +98,7 @@ public class BroadcastConsoleScreen extends Screen {
     private List<String> coveredStations = List.of();
     private List<String> lines = List.of();
     private List<String> presets = List.of();
+    private List<String> beepTokens = List.of();
     private int speakerCount;
 
     private List<BroadcastHostTrainStatusPacket.TrainRow> rows = List.of();
@@ -113,7 +114,9 @@ public class BroadcastConsoleScreen extends Screen {
     private boolean delayDialogOpen;
     private int presetScroll;
     private int stationScroll;
+    private int beepScroll;
     private int selectedPreset = -1;
+    private int selectedBeep = -1;
     private final Set<String> chosenStations = new LinkedHashSet<>();
 
     private boolean contextMenuOpen;
@@ -203,7 +206,10 @@ public class BroadcastConsoleScreen extends Screen {
         this.coveredStations = packet.coveredStations();
         this.lines = packet.lines();
         this.presets = packet.presets();
+        this.beepTokens = packet.beepTokens();
         this.speakerCount = packet.speakerCount();
+        if (this.selectedBeep >= this.beepTokens.size())
+            this.selectedBeep = -1;
         this.chosenStations.retainAll(this.coveredStations);
         if (this.chosenStations.isEmpty())
             this.chosenStations.addAll(this.coveredStations);
@@ -292,7 +298,7 @@ public class BroadcastConsoleScreen extends Screen {
             .build(b -> new ToolButton(b, ICON_NONE)));
 
         this.bcDlgW = Math.min(480, this.width - 60);
-        this.bcDlgH = Math.min(320, this.height - 60);
+        this.bcDlgH = Math.min(380, this.height - 60);
         this.bcDlgX = (this.width - this.bcDlgW) / 2;
         this.bcDlgY = (this.height - this.bcDlgH) / 2;
         int footerY = this.bcDlgY + this.bcDlgH - 30;
@@ -439,8 +445,11 @@ public class BroadcastConsoleScreen extends Screen {
         this.broadcastDialogOpen = true;
         this.presetScroll = 0;
         this.stationScroll = 0;
+        this.beepScroll = 0;
         if (this.selectedPreset < 0 || this.selectedPreset >= this.presets.size())
             this.selectedPreset = 0;
+        if (this.selectedBeep >= this.beepTokens.size())
+            this.selectedBeep = -1;
         if (this.chosenStations.isEmpty())
             this.chosenStations.addAll(this.coveredStations);
         refreshWidgets();
@@ -470,8 +479,10 @@ public class BroadcastConsoleScreen extends Screen {
             return;
         }
         String token = this.presets.get(this.selectedPreset);
+        String prompt = this.selectedBeep >= 0 && this.selectedBeep < this.beepTokens.size()
+            ? this.beepTokens.get(this.selectedBeep) : "";
         PacketDistributor.sendToServer(new BroadcastHostPlayPacket(
-            this.consolePos, List.copyOf(this.chosenStations), token, List.of()));
+            this.consolePos, List.copyOf(this.chosenStations), token, prompt, List.of()));
         this.broadcastDialogOpen = false;
         this.status = "已请求广播: " + token;
         refreshWidgets();
@@ -687,6 +698,31 @@ public class BroadcastConsoleScreen extends Screen {
         return this.delayDlgY + 38 + ((platform - 1) / 4) * 22;
     }
 
+    private int bcListH() {
+        return this.bcDlgH - 170;
+    }
+
+    private int bcBeepX() {
+        return this.bcDlgX + 12;
+    }
+
+    private int bcBeepY() {
+        return this.bcDlgY + 52 + bcListH() + 24;
+    }
+
+    private int bcBeepW() {
+        return this.bcDlgW / 2 - 16;
+    }
+
+    private int bcBeepH() {
+        return 42;
+    }
+
+    private int beepMaxScroll() {
+        int visible = Math.max(1, bcBeepH() / PRESET_ROW_H);
+        return Math.max(0, this.beepTokens.size() + 1 - visible);
+    }
+
     /** @return 1/2/3 命中菜单项；0 在菜单内但未命中；-1 在菜单外。 */
     private int contextMenuAction(double mouseX, double mouseY) {
         if (!inside(mouseX, mouseY, this.contextX, this.contextY, CONTEXT_W, CONTEXT_H))
@@ -706,11 +742,19 @@ public class BroadcastConsoleScreen extends Screen {
         int listX = this.bcDlgX + 12;
         int listY = this.bcDlgY + 52;
         int listW = this.bcDlgW / 2 - 16;
-        int listH = this.bcDlgH - 104;
+        int listH = this.bcListH();
         if (inside(mouseX, mouseY, listX, listY, listW, listH)) {
             int index = (int) ((mouseY - listY + this.presetScroll) / PRESET_ROW_H);
             if (index >= 0 && index < this.presets.size())
                 this.selectedPreset = index;
+            return true;
+        }
+        if (inside(mouseX, mouseY, this.bcBeepX(), this.bcBeepY(), this.bcBeepW(), this.bcBeepH())) {
+            int index = (int) ((mouseY - this.bcBeepY() + this.beepScroll) / PRESET_ROW_H);
+            if (index == 0)
+                this.selectedBeep = -1;
+            else if (index >= 1 && index <= this.beepTokens.size())
+                this.selectedBeep = index - 1;
             return true;
         }
         int stationX = this.bcDlgX + this.bcDlgW / 2 + 8;
@@ -741,12 +785,16 @@ public class BroadcastConsoleScreen extends Screen {
             int listX = this.bcDlgX + 12;
             int listY = this.bcDlgY + 52;
             int listW = this.bcDlgW / 2 - 16;
-            int listH = this.bcDlgH - 104;
+            int listH = this.bcListH();
             int step = scrollY > 0 ? -1 : 1;
             if (inside(mouseX, mouseY, listX, listY, listW, listH)) {
                 int visible = Math.max(1, listH / PRESET_ROW_H);
                 int max = Math.max(0, this.presets.size() - visible);
                 this.presetScroll = clamp(this.presetScroll + step, 0, max);
+                return true;
+            }
+            if (inside(mouseX, mouseY, this.bcBeepX(), this.bcBeepY(), this.bcBeepW(), this.bcBeepH())) {
+                this.beepScroll = clamp(this.beepScroll + step, 0, beepMaxScroll());
                 return true;
             }
             if (inside(mouseX, mouseY, this.bcDlgX + this.bcDlgW / 2 + 8, listY,
@@ -1036,7 +1084,7 @@ public class BroadcastConsoleScreen extends Screen {
         int listX = this.bcDlgX + 12;
         int listY = this.bcDlgY + 52;
         int listW = this.bcDlgW / 2 - 16;
-        int listH = this.bcDlgH - 104;
+        int listH = this.bcListH();
 
         gui.drawString(this.font, "音频预设", listX, this.bcDlgY + 34, TEXT, false);
         gui.fill(listX, listY - 1, listX + listW, listY, GRID);
@@ -1088,6 +1136,35 @@ public class BroadcastConsoleScreen extends Screen {
                 gui.fill(boxX + 6, boxY + 3, boxX + 8, boxY + 6, ACCENT_BLUE);
             }
             gui.drawString(this.font, fit(station, stationW - 22), boxX + 14, rowY + 3, TEXT, false);
+        }
+        gui.disableScissor();
+
+        int beepX = this.bcBeepX();
+        int beepY = this.bcBeepY();
+        int beepW = this.bcBeepW();
+        int beepH = this.bcBeepH();
+        gui.drawString(this.font, "提示音（播放前先响）", beepX, beepY - 13, TEXT, false);
+        gui.fill(beepX, beepY, beepX + beepW, beepY + beepH, 0xFFFFFFFF);
+        gui.fill(beepX, beepY, beepX + beepW, beepY + 1, WIN_BORDER);
+        gui.fill(beepX, beepY + beepH - 1, beepX + beepW, beepY + beepH, WIN_BORDER);
+        gui.fill(beepX, beepY, beepX + 1, beepY + beepH, WIN_BORDER);
+        gui.fill(beepX + beepW - 1, beepY, beepX + beepW, beepY + beepH, WIN_BORDER);
+
+        gui.enableScissor(beepX, beepY, beepX + beepW, beepY + beepH);
+        for (int i = 0; i <= this.beepTokens.size(); i++) {
+            int rowY = beepY + i * PRESET_ROW_H - this.beepScroll;
+            if (rowY + PRESET_ROW_H <= beepY || rowY >= beepY + beepH)
+                continue;
+            boolean selected = i == 0 ? this.selectedBeep < 0 : this.selectedBeep == i - 1;
+            boolean hovered = mouseX >= beepX && mouseX < beepX + beepW
+                && mouseY >= rowY && mouseY < rowY + PRESET_ROW_H;
+            if (selected)
+                gui.fill(beepX + 1, rowY, beepX + beepW - 1, rowY + PRESET_ROW_H, ROW_SELECT);
+            else if (hovered)
+                gui.fill(beepX + 1, rowY, beepX + beepW - 1, rowY + PRESET_ROW_H, ROW_HOVER);
+            String label = i == 0 ? "不设置" : this.beepTokens.get(i - 1);
+            gui.drawString(this.font, fit((selected ? "▶ " : "   ") + label, beepW - 8),
+                beepX + 4, rowY + 3, selected ? TEXT_BLUE : TEXT, false);
         }
         gui.disableScissor();
 

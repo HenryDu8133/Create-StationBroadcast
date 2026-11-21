@@ -94,6 +94,21 @@ public final class AnnouncementSequencer {
         return job != null && !job.isFinished();
     }
 
+    /** 客户端是否已经真正开始出声（音频流已打开，而不是刚收到播放指令）。 */
+    public static synchronized boolean isAudible() {
+        Job current = job;
+        return current != null && !current.isFinished() && current.isAudible();
+    }
+
+    /** 当前播报的实时电平（0~1）；没有播放时返回 0。 */
+    public static synchronized float currentLevel(float lagSeconds) {
+        Job current = job;
+        if (current == null || current.isFinished())
+            return 0.0F;
+        AnnouncementSoundInstance instance = current.instance;
+        return instance == null ? 0.0F : instance.level(lagSeconds);
+    }
+
     /** 当前播报 id，没有播放时返回 -1。 */
     public static synchronized long currentSession() {
         return job == null ? -1L : job.session;
@@ -187,6 +202,11 @@ public final class AnnouncementSequencer {
 
         boolean isFinished() {
             return this.finished;
+        }
+
+        boolean isAudible() {
+            AnnouncementSoundInstance current = this.instance;
+            return current != null && current.isOpened();
         }
 
         int currentSegment() {

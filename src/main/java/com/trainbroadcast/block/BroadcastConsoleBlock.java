@@ -114,7 +114,7 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
 
         PacketDistributor.sendToPlayer(player, new BroadcastConsoleOpenPacket(
             pos, stationId, chineseName, covered, StationDirectory.lineDisplayNames(),
-            presetTokens(), speakerCount(player, covered)));
+            presetTokens(), beepTokens(), speakerCount(player, covered)));
     }
 
     /** 该站点编号管理下的所有 Create 车站名（忽略大小写包含匹配）。 */
@@ -134,6 +134,14 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
     private static List<String> presetTokens() {
         for (Map.Entry<String, List<String>> entry : RemoteAudioIndexManager.categorizedTokens().entrySet()) {
             if ("presets".equalsIgnoreCase(entry.getKey()) || "preset".equalsIgnoreCase(entry.getKey()))
+                return entry.getValue().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        }
+        return List.of();
+    }
+
+    private static List<String> beepTokens() {
+        for (Map.Entry<String, List<String>> entry : RemoteAudioIndexManager.categorizedTokens().entrySet()) {
+            if ("beep".equalsIgnoreCase(entry.getKey()))
                 return entry.getValue().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
         }
         return List.of();

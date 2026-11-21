@@ -134,6 +134,12 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         return s == null ? 0 : s.currentSegment();
     }
 
+    /** 实时电平（0~1）；{@code lagSeconds} 用来抵消声音缓冲造成的超前。 */
+    float level(float lagSeconds) {
+        ConcatAudioStream s = this.stream;
+        return s == null ? 0.0F : s.level(lagSeconds);
+    }
+
     /** 播放中调整音量时实时生效（SoundEngine 每 tick 重新读取音量）。 */
     void setVolume(float volume) {
         this.targetVolume = Math.max(0.0F, Math.min(2.0F, volume));

@@ -32,6 +32,9 @@ import net.neoforged.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 final class ConcatAudioStream implements FloatSampleSource {
 
+    /** 电平历史长度（每次 readChunk 记一条，够回查约 1 秒）。 */
+    private static final int LEVEL_HISTORY = 256;
+
     private final List<AnnouncementSoundInstance.ClipSource> openers;
     private final float firstSkipSeconds;
     private final AudioFormat format;
@@ -45,6 +48,12 @@ final class ConcatAudioStream implements FloatSampleSource {
     private int prefetchIndex = -1;
 
     private volatile boolean eof;
+
+    /** 已读取的音频帧数，用于把电平历史换算成时间轴。 */
+    private volatile long framesRead;
+    private volatile long levelWrite;
+    private final double[] levelTime = new double[LEVEL_HISTORY];
+    private final float[] levelValue = new float[LEVEL_HISTORY];
 
     ConcatAudioStream(List<AnnouncementSoundInstance.ClipSource> openers, float firstSkipSeconds) throws IOException {
         this.openers = openers;
@@ -141,12 +150,69 @@ final class ConcatAudioStream implements FloatSampleSource {
                 this.eof = true;
                 return false;
             }
-            if (stream.readChunk(out))
+            LevelMeter meter = new LevelMeter(out);
+            if (stream.readChunk(meter)) {
+                recordLevel(meter);
                 return true;
-
+            }
+            recordLevel(meter);
             stream.close();
             this.current = takeNext();
             schedulePrefetch();
+        }
+    }
+
+    /** 记录当前 chunk 的 RMS，并按“已读音频时间”入环形历史。 */
+    private void recordLevel(LevelMeter meter) {
+        if (meter.count <= 0)
+            return;
+        int channels = Math.max(1, this.format.getChannels());
+        this.framesRead += meter.count / channels;
+        double seconds = this.framesRead / (double) this.format.getFrameRate();
+        int slot = (int) (this.levelWrite % LEVEL_HISTORY);
+        this.levelTime[slot] = seconds;
+        this.levelValue[slot] = (float) Math.min(1.0, Math.sqrt(meter.sumSquares / meter.count) * 3.0);
+        this.levelWrite++;
+    }
+
+    /**
+     * 取 {@code lagSeconds} 秒之前的电平（0~1）。
+     *
+     * <p>声音引擎总是提前读取缓冲区，直接用“刚读到的样本”会让电平表比实际
+     * 出声更早；回查一小段历史即可和耳朵听到的声音对齐。
+     */
+    float level(float lagSeconds) {
+        long count = this.levelWrite;
+        if (count <= 0)
+            return 0.0F;
+        double target = this.framesRead / (double) this.format.getFrameRate()
+            - Math.max(0.0F, lagSeconds);
+        float oldest = 0.0F;
+        int steps = (int) Math.min(count, LEVEL_HISTORY);
+        for (int i = 0; i < steps; i++) {
+            int slot = (int) ((count - 1 - i) % LEVEL_HISTORY);
+            oldest = this.levelValue[slot];
+            if (this.levelTime[slot] <= target)
+                return oldest;
+        }
+        return oldest;
+    }
+
+    /** 边统计 RMS 边把样本交给声音引擎。 */
+    private static final class LevelMeter implements FloatConsumer {
+        private final FloatConsumer out;
+        private long count;
+        private double sumSquares;
+
+        LevelMeter(FloatConsumer out) {
+            this.out = out;
+        }
+
+        @Override
+        public void accept(float value) {
+            this.sumSquares += (double) value * value;
+            this.count++;
+            this.out.accept(value);
         }
     }
 

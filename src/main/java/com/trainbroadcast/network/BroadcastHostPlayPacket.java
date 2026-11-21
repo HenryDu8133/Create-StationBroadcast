@@ -31,7 +31,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, String audioToken,
-                                      List<SpeakerTarget> targets)
+                                      String promptToken, List<SpeakerTarget> targets)
         implements CustomPacketPayload {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -50,6 +50,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 for (String station : packet.stations())
                     buf.writeUtf(station, 128);
                 buf.writeUtf(packet.audioToken(), 256);
+                buf.writeUtf(packet.promptToken() == null ? "" : packet.promptToken(), 256);
                 buf.writeVarInt(packet.targets().size());
                 for (SpeakerTarget target : packet.targets()) {
                     buf.writeUtf(target.dimension().toString(), 256);
@@ -65,6 +66,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 for (int i = 0; i < stationCount; i++)
                     stations.add(buf.readUtf(128));
                 String audioToken = buf.readUtf(256);
+                String promptToken = buf.readUtf(256);
                 int count = buf.readVarInt();
                 if (count < 0 || count > MAX_TARGETS)
                     throw new DecoderException("Invalid broadcast target count: " + count);
@@ -72,7 +74,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 for (int i = 0; i < count; i++)
                     targets.add(new SpeakerTarget(
                         ResourceLocation.parse(buf.readUtf(256)), buf.readBlockPos()));
-                return new BroadcastHostPlayPacket(hostPos, stations, audioToken, targets);
+                return new BroadcastHostPlayPacket(hostPos, stations, audioToken, promptToken, targets);
             });
 
     public BroadcastHostPlayPacket {
@@ -99,6 +101,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             .distinct()
             .toList();
         String audioToken = packet.audioToken() == null ? "" : packet.audioToken().trim();
+        String promptToken = packet.promptToken() == null ? "" : packet.promptToken().trim();
         if (stations.isEmpty() || audioToken.isEmpty()) {
             operator.displayClientMessage(net.minecraft.network.chat.Component.literal("请先选择站点、预设音频和目标音箱"), true);
             return;
@@ -123,7 +126,10 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         }
         List<SpeakerBlockEntity> speakers = new ArrayList<>(resolvedSpeakers.values());
 
-        List<String> tokens = List.of(audioToken);
+        List<String> tokens = new ArrayList<>(2);
+        if (!promptToken.isEmpty())
+            tokens.add(promptToken);
+        tokens.add(audioToken);
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));

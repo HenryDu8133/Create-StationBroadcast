@@ -20,7 +20,8 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  */
 public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, String chineseName,
                                          List<String> coveredStations, List<String> lines,
-                                         List<String> presets, int speakerCount) implements CustomPacketPayload {
+                                         List<String> presets, List<String> beepTokens,
+                                         int speakerCount) implements CustomPacketPayload {
 
     private static final int MAX_STATIONS = 512;
     private static final int MAX_LINES = 128;
@@ -36,6 +37,7 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
         coveredStations = List.copyOf(coveredStations);
         lines = List.copyOf(lines);
         presets = List.copyOf(presets);
+        beepTokens = List.copyOf(beepTokens);
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, BroadcastConsoleOpenPacket packet) {
@@ -50,6 +52,9 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
             buf.writeUtf(safe(line, 128), 128);
         buf.writeVarInt(packet.presets().size());
         for (String token : packet.presets())
+            buf.writeUtf(safe(token, 256), 256);
+        buf.writeVarInt(packet.beepTokens().size());
+        for (String token : packet.beepTokens())
             buf.writeUtf(safe(token, 256), 256);
         buf.writeVarInt(packet.speakerCount());
     }
@@ -76,7 +81,12 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
         List<String> presets = new ArrayList<>(presetCount);
         for (int i = 0; i < presetCount; i++)
             presets.add(buf.readUtf(256));
-        return new BroadcastConsoleOpenPacket(pos, stationId, chineseName, stations, lines, presets, buf.readVarInt());
+        int beepCount = readCount(buf, MAX_PRESETS, "beep");
+        List<String> beeps = new ArrayList<>(beepCount);
+        for (int i = 0; i < beepCount; i++)
+            beeps.add(buf.readUtf(256));
+        return new BroadcastConsoleOpenPacket(pos, stationId, chineseName, stations, lines, presets,
+            beeps, buf.readVarInt());
     }
 
     private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {
