@@ -100,11 +100,8 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         var state = be.getBlockState();
         if (!state.hasProperty(BroadcastHostBlock.FACING))
             return;
-        boolean active = state.hasProperty(BroadcastHostBlock.ACTIVE)
-            && state.getValue(BroadcastHostBlock.ACTIVE);
-        // 服务端的 ACTIVE 比客户端真正出声早（网络 + 缓冲），必须等本机音频流打开
-        boolean audible = AnnouncementSequencer.isAudible();
-        boolean lit = active && audible;
+        // 只跟随本机实际出声的播报：服务端 ACTIVE 会在发包时就亮，比声音早
+        boolean lit = AnnouncementSequencer.isAudible();
 
         float master = Math.max(0.0F, Math.min(2.0F, be.getMasterVolume()));
         float target = lit

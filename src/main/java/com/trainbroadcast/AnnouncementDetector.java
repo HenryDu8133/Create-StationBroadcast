@@ -46,7 +46,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public class AnnouncementDetector implements RailwayBackendListener {
 
     /** Upper bound (ticks) assumed for one clip when the server cannot probe its real length. */
-    private static final long ASSUMED_CLIP_TICKS = 30L * 20L;
+    private static final long ASSUMED_CLIP_TICKS = 5L * 20L;
     /** Monotonic broadcast id shared by every packet of one announcement. */
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1L);
     /** 在计划发车前多少毫秒播放关门提示。 */
@@ -256,7 +256,13 @@ public class AnnouncementDetector implements RailwayBackendListener {
             if (waitingForCondition) {
                 state.scheduleWaitTicks++;
                 int threshold = TrainBroadcastConfig.SCHEDULE_WAIT_TICKS.get();
-                if (state.scheduleWaitTicks == threshold && threshold > 0) {
+                // 正常停站等发车时间不算“时刻表等待”：只有已经错过计划发车时间
+                // （或时刻表根本没有发车时间）时才播，避免在关门前后误播 schwait。
+                long remaining = departureRemainingMs(train);
+                boolean overdue = remaining < 0;
+                if (overdue && !state.scheduleWaitFired && threshold > 0
+                        && state.scheduleWaitTicks >= threshold) {
+                    state.scheduleWaitFired = true;
                     AnnouncementContext ctx = AnnouncementContext.builder()
                         .trainName(trainName).trainId(train.id)
                         .currentStation(current.name).nextStation(next).terminal(terminal)
@@ -267,6 +273,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 }
             } else {
                 state.scheduleWaitTicks = 0;
+                state.scheduleWaitFired = false;
             }
         }
 
@@ -428,7 +435,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             baseVolume,
             TrainBroadcastConfig.PITCH.get().floatValue(),
             speakers, now,
-            Math.max(20L, (long) tokens.size() * ASSUMED_CLIP_TICKS));
+            Math.max(20L, 60L + (long) tokens.size() * ASSUMED_CLIP_TICKS));
         broadcasts.put(broadcast.session, broadcast);
     }
 
@@ -689,6 +696,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         /** 上一 tick 看到的“距计划发车剩余毫秒”，用于确认发车倒计时确实在走。 */
         long lastDepartureRemaining = -1L;
         int scheduleWaitTicks;
+        boolean scheduleWaitFired;
         int delayCooldown;
         int signalWaitCooldown = 6000;
         int scheduleWaitCooldown = 6000;

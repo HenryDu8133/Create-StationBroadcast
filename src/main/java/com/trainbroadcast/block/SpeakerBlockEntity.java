@@ -161,9 +161,20 @@ public class SpeakerBlockEntity extends BlockEntity {
         this.activeTitle = title == null ? "" : title;
         this.activeAudioSources = Map.copyOf(audioSources);
         this.playbackStartTime = startTime;
-        this.activeExpireMs = startTime + ACTIVE_SAFETY_MS;
+        this.activeExpireMs = startTime + estimatedDurationMs(tokens);
         this.activeVolume = Math.max(0.0F, Math.min(2.0F, volume));
         setChanged();
+    }
+
+    /**
+     * 粗估一场播报的时长，用于在没有客户端上报结束时及时把“正在播放”状态清掉。
+     *
+     * <p>不能再用 10 分钟安全上限：那会让早已播完的音箱一直显示为播放中，
+     * 玩家走近时收到的却是“进度已到结尾”的空播放。
+     */
+    private static long estimatedDurationMs(List<String> tokens) {
+        long estimate = 3_000L + Math.max(1, tokens.size()) * 5_000L;
+        return Math.min(estimate, ACTIVE_SAFETY_MS);
     }
 
     /** 本次播报实际使用的音量（已包含主机总音量与本音箱音量）。 */
