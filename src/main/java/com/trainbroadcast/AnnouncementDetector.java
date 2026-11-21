@@ -117,34 +117,36 @@ public class AnnouncementDetector implements RailwayBackendListener {
 
         GlobalStation destination = train.navigation != null ? train.navigation.destination : null;
         GlobalStation current = train.getCurrentStation();
+        // 当前站；已经离站时用“刚离开的站”，避免 {next_station} 播成刚离开的那一站
+        String currentName = current != null ? current.name : state.arrivedStation;
         String terminal = getTerminal(train);
-        String next = getNext(train, destination);
+        String next = getNext(train, destination, currentName);
         String trainName = train.name == null ? train.id.toString() : train.name.getString();
 
         // 站台号 / 线路：模板里的 {platform}、{line} 之前一直没有填充，
         // 渲染出来的 "ja-"、"ch-" 这类空 token 在音频库里不存在，所以不播。
         TrainSnapshot crn = crnSnapshot(train);
-        String lineName = crn != null && crn.hasLine() ? crn.line().nameOr("") : "";
         if (crn != null && crn.destination() != null && crn.destination().isKnown()) {
             String destName = crn.destination().name();
             if (destName != null && !destName.isBlank())
                 terminal = destName;
         }
-        // 线路名缺失时按参考做法从站码取第一段（CE-01 → CE）
-        if (lineName.isBlank()) {
-            String code = current != null ? current.name : terminal;
-            int dash = code == null ? -1 : code.indexOf('-');
-            if (dash > 0)
-                lineName = code.substring(0, dash);
-        }
-        // “下一站”必须以 CRN 的 nextStation 为准，并且不能等于当前停靠站，
-        // 否则列车刚进站时 {next_station} 会错误地播成本站。
+        // 音频库按线路代码命名（ch-CE / ja-CE），所以优先从站码取第一段（CE-01 → CE）
+        String lineName = "";
+        String code = currentName != null ? currentName : terminal;
+        int dash = code == null ? -1 : code.indexOf('-');
+        if (dash > 0)
+            lineName = code.substring(0, dash);
+        if (lineName.isBlank() && crn != null && crn.hasLine())
+            lineName = crn.line().nameOr("");
+        // “下一站”必须以 CRN 的 nextStation 为准，并且不能等于当前站/刚离开的站，
+        // 否则列车刚进站或刚发车时 {next_station} 会错误地播成本站。
         if (crn != null) {
             StationRef crnNext = crn.nextStation();
             if (crnNext != null && crnNext.isKnown()) {
                 String nextName = crnNext.name();
                 if (nextName != null && !nextName.isBlank()
-                        && (current == null || !nextName.equals(current.name)))
+                        && (currentName == null || !nextName.equals(currentName)))
                     next = nextName;
             }
         }
@@ -601,11 +603,9 @@ public class AnnouncementDetector implements RailwayBackendListener {
         return last;
     }
 
-    private static String getNext(Train train, GlobalStation dest) {
-        GlobalStation current = train.getCurrentStation();
-        String currentName = current == null ? null : current.name;
-        // 导航目标可能与当前站相同（刚进站），这时要往后找真正的一站。
-        if (dest != null && (currentName == null || !dest.name.equals(currentName)))
+    private static String getNext(Train train, GlobalStation dest, String excluded) {
+        // 导航目标可能与当前站相同（刚进站/刚发车），这时要往后找真正的一站。
+        if (dest != null && (excluded == null || !dest.name.equals(excluded)))
             return dest.name;
         if (train == null || train.runtime == null || train.runtime.schedule == null)
             return "";
@@ -618,7 +618,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             ScheduleEntry e = s.entries.get(j);
             if (e.instruction instanceof DestinationInstruction di) {
                 String n = di.getFilter().replace("*", "").trim();
-                if (!n.isEmpty() && (currentName == null || !n.equals(currentName)))
+                if (!n.isEmpty() && (excluded == null || !n.equals(excluded)))
                     return n;
             }
         }
