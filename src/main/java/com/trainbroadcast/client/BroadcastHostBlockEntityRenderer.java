@@ -107,8 +107,9 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         float level = lit ? Math.min(1.0F, simulateLevel() * Math.max(0.05F, master)) : 0.0F;
         Direction facing = state.getValue(BroadcastHostBlock.FACING);
 
+        // 注意：同一个 BufferSource 上切换 RenderType 会结束上一批，
+        // 所以实体层全部画完后再取发光层，否则会抛 "Not building!"。
         VertexConsumer vc = buffer.getBuffer(RenderType.entitySolid(PANEL_TEXTURE));
-        VertexConsumer glow = buffer.getBuffer(RenderType.entityTranslucentEmissive(PANEL_TEXTURE));
         Matrix4f pose = poseStack.last().pose();
 
         // 正面深色显示屏
@@ -126,42 +127,46 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
             new int[]{0x18, 0x1B, 0x20, 255});
         frontBox(vc, pose, facing, LAMP_U0 + 0.12F / 16.0F, LAMP_U1 - 0.12F / 16.0F,
             LAMP_Y0 + 0.12F / 16.0F, LAMP_Y1 - 0.12F / 16.0F, 0.0090F, 0.0190F, lampColor);
-        if (lit)
-            faceGlow(glow, pose, facing, LAMP_U0 + 0.02F / 16.0F, LAMP_U1 - 0.02F / 16.0F,
-                LAMP_Y0 + 0.02F / 16.0F, LAMP_Y1 - 0.02F / 16.0F, 0.0175F, lampColor);
 
-        // 右侧双列 LED 电平柱（核心 + 光晕）
+        // 右侧双列 LED 电平柱（灯芯）
         int litSeg = litSegments(level);
         for (float[] column : COLUMNS) {
             for (int i = 0; i < SEGMENTS; i++) {
                 float y0 = METER_Y0 + i * SEG_PITCH;
-                if (i < litSeg) {
-                    int[] color = segmentColor(i);
-                    faceGlow(glow, pose, facing, column[0] - 0.10F / 16.0F, column[1] + 0.10F / 16.0F,
-                        y0 - 0.05F / 16.0F, y0 + SEG_HEIGHT + 0.05F / 16.0F, 0.0030F, color);
-                    faceQuad(vc, pose, facing, column[0], column[1], y0, y0 + SEG_HEIGHT, 0.0035F, color);
-                } else {
-                    faceQuad(vc, pose, facing, column[0], column[1], y0, y0 + SEG_HEIGHT, 0.0035F,
-                        new int[]{0x24, 0x29, 0x31, 255});
-                }
+                faceQuad(vc, pose, facing, column[0], column[1], y0, y0 + SEG_HEIGHT, 0.0035F,
+                    i < litSeg ? segmentColor(i) : new int[]{0x24, 0x29, 0x31, 255});
             }
         }
 
-        // 顶部共用大电平表
+        // 顶部共用大电平表（灯芯）
         float segWidth = (TOP_METER_X1 - TOP_METER_X0) / TOP_SEGMENTS;
         int topLit = Math.round(level * TOP_SEGMENTS);
         for (int i = 0; i < TOP_SEGMENTS; i++) {
             float x0 = TOP_METER_X0 + i * segWidth;
             float x1 = x0 + segWidth * 0.72F;
-            if (i < topLit) {
-                int[] color = topColor(i);
-                topGlow(glow, pose, x0 - 0.04F / 16.0F, x0 + segWidth * 0.80F,
-                    TOP_METER_Z0 - 0.10F / 16.0F, TOP_METER_Z1 + 0.06F / 16.0F, color);
-                topQuad(vc, pose, x0, x1, TOP_METER_Z0, TOP_METER_Z1, TOP_METER_Y, color);
-            } else {
-                topQuad(vc, pose, x0, x1, TOP_METER_Z0, TOP_METER_Z1, TOP_METER_Y,
-                    new int[]{0x24, 0x29, 0x31, 255});
+            topQuad(vc, pose, x0, x1, TOP_METER_Z0, TOP_METER_Z1, TOP_METER_Y,
+                i < topLit ? topColor(i) : new int[]{0x24, 0x29, 0x31, 255});
+        }
+
+        // 发光层：实体层画完后才取这个 RenderType
+        VertexConsumer glow = buffer.getBuffer(RenderType.entityTranslucentEmissive(PANEL_TEXTURE));
+
+        if (lit)
+            faceGlow(glow, pose, facing, LAMP_U0 + 0.02F / 16.0F, LAMP_U1 - 0.02F / 16.0F,
+                LAMP_Y0 + 0.02F / 16.0F, LAMP_Y1 - 0.02F / 16.0F, 0.0175F, lampColor);
+
+        for (float[] column : COLUMNS) {
+            for (int i = 0; i < litSeg && i < SEGMENTS; i++) {
+                float y0 = METER_Y0 + i * SEG_PITCH;
+                faceGlow(glow, pose, facing, column[0] - 0.10F / 16.0F, column[1] + 0.10F / 16.0F,
+                    y0 - 0.05F / 16.0F, y0 + SEG_HEIGHT + 0.05F / 16.0F, 0.0030F, segmentColor(i));
             }
+        }
+
+        for (int i = 0; i < topLit; i++) {
+            float x0 = TOP_METER_X0 + i * segWidth;
+            topGlow(glow, pose, x0 - 0.04F / 16.0F, x0 + segWidth * 0.80F,
+                TOP_METER_Z0 - 0.10F / 16.0F, TOP_METER_Z1 + 0.06F / 16.0F, topColor(i));
         }
 
         drawPanelText(be, poseStack, buffer, facing, lit);
