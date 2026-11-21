@@ -162,6 +162,12 @@ public class AnnouncementDetector implements RailwayBackendListener {
             : destination != null ? destination.name : terminal;
         String platform = platformFor(platformStation);
 
+        // “下一站”为空、等于当前站或等于终点站时不再播报（对应参考实现的终点站分支），
+        // 避免出现“开往 X … 下一站 X”这种同一站播两遍的情况。
+        String announceNext = next == null ? "" : next;
+        if (announceNext.equals(currentName) || announceNext.equals(terminal))
+            announceNext = "";
+
         // --- Derailment -------------------------------------------------------
         if (train.derailed != state.wasDerailed) {
             state.wasDerailed = train.derailed;
@@ -324,8 +330,9 @@ public class AnnouncementDetector implements RailwayBackendListener {
             state.arrivedStation = null;
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
-                .currentStation(from).nextStation(next).terminal(terminal)
+                .currentStation(from).nextStation(announceNext).terminal(terminal)
                 .line(lineName).platform(platformFor(from))
+                .put("has_next", announceNext.isEmpty() ? "" : "1")
                 .build();
             announce(server, from, AnnouncementType.DEPARTURE, ctx);
             StationUplinkManager.reportEvent(from, "departing", trainName);
@@ -498,13 +505,23 @@ public class AnnouncementDetector implements RailwayBackendListener {
         return builder.build();
     }
 
+    /** 站名里可识别的站码：CK-02 / CE-13 / CH-01 这类。 */
+    private static final java.util.regex.Pattern STATION_CODE_IN_NAME =
+        java.util.regex.Pattern.compile("(?i)[a-z]{1,4}(?:-\\d+)+");
+
     private static String audioCode(String stationName) {
         if (stationName == null || stationName.isBlank()) return "";
         String mapped = StationAudioMapping.get(stationName);
-        if (mapped == null || mapped.isBlank()) return stationName;
-        // 完整 token（ch-/ja- 开头）走整段替换，不作为站名使用
-        if (isFullToken(mapped)) return stationName;
-        return mapped.trim();
+        if (mapped != null && !mapped.isBlank() && !isFullToken(mapped))
+            return mapped.trim();
+        // Create 站名常带站台后缀（"CK-02 1"），必须取站码：
+        // 否则 " 1" 会被模板引擎按空格拆成独立 token，播报时多出一个数字。
+        java.util.regex.Matcher matcher = STATION_CODE_IN_NAME.matcher(stationName);
+        if (matcher.find())
+            return matcher.group();
+        String trimmed = stationName.trim().replaceAll("\\s+\\d+$", "").trim();
+        int space = trimmed.indexOf(' ');
+        return space > 0 ? trimmed.substring(0, space) : trimmed;
     }
 
     private static String pickStation(GlobalStation current, GlobalStation destination, String terminal) {
