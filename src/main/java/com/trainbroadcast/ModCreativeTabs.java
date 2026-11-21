@@ -20,6 +20,7 @@ public final class ModCreativeTabs {
                 output.accept(ModBlocks.SPEAKER_ITEM.get());
                 output.accept(ModBlocks.CEILING_SPEAKER_ITEM.get());
                 output.accept(ModBlocks.BROADCAST_HOST_ITEM.get());
+                output.accept(ModBlocks.BROADCAST_CONSOLE_ITEM.get());
             })
             .build());
 

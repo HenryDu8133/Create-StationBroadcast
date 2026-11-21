@@ -42,6 +42,15 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
                     buf.writeVarInt(row.distance());
                     buf.writeBoolean(row.anomaly());
                     buf.writeUtf(safe(row.delayReason(), 128), 128);
+                    buf.writeUtf(safe(row.category(), 128), 128);
+                    buf.writeUtf(safe(row.line(), 128), 128);
+                    buf.writeUtf(safe(row.fromStation(), 256), 256);
+                    buf.writeUtf(safe(row.toStation(), 256), 256);
+                    buf.writeUtf(safe(row.terminal(), 256), 256);
+                    buf.writeUtf(safe(row.platform(), 64), 64);
+                    buf.writeUtf(safe(row.arrivalClock(), 16), 16);
+                    buf.writeUtf(safe(row.departureClock(), 16), 16);
+                    buf.writeUtf(safe(row.changeNote(), 128), 128);
                 }
                 buf.writeVarInt(packet.log().size());
                 for (String line : packet.log())
@@ -58,7 +67,9 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
                     rows.add(new TrainRow(
                         buf.readUtf(128), buf.readUtf(64), buf.readUtf(256),
                         buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(),
-                        buf.readUtf(128)));
+                        buf.readUtf(128), buf.readUtf(128), buf.readUtf(128), buf.readUtf(256),
+                        buf.readUtf(256), buf.readUtf(256), buf.readUtf(64), buf.readUtf(16),
+                        buf.readUtf(16), buf.readUtf(128)));
                 }
                 int logCount = buf.readVarInt();
                 if (logCount < 0 || logCount > MAX_LOG)
@@ -87,10 +98,20 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
 
     public record TrainRow(String name, String state, String route,
                            int etaSeconds, int delaySeconds, int distance, boolean anomaly,
-                           String delayReason) {
+                           String delayReason,
+                           String category, String line, String fromStation, String toStation,
+                           String terminal, String platform, String arrivalClock,
+                           String departureClock, String changeNote) {
     }
 
     public static void handle(BroadcastHostTrainStatusPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> com.trainbroadcast.client.BroadcastHostScreen.receiveTrainStatus(packet));
+        context.enqueueWork(() -> {
+            if (net.minecraft.client.Minecraft.getInstance().screen
+                    instanceof com.trainbroadcast.client.BroadcastConsoleScreen console) {
+                console.receiveTrainStatus(packet);
+                return;
+            }
+            com.trainbroadcast.client.BroadcastHostScreen.receiveTrainStatus(packet);
+        });
     }
 }

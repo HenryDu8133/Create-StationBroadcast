@@ -67,6 +67,21 @@ public final class ModBlocks {
         BLOCK_ENTITIES.register("broadcast_host",
             () -> BlockEntityType.Builder.of(com.trainbroadcast.block.entity.BroadcastHostBlockEntity::new, BROADCAST_HOST.get()).build(null));
 
+    public static final DeferredHolder<Block, com.trainbroadcast.block.BroadcastConsoleBlock> BROADCAST_CONSOLE =
+        BLOCKS.register("broadcast_console", () -> new com.trainbroadcast.block.BroadcastConsoleBlock(
+            BlockBehaviour.Properties.of()
+                .sound(SoundType.METAL)
+                .strength(3.0F, 6.0F)
+                .noOcclusion()));
+
+    public static final DeferredHolder<Item, BlockItem> BROADCAST_CONSOLE_ITEM =
+        ITEMS.register("broadcast_console",
+            () -> new BlockItem(BROADCAST_CONSOLE.get(), new Item.Properties()));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity>> BROADCAST_CONSOLE_BE =
+        BLOCK_ENTITIES.register("broadcast_console",
+            () -> BlockEntityType.Builder.of(com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity::new, BROADCAST_CONSOLE.get()).build(null));
+
     private ModBlocks() {
     }
 }

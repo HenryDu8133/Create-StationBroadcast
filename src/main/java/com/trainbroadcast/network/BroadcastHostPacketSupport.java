@@ -12,8 +12,10 @@ final class BroadcastHostPacketSupport {
     private static final double MAX_DISTANCE_SQR = 64.0 * 64.0;
 
     static boolean canUseHost(ServerPlayer player, BlockPos hostPos) {
-        return player.distanceToSqr(Vec3.atCenterOf(hostPos)) <= MAX_DISTANCE_SQR
-            && player.level().getBlockState(hostPos).is(ModBlocks.BROADCAST_HOST.get());
+        if (player.distanceToSqr(Vec3.atCenterOf(hostPos)) > MAX_DISTANCE_SQR)
+            return false;
+        var state = player.level().getBlockState(hostPos);
+        return state.is(ModBlocks.BROADCAST_HOST.get()) || state.is(ModBlocks.BROADCAST_CONSOLE.get());
     }
 
     static AnnouncementType parseEvent(String eventId) {

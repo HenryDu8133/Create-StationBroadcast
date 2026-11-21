@@ -1,5 +1,7 @@
 package com.trainbroadcast;
 
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -22,9 +24,14 @@ import net.minecraft.server.level.ServerLevel;
  */
 public final class TrainStatusCollector {
 
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+
     /** 一列车的展示数据。 */
     public record Row(String name, String state, String route, int etaSeconds, int delaySeconds,
-                      int distance, boolean anomaly, String delayReason) {}
+                      int distance, boolean anomaly, String delayReason,
+                      String category, String line, String fromStation, String toStation,
+                      String terminal, String platform, String arrivalClock, String departureClock,
+                      String changeNote) {}
 
     public static List<Row> collect(MinecraftServer server, ServerLevel level, String hostStationId) {
         if (server == null || !RailwayBackendApi.isActive()
@@ -68,7 +75,25 @@ public final class TrainStatusCollector {
             String delayReason = train.primaryDelay()
                 .map(de.mrjulsen.crn.core.delay.DelayInstance::translationKey)
                 .orElse("");
-            Row row = new Row(name, state, route, eta, delay, distance, anomaly, delayReason);
+
+            String category = train.hasCategory() ? text(train.category().name()) : "";
+            String line = train.line() == null ? "" : text(train.line().nameOr(""));
+            String fromStation = train.currentStation() == null ? "" : text(train.currentStation().displayName());
+            String toStation = train.nextStation() == null ? "" : text(train.nextStation().displayName());
+            String terminal = text(train.destinationText());
+            de.mrjulsen.crn.api.core.ref.StationRef platformRef = train.nextStation();
+            if ((platformRef == null || !platformRef.hasPlatform())
+                    && train.liveState() == LiveTrainState.AT_STATION)
+                platformRef = train.currentStation();
+            String platform = platformRef != null && platformRef.hasPlatform()
+                ? text(platformRef.platform()) : "";
+            String arrivalClock = clock(journey, now, true);
+            String departureClock = clock(journey, now, false);
+            String changeNote = changeNote(train);
+
+            Row row = new Row(name, state, route, eta, delay, distance, anomaly, delayReason,
+                category, line, fromStation, toStation, terminal, platform,
+                arrivalClock, departureClock, changeNote);
             all.add(row);
             if (!managedStations.isEmpty() && relatedToStations(journey, managedStations))
                 matched.add(row);
@@ -104,6 +129,45 @@ public final class TrainStatusCollector {
             }
         }
         return false;
+    }
+
+    /** 预计到站 / 发车时刻（服务器本地时间 HH:mm）；没有数据时返回空串。 */
+    private static String clock(JourneySnapshot journey, long now, boolean arrival) {
+        try {
+            Optional<StopSnapshot> stopOpt = arrival ? journey.nextStop() : journey.currentStop();
+            if (stopOpt.isEmpty())
+                return "";
+            StopSnapshot stop = stopOpt.get();
+            StopTimes realtime = stop.realtime();
+            long remaining = realtime != null && realtime.isKnown()
+                ? (arrival ? realtime.arrivalIn(now) : realtime.departureIn(now))
+                : (arrival ? stop.scheduled().arrivalIn(now) : stop.scheduled().departureIn(now));
+            if (remaining <= 0 || remaining > 86_400_000L)
+                return "";
+            return LocalTime.now().plusSeconds(remaining / 1000L).format(HH_MM);
+        } catch (RuntimeException ignored) {
+            return "";
+        }
+    }
+
+    /** 变更情况：取消 / 中断 / 暂停等异常状态。 */
+    private static String changeNote(TrainSnapshot train) {
+        if (train.isCancelled())
+            return "已取消";
+        if (train.serviceState() == ServiceState.DISRUPTED)
+            return "运营中断";
+        LiveTrainState live = train.liveState();
+        if (live == LiveTrainState.SCHEDULE_PAUSED)
+            return "时刻表暂停";
+        if (live == LiveTrainState.DERAILED)
+            return "脱轨";
+        if (live == LiveTrainState.STALLED)
+            return "停滞";
+        return "";
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value.trim();
     }
 
     private static String stateText(TrainSnapshot train) {

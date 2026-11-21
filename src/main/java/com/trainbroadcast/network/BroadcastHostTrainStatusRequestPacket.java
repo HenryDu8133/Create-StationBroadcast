@@ -45,17 +45,25 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos) implements
                 return;
             ServerLevel level = player.serverLevel();
             BlockEntity blockEntity = player.level().getBlockEntity(packet.hostPos());
-            if (!(blockEntity instanceof BroadcastHostBlockEntity host))
+            String stationId;
+            if (blockEntity instanceof BroadcastHostBlockEntity host)
+                stationId = host.getStationId();
+            else if (blockEntity instanceof com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity console)
+                stationId = console.getStationId();
+            else
                 return;
 
             List<BroadcastHostTrainStatusPacket.TrainRow> rows =
-                TrainStatusCollector.collect(player.server, level, host.getStationId()).stream()
+                TrainStatusCollector.collect(player.server, level, stationId).stream()
                     .map(row -> new BroadcastHostTrainStatusPacket.TrainRow(
                         row.name(), row.state(), row.route(), row.etaSeconds(),
-                        row.delaySeconds(), row.distance(), row.anomaly(), row.delayReason()))
+                        row.delaySeconds(), row.distance(), row.anomaly(), row.delayReason(),
+                        row.category(), row.line(), row.fromStation(), row.toStation(),
+                        row.terminal(), row.platform(), row.arrivalClock(), row.departureClock(),
+                        row.changeNote()))
                     .toList();
             List<String> log = BroadcastLog.recent(6);
-            String nowPlaying = TrainStatusCollector.currentPlaying(level, host.getStationId());
+            String nowPlaying = TrainStatusCollector.currentPlaying(level, stationId);
             PacketDistributor.sendToPlayer(player, new BroadcastHostTrainStatusPacket(
                 packet.hostPos(), rows, log, nowPlaying));
         });
