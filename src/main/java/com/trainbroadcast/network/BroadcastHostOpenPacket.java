@@ -75,7 +75,6 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                 buf.writeUtf(safe(station, 128), 128);
             buf.writeBoolean(entry.isPlaying());
             buf.writeFloat(entry.volume());
-            buf.writeBoolean(entry.hallSpeaker());
         }
         buf.writeVarInt(packet.consoles().size());
         for (ConsoleEntry entry : packet.consoles()) {
@@ -124,8 +123,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
                 stations.add(buf.readUtf(128));
             boolean isPlaying = buf.readBoolean();
             float volume = buf.readFloat();
-            boolean hallSpeaker = buf.readBoolean();
-            speakers.add(new SpeakerEntry(dimension, pos, customName, stations, isPlaying, volume, hallSpeaker));
+            speakers.add(new SpeakerEntry(dimension, pos, customName, stations, isPlaying, volume));
         }
         int consoleCount = readCount(buf, MAX_CONSOLES, "console");
         List<ConsoleEntry> consoles = new ArrayList<>(consoleCount);
@@ -157,8 +155,7 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         context.enqueueWork(() -> com.trainbroadcast.client.BroadcastHostScreen.open(packet));
     }
 
-    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, String customName, List<String> stations,
-                               boolean isPlaying, float volume, boolean hallSpeaker) {
+    public record SpeakerEntry(ResourceLocation dimension, BlockPos pos, String customName, List<String> stations, boolean isPlaying, float volume) {
         public SpeakerEntry {
             stations = List.copyOf(stations);
         }

@@ -143,8 +143,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
                 be.getCustomName(),
                 java.util.List.copyOf(be.getBoundStations()),
                 be.isPlayingAudio(),
-                be.getVolume(),
-                be.isHallSpeaker()))
+                be.getVolume()))
             .toList();
         var createStations = CreateStationResolver.collectStationNames(serverPlayer.server);
         var consoles = com.trainbroadcast.BroadcastConsoleRegistry.allLoaded(serverPlayer.server).stream()

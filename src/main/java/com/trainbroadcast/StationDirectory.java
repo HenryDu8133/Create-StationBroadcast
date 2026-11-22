@@ -38,6 +38,9 @@ import net.neoforged.fml.loading.FMLPaths;
  */
 public final class StationDirectory {
 
+    /** 虚拟播放区域：绑定到该区域的音箱视为大厅音箱。 */
+    public static final String HALL_REGION = "大厅";
+
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Pattern STATION_CODE =
         Pattern.compile("(?i)[a-z]{1,4}(?:-\\d+)+(?:/[a-z]{1,4}(?:-\\d+)+)*");

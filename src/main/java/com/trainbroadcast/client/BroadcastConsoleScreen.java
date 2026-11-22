@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.trainbroadcast.StationDirectory;
 import com.trainbroadcast.announcement.AnnouncementType;
 import com.trainbroadcast.network.AnnouncementFinishedPacket;
 import com.trainbroadcast.network.BroadcastConsoleAnnouncePacket;
@@ -100,6 +101,8 @@ public class BroadcastConsoleScreen extends Screen {
     private String stationId = "";
     private String chineseName = "";
     private List<String> coveredStations = List.of();
+    /** 手动广播 / 文本播报可选的播放区域：覆盖站点 + 大厅。 */
+    private List<String> playRegions = List.of();
     private List<String> lines = List.of();
     private List<String> presets = List.of();
     private List<String> beepTokens = List.of();
@@ -180,12 +183,16 @@ public class BroadcastConsoleScreen extends Screen {
     private boolean ttsDialogOpen;
     private int ttsDlgX;
     private int ttsDlgY;
-    private static final int TTS_W = 380;
-    private static final int TTS_H = 150;
+    private static final int TTS_W = 420;
+    private static final int TTS_H = 260;
+    private static final int TTS_ROW_H = 16;
     private EditBox ttsJaBox;
     private EditBox ttsZhBox;
     private Button ttsSendBtn;
     private Button ttsCancelBtn;
+    /** 文本播报选择的播放区域。 */
+    private final Set<String> ttsRegions = new LinkedHashSet<>();
+    private int ttsStationScroll;
 
     private EditBox bindStationBox;
     private EditBox bindNameBox;
@@ -237,6 +244,10 @@ public class BroadcastConsoleScreen extends Screen {
         this.stationId = packet.stationId() == null ? "" : packet.stationId().trim();
         this.chineseName = packet.chineseName() == null ? "" : packet.chineseName().trim();
         this.coveredStations = packet.coveredStations();
+        List<String> regions = new ArrayList<>(this.coveredStations);
+        if (!regions.isEmpty() && !regions.contains(StationDirectory.HALL_REGION))
+            regions.add(StationDirectory.HALL_REGION);
+        this.playRegions = List.copyOf(regions);
         this.lines = packet.lines();
         this.presets = packet.presets();
         this.beepTokens = packet.beepTokens();
@@ -251,9 +262,12 @@ public class BroadcastConsoleScreen extends Screen {
             this.delayPlatformSel = 0;
         if (this.selectedBeep >= this.beepTokens.size())
             this.selectedBeep = -1;
-        this.chosenStations.retainAll(this.coveredStations);
+        this.chosenStations.retainAll(this.playRegions);
         if (this.chosenStations.isEmpty())
             this.chosenStations.addAll(this.coveredStations);
+        this.ttsRegions.retainAll(this.playRegions);
+        if (this.ttsRegions.isEmpty())
+            this.ttsRegions.addAll(this.coveredStations);
         if (this.selectedPreset >= this.presets.size())
             this.selectedPreset = -1;
         if (!this.stationId.isEmpty())
@@ -576,6 +590,10 @@ public class BroadcastConsoleScreen extends Screen {
             this.ttsJaBox.setValue("");
         if (this.ttsZhBox != null)
             this.ttsZhBox.setValue("");
+        this.ttsStationScroll = 0;
+        this.ttsRegions.retainAll(this.playRegions);
+        if (this.ttsRegions.isEmpty())
+            this.ttsRegions.addAll(this.coveredStations);
         if (this.ttsJaBox != null)
             this.setFocused(this.ttsJaBox);
         refreshWidgets();
@@ -595,7 +613,12 @@ public class BroadcastConsoleScreen extends Screen {
             this.status = "请先输入日文或中文文本";
             return;
         }
-        PacketDistributor.sendToServer(new BroadcastConsoleTtsPacket(this.consolePos, ja, zh));
+        if (this.ttsRegions.isEmpty()) {
+            this.status = "请至少选择一个播放区域";
+            return;
+        }
+        PacketDistributor.sendToServer(new BroadcastConsoleTtsPacket(
+            this.consolePos, ja, zh, List.copyOf(this.ttsRegions)));
         this.ttsDialogOpen = false;
         this.setFocused(null);
         this.status = "已发送文本，正在合成语音…";
@@ -604,7 +627,7 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void selectAllStations() {
         this.chosenStations.clear();
-        this.chosenStations.addAll(this.coveredStations);
+        this.chosenStations.addAll(this.playRegions);
     }
 
     private void clearStations() {
@@ -776,6 +799,8 @@ public class BroadcastConsoleScreen extends Screen {
             return super.mouseClicked(mouseX, mouseY, button);
         }
         if (this.ttsDialogOpen) {
+            if (handleTtsDialogClick(mouseX, mouseY))
+                return true;
             if (!inside(mouseX, mouseY, this.ttsDlgX, this.ttsDlgY, TTS_W, TTS_H))
                 return true;
             return super.mouseClicked(mouseX, mouseY, button);
@@ -795,6 +820,42 @@ public class BroadcastConsoleScreen extends Screen {
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    /** 文本播报的播放区域勾选。 */
+    private boolean handleTtsDialogClick(double mouseX, double mouseY) {
+        if (!inside(mouseX, mouseY, ttsListX(), ttsListY(), ttsListW(), ttsListH()))
+            return false;
+        int col = (int) ((mouseX - ttsListX()) / Math.max(1, ttsListW() / 2));
+        int row = (int) ((mouseY - ttsListY() - 3 + this.ttsStationScroll * TTS_ROW_H) / TTS_ROW_H);
+        int index = row * 2 + col;
+        if (index >= 0 && index < this.playRegions.size()) {
+            String region = this.playRegions.get(index);
+            if (!this.ttsRegions.add(region))
+                this.ttsRegions.remove(region);
+        }
+        return true;
+    }
+
+    private int ttsListX() {
+        return this.ttsDlgX + 16;
+    }
+
+    private int ttsListY() {
+        return this.ttsDlgY + 110;
+    }
+
+    private int ttsListW() {
+        return TTS_W - 32;
+    }
+
+    private int ttsListH() {
+        return 100;
+    }
+
+    private int ttsMaxScrollRows() {
+        int rows = (this.playRegions.size() + 1) / 2;
+        return Math.max(0, rows - ttsListH() / TTS_ROW_H);
     }
 
     /** 晚点广播的选择区：车次列表 / 线路列表 / 站台格 / 原因行。 */
@@ -964,8 +1025,8 @@ public class BroadcastConsoleScreen extends Screen {
         int stationW = this.bcDlgW / 2 - 20;
         if (inside(mouseX, mouseY, stationX, stationY, stationW, listH)) {
             int index = (int) ((mouseY - stationY + this.stationScroll) / PRESET_ROW_H);
-            if (index >= 0 && index < this.coveredStations.size()) {
-                String station = this.coveredStations.get(index);
+            if (index >= 0 && index < this.playRegions.size()) {
+                String station = this.playRegions.get(index);
                 if (!this.chosenStations.add(station))
                     this.chosenStations.remove(station);
             }
@@ -976,8 +1037,15 @@ public class BroadcastConsoleScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (this.contextMenuOpen || this.detailOpen || this.ttsDialogOpen)
+        if (this.contextMenuOpen || this.detailOpen)
             return true;
+        if (this.ttsDialogOpen) {
+            if (inside(mouseX, mouseY, ttsListX(), ttsListY(), ttsListW(), ttsListH())) {
+                int step = scrollY > 0 ? -1 : 1;
+                this.ttsStationScroll = clamp(this.ttsStationScroll + step, 0, ttsMaxScrollRows());
+            }
+            return true;
+        }
         if (this.logPageOpen) {
             int step = scrollY > 0 ? -30 : 30;
             this.logPageScroll = clamp(this.logPageScroll + step, 0, this.logPageMaxScroll);
@@ -1012,7 +1080,7 @@ public class BroadcastConsoleScreen extends Screen {
             if (inside(mouseX, mouseY, this.bcDlgX + this.bcDlgW / 2 + 8, listY,
                     this.bcDlgW / 2 - 20, listH)) {
                 int visible = Math.max(1, listH / PRESET_ROW_H);
-                int max = Math.max(0, this.coveredStations.size() - visible);
+                int max = Math.max(0, this.playRegions.size() - visible);
                 this.stationScroll = clamp(this.stationScroll + step, 0, max);
                 return true;
             }
@@ -1332,11 +1400,58 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void drawTtsDialog(GuiGraphics gui) {
         gui.fill(0, 0, this.width, this.height, 0x55000000);
-        drawDialogFrame(gui, this.ttsDlgX, this.ttsDlgY, TTS_W, TTS_H, "文本转语音播报");
+        drawDialogFrame(gui, this.ttsDlgX, this.ttsDlgY, TTS_W, TTS_H, "文本播报");
         gui.drawString(this.font, "日文", this.ttsDlgX + 16, this.ttsDlgY + 45, TEXT, false);
         gui.drawString(this.font, "中文", this.ttsDlgX + 16, this.ttsDlgY + 75, TEXT, false);
-        gui.drawString(this.font, "顺序：提示音 fc1 → 日文 → 中文；留空则不播该语言",
-            this.ttsDlgX + 16, this.ttsDlgY + TTS_H - 48, TEXT_DIM, false);
+        gui.drawString(this.font, "播放区域（已选 " + this.ttsRegions.size() + "）",
+            this.ttsDlgX + 16, this.ttsDlgY + 98, TEXT, false);
+
+        int listX = ttsListX();
+        int listY = ttsListY();
+        int listW = ttsListW();
+        int listH = ttsListH();
+        gui.fill(listX, listY, listX + listW, listY + listH, 0xFFFFFFFF);
+        gui.fill(listX, listY, listX + listW, listY + 1, WIN_BORDER);
+        gui.fill(listX, listY + listH - 1, listX + listW, listY + listH, WIN_BORDER);
+        gui.fill(listX, listY, listX + 1, listY + listH, WIN_BORDER);
+        gui.fill(listX + listW - 1, listY, listX + listW, listY + listH, WIN_BORDER);
+
+        this.ttsStationScroll = clamp(this.ttsStationScroll, 0, ttsMaxScrollRows());
+        int colW = listW / 2;
+        gui.enableScissor(listX + 1, listY + 1, listX + listW - 1, listY + listH - 1);
+        for (int i = 0; i < this.playRegions.size(); i++) {
+            int col = i % 2;
+            int row = i / 2;
+            int rowY = listY + 3 + row * TTS_ROW_H - this.ttsStationScroll * TTS_ROW_H;
+            if (rowY + TTS_ROW_H <= listY || rowY >= listY + listH)
+                continue;
+            String region = this.playRegions.get(i);
+            int boxX = listX + 6 + col * colW;
+            int boxY = rowY + 3;
+            boolean checked = this.ttsRegions.contains(region);
+            gui.fill(boxX, boxY, boxX + 9, boxY + 9, 0xFFFFFFFF);
+            gui.fill(boxX, boxY, boxX + 9, boxY + 1, BTN_BORDER);
+            gui.fill(boxX, boxY + 8, boxX + 9, boxY + 9, BTN_BORDER);
+            gui.fill(boxX, boxY, boxX + 1, boxY + 9, BTN_BORDER);
+            gui.fill(boxX + 8, boxY, boxX + 9, boxY + 9, BTN_BORDER);
+            if (checked) {
+                gui.fill(boxX + 2, boxY + 4, boxX + 4, boxY + 6, ACCENT_BLUE);
+                gui.fill(boxX + 3, boxY + 5, boxX + 6, boxY + 8, ACCENT_BLUE);
+                gui.fill(boxX + 6, boxY + 3, boxX + 8, boxY + 6, ACCENT_BLUE);
+            }
+            gui.drawString(this.font, fit(region, colW - 24), boxX + 14, rowY + 3,
+                checked ? TEXT_BLUE : TEXT, false);
+        }
+        gui.disableScissor();
+
+        if (ttsMaxScrollRows() > 0) {
+            int trackTop = listY + 2;
+            int trackH = listH - 4;
+            int thumbH = Math.max(20, trackH * trackH / (trackH + ttsMaxScrollRows() * TTS_ROW_H));
+            int thumbY = trackTop + (trackH - thumbH) * this.ttsStationScroll / ttsMaxScrollRows();
+            gui.fill(listX + listW - 6, trackTop, listX + listW - 2, trackTop + trackH, 0xFFE8E8E8);
+            gui.fill(listX + listW - 6, thumbY, listX + listW - 2, thumbY + thumbH, 0xFFB4B8BC);
+        }
     }
 
     /**
@@ -1453,11 +1568,11 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(stationX, listY + listH - 1, stationX + stationW, listY + listH, GRID);
 
         gui.enableScissor(stationX, listY, stationX + stationW, listY + listH);
-        for (int i = 0; i < this.coveredStations.size(); i++) {
+        for (int i = 0; i < this.playRegions.size(); i++) {
             int rowY = listY + i * PRESET_ROW_H - this.stationScroll;
             if (rowY + PRESET_ROW_H <= listY || rowY >= listY + listH)
                 continue;
-            String station = this.coveredStations.get(i);
+            String station = this.playRegions.get(i);
             boolean checked = this.chosenStations.contains(station);
             int boxX = stationX + 4;
             int boxY = rowY + 3;

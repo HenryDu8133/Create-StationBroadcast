@@ -30,8 +30,6 @@ public class SpeakerBlockEntity extends BlockEntity {
     private final List<String> boundStations = new ArrayList<>();
     private String customName = "";
     private float volume = 1.0F;
-    /** 大厅音箱：只播放进近（进站预告）类播报。 */
-    private boolean hallSpeaker;
     private int playingTicks;
 
     // Transient playback state for synchronization
@@ -84,16 +82,6 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     public void setVolume(float volume) {
         this.volume = Math.max(0.0F, Math.min(2.0F, volume));
-        setChanged();
-    }
-
-    /** 是否为大厅音箱（只播放进近提示）。 */
-    public boolean isHallSpeaker() {
-        return hallSpeaker;
-    }
-
-    public void setHallSpeaker(boolean hallSpeaker) {
-        this.hallSpeaker = hallSpeaker;
         setChanged();
     }
 
@@ -268,7 +256,6 @@ public class SpeakerBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         tag.putString("CustomName", customName);
         tag.putFloat("Volume", volume);
-        tag.putBoolean("HallSpeaker", hallSpeaker);
         ListTag stations = new ListTag();
         for (String s : boundStations)
             stations.add(StringTag.valueOf(s));
@@ -281,7 +268,6 @@ public class SpeakerBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         customName = tag.getString("CustomName");
         volume = tag.contains("Volume") ? tag.getFloat("Volume") : 1.0F;
-        hallSpeaker = tag.getBoolean("HallSpeaker");
         boundStations.clear();
         ListTag stations = tag.getList("BoundStations", Tag.TAG_STRING);
         for (int i = 0; i < stations.size(); i++)

@@ -18,6 +18,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 import com.trainbroadcast.ConsoleAnnouncementDispatcher;
+import com.trainbroadcast.StationDirectory;
 import com.trainbroadcast.TrainBroadcast;
 import com.trainbroadcast.announcement.RemoteAudioIndexManager;
 import com.trainbroadcast.block.BroadcastConsoleBlock;
@@ -36,9 +37,10 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * 客户端 -> 服务端：把控制台输入的日文 / 中文文本交给音频服务端合成语音，
- * 生成完成后自动按「提示音 fc1 → 日文 → 中文」的顺序在站点音箱播放。
+ * 生成完成后自动按「提示音 fc1 → 日文 → 中文」的顺序在所选播放区域播放。
  */
-public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, String zhText)
+public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, String zhText,
+                                        List<String> stations)
         implements CustomPacketPayload {
 
     public static final Type<BroadcastConsoleTtsPacket> TYPE =
@@ -47,6 +49,7 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
     private static final org.slf4j.Logger LOGGER = LogUtils.getLogger();
     private static final Gson GSON = new Gson();
     private static final int MAX_TEXT = 500;
+    private static final int MAX_STATIONS = 64;
     private static final String PROMPT_TOKEN = "fc1";
 
     private static final HttpClient CLIENT = HttpClient.newBuilder()
@@ -60,15 +63,30 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
             return thread;
         });
 
+    public BroadcastConsoleTtsPacket {
+        stations = List.copyOf(stations);
+    }
+
     public static final StreamCodec<RegistryFriendlyByteBuf, BroadcastConsoleTtsPacket> STREAM_CODEC =
         StreamCodec.of(
             (buf, packet) -> {
                 buf.writeBlockPos(packet.consolePos());
                 buf.writeUtf(safe(packet.jaText(), MAX_TEXT), MAX_TEXT);
                 buf.writeUtf(safe(packet.zhText(), MAX_TEXT), MAX_TEXT);
+                buf.writeVarInt(packet.stations().size());
+                for (String station : packet.stations())
+                    buf.writeUtf(safe(station, 128), 128);
             },
-            buf -> new BroadcastConsoleTtsPacket(buf.readBlockPos(),
-                buf.readUtf(MAX_TEXT), buf.readUtf(MAX_TEXT)));
+            buf -> {
+                BlockPos pos = buf.readBlockPos();
+                String ja = buf.readUtf(MAX_TEXT);
+                String zh = buf.readUtf(MAX_TEXT);
+                int count = Math.max(0, Math.min(buf.readVarInt(), MAX_STATIONS));
+                List<String> stations = new ArrayList<>(count);
+                for (int i = 0; i < count; i++)
+                    stations.add(buf.readUtf(128));
+                return new BroadcastConsoleTtsPacket(pos, ja, zh, stations);
+            });
 
     private static String safe(String value, int max) {
         if (value == null)
@@ -113,16 +131,32 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
             return;
         }
 
-        List<String> stations = BroadcastConsoleBlock.coveredStations(operator.server, stationId);
-        if (stations.isEmpty()) {
+        List<String> covered = BroadcastConsoleBlock.coveredStations(operator.server, stationId);
+        if (covered.isEmpty()) {
             UiToastPacket.show(operator, "该编号没有匹配到站点，无法播放", true);
             return;
         }
+        List<String> targets = new ArrayList<>();
+        for (String requested : packet.stations()) {
+            if (requested == null)
+                continue;
+            String name = requested.trim();
+            if (name.isEmpty())
+                continue;
+            boolean hall = StationDirectory.HALL_REGION.equals(name);
+            boolean known = hall || covered.stream().anyMatch(c -> c.equalsIgnoreCase(name));
+            if (!known)
+                continue;
+            if (targets.stream().noneMatch(t -> t.equalsIgnoreCase(name)))
+                targets.add(name);
+        }
+        if (targets.isEmpty())
+            targets.addAll(covered);
 
         UiToastPacket.show(operator, "正在合成语音，请稍候…", false);
         MinecraftServer server = operator.server;
         UUID operatorId = operator.getUUID();
-        String targetStation = stations.get(0);
+        List<String> playTargets = List.copyOf(targets);
 
         WORKER.submit(() -> {
             try {
@@ -151,7 +185,7 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
                     if (player == null)
                         return;
                     int speakers = ConsoleAnnouncementDispatcher.playWithSources(
-                        player, List.of(targetStation), tokens, title, sources);
+                        player, playTargets, tokens, title, sources);
                     if (speakers > 0) {
                         UiToastPacket.show(player, "文本播报已发送：" + tokens.size() + " 段音频", false);
                     } else {

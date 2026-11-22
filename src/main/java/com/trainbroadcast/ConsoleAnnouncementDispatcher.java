@@ -78,10 +78,11 @@ public final class ConsoleAnnouncementDispatcher {
             return 0;
 
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
-        for (String station : stations) {
+        List<String> regions = new ArrayList<>(stations);
+        if (includeHall && !regions.contains(StationDirectory.HALL_REGION))
+            regions.add(StationDirectory.HALL_REGION);
+        for (String station : regions) {
             for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(station)) {
-                if (!includeHall && speaker.isHallSpeaker())
-                    continue;
                 if (!speakers.contains(speaker))
                     speakers.add(speaker);
             }
