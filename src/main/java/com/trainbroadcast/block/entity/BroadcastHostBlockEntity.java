@@ -35,11 +35,20 @@ public class BroadcastHostBlockEntity extends BlockEntity {
             return;
         this.activeCheckTicks = 0;
 
+        // 只跟随本主机管理范围内的音箱，避免别站播报时所有主机一起变亮。
+        String filter = this.stationId == null ? "" : this.stationId.trim().toLowerCase(java.util.Locale.ROOT);
         boolean playing = false;
-        for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(level)) {
-            if (speaker.isPlayingAudio()) {
-                playing = true;
-                break;
+        if (!filter.isEmpty()) {
+            for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(level)) {
+                if (!speaker.isPlayingAudio())
+                    continue;
+                boolean owns = speaker.getBoundStations().stream()
+                    .anyMatch(station -> station != null
+                        && station.toLowerCase(java.util.Locale.ROOT).contains(filter));
+                if (owns) {
+                    playing = true;
+                    break;
+                }
             }
         }
         BlockState state = getBlockState();

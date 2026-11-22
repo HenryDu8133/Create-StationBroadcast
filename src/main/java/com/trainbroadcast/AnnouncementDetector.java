@@ -52,7 +52,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         com.mojang.logging.LogUtils.getLogger();
 
     /** Upper bound (ticks) assumed for one clip when the server cannot probe its real length. */
-    private static final long ASSUMED_CLIP_TICKS = 5L * 20L;
+    private static final long ASSUMED_CLIP_TICKS = 15L * 20L;
     /** Monotonic broadcast id shared by every packet of one announcement. */
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1L);
     /** 有发车倒计时时，提前多少 tick（1 tick = 1/20 秒）播关门提示。13 秒 = 260 tick。 */
@@ -272,8 +272,11 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 }
             } else {
                 long stoppedTicks = state.stoppedSinceTick > 0 ? now - state.stoppedSinceTick : 0L;
-                // 速度重新起来 = 车门已关、列车正在发车
+                // 速度重新起来 = 车门已关、列车正在发车。
+                // 已经锁定可信发车时刻时只走倒计时分支，避免列车进站途中短暂停车后
+                // 再次起步被误判成发车，提前播一次关门提示。
                 if (!state.doorCloseFired
+                        && state.doorDepartureAtTick <= 0
                         && stoppedTicks >= DOOR_CLOSE_SETTLE_TICKS
                         && speed >= DOOR_CLOSE_DEPART_SPEED_BPS) {
                     fireDoorClose(server, state, current.name, trainName, train.id, next, terminal,
@@ -362,25 +365,35 @@ public class AnnouncementDetector implements RailwayBackendListener {
         // --- Departure --------------------------------------------------------
         if (current == null && state.arrivedStation != null) {
             String from = state.arrivedStation;
-            state.arrivedStation = null;
-            state.stoppedSinceTick = 0;
-            // 兜底：时刻表拿不到可信倒计时、也没捕捉到起步速度时，
-            // 在列车离站这一刻补播一次关门提示（本次停靠确实停稳过才播）。
-            if (!state.doorCloseFired && state.doorStopReached) {
-                fireDoorClose(server, state, from, trainName, train.id, announceNext, terminal,
-                    lineName, platformFor(from), "列车离站", 0.0F, -1L, doorStopInfo(train, from));
+            // CRN 的 current 偶尔会在列车仍停站时短暂变为 null。若时刻表仍显示
+            // “还有很久才发车”，且列车没有起步，就当作还在停站，保持状态不动，
+            // 避免提前补播关门提示并在之后重复播放。
+            DoorStopInfo leaveInfo = doorStopInfo(train, from);
+            boolean stillWaitingToDepart = leaveInfo != null
+                && leaveInfo.departureInTicks() > DOOR_CLOSE_LEAD_TICKS;
+            float leaveSpeed = trainSpeedBps(train);
+            if (!(stillWaitingToDepart && leaveSpeed < DOOR_CLOSE_DEPART_SPEED_BPS)) {
+                state.arrivedStation = null;
+                state.stoppedSinceTick = 0;
+                // 兜底：时刻表拿不到可信倒计时、也没捕捉到起步速度时，
+                // 在列车离站这一刻补播一次关门提示（本次停靠确实停稳过才播）。
+                if (!state.doorCloseFired && state.doorStopReached
+                        && leaveSpeed >= DOOR_CLOSE_DEPART_SPEED_BPS) {
+                    fireDoorClose(server, state, from, trainName, train.id, announceNext, terminal,
+                        lineName, platformFor(from), "列车离站", leaveSpeed, -1L, leaveInfo);
+                }
+                state.doorCloseFired = false;
+                state.doorStopReached = false;
+                state.doorDepartureAtTick = 0;
+                AnnouncementContext ctx = AnnouncementContext.builder()
+                    .trainName(trainName).trainId(train.id)
+                    .currentStation(from).nextStation(announceNext).terminal(terminal)
+                    .line(lineName).platform(platformFor(from))
+                    .put("has_next", announceNext.isEmpty() ? "" : "1")
+                    .build();
+                announce(server, from, AnnouncementType.DEPARTURE, ctx);
+                StationUplinkManager.reportEvent(from, "departing", trainName);
             }
-            state.doorCloseFired = false;
-            state.doorStopReached = false;
-            state.doorDepartureAtTick = 0;
-            AnnouncementContext ctx = AnnouncementContext.builder()
-                .trainName(trainName).trainId(train.id)
-                .currentStation(from).nextStation(announceNext).terminal(terminal)
-                .line(lineName).platform(platformFor(from))
-                .put("has_next", announceNext.isEmpty() ? "" : "1")
-                .build();
-            announce(server, from, AnnouncementType.DEPARTURE, ctx);
-            StationUplinkManager.reportEvent(from, "departing", trainName);
         }
 
         // --- Signal wait / delay ---------------------------------------------
@@ -464,7 +477,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             tokens = TemplateManager.INSTANCE.buildTokens(stationName, type, withAudioCodes(ctx));
         }
         if (tokens == null || tokens.isEmpty()) return;
-        BroadcastLog.add(describeAnnouncement(type, stationName, ctx));
+        BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));
 
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
@@ -502,7 +515,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             baseVolume,
             TrainBroadcastConfig.PITCH.get().floatValue(),
             speakers, now,
-            Math.max(20L, 60L + (long) tokens.size() * ASSUMED_CLIP_TICKS));
+            Math.max(200L, 200L + (long) tokens.size() * ASSUMED_CLIP_TICKS));
         broadcasts.put(broadcast.session, broadcast);
     }
 

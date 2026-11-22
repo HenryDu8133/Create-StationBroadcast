@@ -171,11 +171,12 @@ public class SpeakerBlockEntity extends BlockEntity {
     /**
      * 粗估一场播报的时长，用于在没有客户端上报结束时及时把“正在播放”状态清掉。
      *
-     * <p>不能再用 10 分钟安全上限：那会让早已播完的音箱一直显示为播放中，
-     * 玩家走近时收到的却是“进度已到结尾”的空播放。
+     * <p>估计要偏保守：估算过短会在音频还没播完时就把音箱判为结束，
+     * 随后下发音量 0 把尾巴掐掉（关门提示等单段音频尤其明显）。
+     * 客户端播放结束会主动上报，届时立即清理。
      */
     private static long estimatedDurationMs(List<String> tokens) {
-        long estimate = 3_000L + Math.max(1, tokens.size()) * 5_000L;
+        long estimate = 10_000L + Math.max(1, tokens.size()) * 15_000L;
         return Math.min(estimate, ACTIVE_SAFETY_MS);
     }
 

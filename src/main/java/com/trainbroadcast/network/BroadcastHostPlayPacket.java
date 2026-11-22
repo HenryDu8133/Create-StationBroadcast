@@ -141,7 +141,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
 
         long session = NEXT_SESSION.incrementAndGet();
         long startTime = System.currentTimeMillis();
-        com.trainbroadcast.BroadcastLog.add("手动播放 " + audioToken);
+        for (String station : stations)
+            com.trainbroadcast.BroadcastLog.add(station, "手动播放 " + audioToken);
 
         // 主机总音量（控制台没有推子时按站点编号从主机读取）
         float masterVolume = 1.0F;

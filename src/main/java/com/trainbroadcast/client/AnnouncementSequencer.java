@@ -228,6 +228,10 @@ public final class AnnouncementSequencer {
         /** 按 elapsed 秒定位到对应的 token，并把整场所有 token 拼成一条流开始播放。 */
         void start(float elapsedSeconds) {
             float remaining = Math.max(0.0F, elapsedSeconds);
+            // 刚触发的新播报偶尔会带上零点几秒的时间差；按这个微小偏差跳过音频开头，
+            // 会让提示音/第一句听起来“不是从头开始”，因此直接从头播放。
+            if (remaining < 0.75F)
+                remaining = 0.0F;
             int start = 0;
             while (start < this.tokens.size()) {
                 float d = this.durations[start];

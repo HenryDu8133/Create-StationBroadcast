@@ -93,8 +93,9 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     /** 电平表滞后秒数：抵消声音引擎提前读取缓冲区造成的“抢拍”。 */
     private static final float METER_LAG_SECONDS = 0.20F;
 
-    /** 渲染线程上的电平缓冲，做出快速起、缓慢落的表头手感。 */
-    private float meterLevel;
+    /** 渲染线程上的电平缓冲，按主机分别保存，不同主机的电平柱才不会同步跳动。 */
+    private final java.util.Map<BroadcastHostBlockEntity, Float> meterLevels =
+        new java.util.WeakHashMap<>();
 
     public BroadcastHostBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -114,11 +115,13 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
             ? Math.min(1.0F, AnnouncementSequencer.currentLevel(METER_LAG_SECONDS)
                 * Math.max(0.05F, master))
             : 0.0F;
-        if (target > this.meterLevel)
-            this.meterLevel = target;
+        float meter = this.meterLevels.getOrDefault(be, 0.0F);
+        if (target > meter)
+            meter = target;
         else
-            this.meterLevel += (target - this.meterLevel) * 0.25F;
-        float level = this.meterLevel;
+            meter += (target - meter) * 0.25F;
+        this.meterLevels.put(be, meter);
+        float level = meter;
         Direction facing = state.getValue(BroadcastHostBlock.FACING);
 
         // 注意：同一个 BufferSource 上切换 RenderType 会结束上一批，

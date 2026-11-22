@@ -66,7 +66,8 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fu
                         row.changeNote()))
                     .toList();
             // 日志页才下发完整 200 条；普通轮询只带最近 12 条，避免每 0.5 秒传大包
-            List<String> log = BroadcastLog.recent(packet.fullLog() ? 200 : 12);
+            // 只显示当前站点范围内的播报记录
+            List<String> log = BroadcastLog.recent(packet.fullLog() ? 200 : 12, stationId);
             String nowPlaying = TrainStatusCollector.currentPlaying(level, stationId);
             PacketDistributor.sendToPlayer(player, new BroadcastHostTrainStatusPacket(
                 packet.hostPos(), rows, log, nowPlaying));

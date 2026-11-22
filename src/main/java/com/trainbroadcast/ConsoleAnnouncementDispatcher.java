@@ -136,7 +136,9 @@ public final class ConsoleAnnouncementDispatcher {
             listeners++;
         }
 
-        BroadcastLog.add(title + "（" + speakers.size() + " 个音箱 / " + listeners + " 位听众）");
+        String summary = title + "（" + speakers.size() + " 个音箱 / " + listeners + " 位听众）";
+        for (String station : stations)
+            BroadcastLog.add(station, summary);
         return speakers.size();
     }
 
