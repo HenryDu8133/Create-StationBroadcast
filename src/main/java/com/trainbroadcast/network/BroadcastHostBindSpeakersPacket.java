@@ -78,7 +78,7 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
 
         String station = BroadcastHostPacketSupport.validateStation(packet.station());
         if (station == null || packet.targets().isEmpty()) {
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal("请先选择 Create 站点和目标音箱"), true);
+            UiToastPacket.show(operator, "请先选择 Create 站点和目标音箱", true);
             return;
         }
 
@@ -117,7 +117,7 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
                 profile == null ? "" : profile.sourceUrl,
                 hostBe.getSelectedStations(), hostBe.getSelectedPresetToken());
         }
-        operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-            action + "完成：已处理 " + changed + " 个音箱，目标站点 " + station), true);
+        UiToastPacket.show(operator,
+            action + "完成：已处理 " + changed + " 个音箱，目标站点 " + station, false);
     }
 }

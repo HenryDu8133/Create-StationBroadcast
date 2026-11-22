@@ -929,6 +929,7 @@ public class BroadcastHostScreen extends Screen {
                 : TEXT_GREEN;
             gui.drawString(this.font, this.status, 20, this.height - 18, color, false);
         }
+        ClientToasts.render(gui, this.font, this.width, this.height);
     }
 
     private void renderPage1(GuiGraphics gui, int y, int height, int mouseX, int mouseY, float partialTick) {

@@ -103,7 +103,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         String audioToken = packet.audioToken() == null ? "" : packet.audioToken().trim();
         String promptToken = packet.promptToken() == null ? "" : packet.promptToken().trim();
         if (stations.isEmpty() || audioToken.isEmpty()) {
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal("请先选择站点、预设音频和目标音箱"), true);
+            UiToastPacket.show(operator, "请先选择站点、预设音频和目标音箱", true);
             return;
         }
 
@@ -135,8 +135,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
             LOGGER.debug("TrainBroadcast host preview token not found in remote index: stations={} token={}", stations, audioToken);
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                "远端音频索引里没有找到该预设，请先同步音频库"), true);
+            UiToastPacket.show(operator, "远端音频索引里没有找到该预设，请先同步音频库", true);
             return;
         }
 
@@ -193,12 +192,12 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             LOGGER.info("TrainBroadcast 手动广播失败: 无在线音箱 stations={} targets={}",
                 stations, packet.targets());
         }
-        operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-            (speakers.isEmpty()
-                ? "当前选区没有在线音箱，无法播放"
-                : "已向 " + speakers.size() + " 个音箱覆盖区域广播，当前在线听众：" + listeners)), true);
+        boolean failed = speakers.isEmpty();
+        UiToastPacket.show(operator,
+            failed ? "当前选区没有在线音箱，无法播放"
+                : "已向 " + speakers.size() + " 个音箱覆盖区域广播，当前在线听众：" + listeners,
+            failed);
     }
-
     public record SpeakerTarget(ResourceLocation dimension, BlockPos pos) {
     }
 }

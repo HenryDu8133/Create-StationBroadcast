@@ -69,8 +69,7 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
 
             List<String> covered = BroadcastConsoleBlock.coveredStations(operator.server, stationId);
             if (covered.isEmpty()) {
-                operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                    "本站没有匹配的音箱站点，无法广播"), true);
+                UiToastPacket.show(operator, "本站没有匹配的音箱站点，无法广播", true);
                 return;
             }
 
@@ -91,8 +90,7 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
             List<String> tokens = TemplateManager.INSTANCE.buildManualTokens(
                 covered.get(0), AnnouncementType.DELAY_SIGNAL, ctx);
             if (tokens.isEmpty()) {
-                operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                    "晚点模板为空，无法广播"), true);
+                UiToastPacket.show(operator, "晚点模板为空，无法广播", true);
                 return;
             }
 
@@ -100,8 +98,8 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                 + (ctx.get("platform").isEmpty() ? "" : ctx.get("platform") + " 站台 ")
                 + minutes + " 分";
             int speakers = ConsoleAnnouncementDispatcher.play(operator, covered, tokens, title);
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                speakers > 0 ? "已向 " + speakers + " 个音箱发送晚点广播" : "没有可用音箱"), true);
+            UiToastPacket.show(operator,
+                speakers > 0 ? "已向 " + speakers + " 个音箱发送晚点广播" : "没有可用音箱", speakers <= 0);
         });
     }
 }

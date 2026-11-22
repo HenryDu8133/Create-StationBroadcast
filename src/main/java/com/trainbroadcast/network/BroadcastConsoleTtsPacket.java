@@ -97,29 +97,29 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
 
         String stationId = console.getStationId();
         if (stationId == null || stationId.isBlank()) {
-            operator.displayClientMessage(Component.literal("控制台未绑定站点，无法播放文本播报"), true);
+            UiToastPacket.show(operator, "控制台未绑定站点，无法播放文本播报", true);
             return;
         }
         String jaText = packet.jaText() == null ? "" : packet.jaText().trim();
         String zhText = packet.zhText() == null ? "" : packet.zhText().trim();
         if (jaText.isEmpty() && zhText.isEmpty()) {
-            operator.displayClientMessage(Component.literal("请先输入日文或中文文本"), true);
+            UiToastPacket.show(operator, "请先输入日文或中文文本", true);
             return;
         }
 
         String base = RemoteAudioIndexManager.sourceUrl();
         if (base.isBlank()) {
-            operator.displayClientMessage(Component.literal("未配置音频服务端地址，无法合成语音"), true);
+            UiToastPacket.show(operator, "未配置音频服务端地址，无法合成语音", true);
             return;
         }
 
         List<String> stations = BroadcastConsoleBlock.coveredStations(operator.server, stationId);
         if (stations.isEmpty()) {
-            operator.displayClientMessage(Component.literal("该编号没有匹配到站点，无法播放"), true);
+            UiToastPacket.show(operator, "该编号没有匹配到站点，无法播放", true);
             return;
         }
 
-        operator.displayClientMessage(Component.literal("正在合成语音，请稍候…"), true);
+        UiToastPacket.show(operator, "正在合成语音，请稍候…", false);
         MinecraftServer server = operator.server;
         UUID operatorId = operator.getUUID();
         String targetStation = stations.get(0);
@@ -153,10 +153,9 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
                     int speakers = ConsoleAnnouncementDispatcher.playWithSources(
                         player, List.of(targetStation), tokens, title, sources);
                     if (speakers > 0) {
-                        player.displayClientMessage(Component.literal(
-                            "文本播报已发送：" + tokens.size() + " 段音频"), true);
+                        UiToastPacket.show(player, "文本播报已发送：" + tokens.size() + " 段音频", false);
                     } else {
-                        player.displayClientMessage(Component.literal("文本播报失败：没有可用音箱"), true);
+                        UiToastPacket.show(player, "文本播报失败：没有可用音箱", true);
                     }
                 });
             } catch (Exception e) {
@@ -209,7 +208,7 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
         server.execute(() -> {
             ServerPlayer player = server.getPlayerList().getPlayer(operatorId);
             if (player != null)
-                player.displayClientMessage(Component.literal(message == null ? "文本转语音失败" : message), true);
+                UiToastPacket.show(player, message == null ? "文本转语音失败" : message, true);
         });
     }
 

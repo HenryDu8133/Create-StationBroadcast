@@ -80,18 +80,18 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         if (type != AnnouncementType.APPROACHING && type != AnnouncementType.DOOR_CLOSE)
             return;
         if (!RailwayBackendApi.isActive()) {
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal("CRN 列车数据尚未就绪"), true);
+            UiToastPacket.show(operator, "CRN 列车数据尚未就绪", true);
             return;
         }
 
         TrainSnapshot train = findTrain(packet.trainName());
         if (train == null) {
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal("未找到该车次，请刷新列表"), true);
+            UiToastPacket.show(operator, "未找到该车次，请刷新列表", true);
             return;
         }
         Optional<JourneySnapshot> journeyOpt = RailwayBackendApi.getJourney(train.trainId());
         if (journeyOpt.isEmpty()) {
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal("该车次暂无运行时刻表"), true);
+            UiToastPacket.show(operator, "该车次暂无运行时刻表", true);
             return;
         }
         JourneySnapshot journey = journeyOpt.get();
@@ -117,8 +117,7 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         if (targetStation.isEmpty() && managed.size() == 1)
             targetStation = managed.get(0);
         if (targetStation.isEmpty()) {
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                "该车次当前/下一站不属于本站范围，无法广播"), true);
+            UiToastPacket.show(operator, "该车次当前/下一站不属于本站范围，无法广播", true);
             return;
         }
 
@@ -129,8 +128,7 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
             .build());
         List<String> tokens = TemplateManager.INSTANCE.buildManualTokens(targetStation, type, ctx);
         if (tokens.isEmpty()) {
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                "该类型没有可用的播报模板"), true);
+            UiToastPacket.show(operator, "该类型没有可用的播报模板", true);
             return;
         }
 
@@ -139,8 +137,7 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         LOGGER.info("TrainBroadcast 控制台手动播报 type={} 目标站点={} 音箱={} tokens={}",
             type, targetStation, speakers, tokens);
         if (speakers > 0)
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                "已向 " + speakers + " 个音箱发送" + type.displayName()), true);
+            UiToastPacket.show(operator, "已向 " + speakers + " 个音箱发送" + type.displayName(), false);
     }
 
     private static TrainSnapshot findTrain(String name) {

@@ -50,7 +50,7 @@ public record BroadcastConsoleBindPacket(BlockPos consolePos, String stationId, 
 
             String stationId = BroadcastHostPacketSupport.validateStation(packet.stationId());
             if (stationId == null) {
-                player.displayClientMessage(net.minecraft.network.chat.Component.literal("站点编号不能为空"), true);
+                UiToastPacket.show(player, "站点编号不能为空", true);
                 return;
             }
             String chineseName = packet.chineseName() == null ? "" : packet.chineseName().trim();

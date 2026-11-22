@@ -37,8 +37,8 @@ public final class ConsoleAnnouncementDispatcher {
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
             LOGGER.info("TrainBroadcast 手动播报失败: 音频未命中 stations={} tokens={}", stations, tokens);
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                "远端音频索引里没有找到对应音频，请先同步音频库"), true);
+            com.trainbroadcast.network.UiToastPacket.show(operator,
+                "远端音频索引里没有找到对应音频，请先同步音频库", true);
             return 0;
         }
         return playWithSources(operator, stations, tokens, title, audioSources);
@@ -67,8 +67,8 @@ public final class ConsoleAnnouncementDispatcher {
             LOGGER.info("TrainBroadcast 手动播报失败: 没有在线音箱 stations={} 已绑定={}",
                 stations, SpeakerRegistry.getAllLoaded(level).stream()
                     .map(SpeakerBlockEntity::getBoundStations).toList());
-            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                "当前站点没有在线音箱，无法播放"), true);
+            com.trainbroadcast.network.UiToastPacket.show(operator,
+                "当前站点没有在线音箱，无法播放", true);
             return 0;
         }
         return dispatch(operator, stations, tokens, title, audioSources, speakers, level);

@@ -71,7 +71,7 @@ public record BroadcastConsoleStopPacket(BlockPos consolePos) implements CustomP
             }
             for (long session : sessions)
                 PacketDistributor.sendToAllPlayers(new AnnouncementStopPacket(session));
-            player.displayClientMessage(net.minecraft.network.chat.Component.literal("已停止本站广播"), true);
+            UiToastPacket.show(player, "已停止本站广播", false);
         });
     }
 }

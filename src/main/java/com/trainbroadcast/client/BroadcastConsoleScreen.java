@@ -1059,6 +1059,7 @@ public class BroadcastConsoleScreen extends Screen {
         if (this.contextMenuOpen)
             drawContextMenu(gui, mouseX, mouseY);
         super.render(gui, mouseX, mouseY, partialTick);
+        ClientToasts.render(gui, this.font, this.width, this.height);
     }
 
     private void drawWindow(GuiGraphics gui) {

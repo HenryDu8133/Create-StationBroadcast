@@ -165,6 +165,10 @@ public class TrainBroadcast {
             com.trainbroadcast.network.BroadcastConsoleOpenPacket.TYPE,
             com.trainbroadcast.network.BroadcastConsoleOpenPacket.STREAM_CODEC,
             com.trainbroadcast.network.BroadcastConsoleOpenPacket::handle);
+        registrar.playToClient(
+            com.trainbroadcast.network.UiToastPacket.TYPE,
+            com.trainbroadcast.network.UiToastPacket.STREAM_CODEC,
+            com.trainbroadcast.network.UiToastPacket::handle);
         registrar.playToServer(
             com.trainbroadcast.network.BroadcastConsoleBindPacket.TYPE,
             com.trainbroadcast.network.BroadcastConsoleBindPacket.STREAM_CODEC,
