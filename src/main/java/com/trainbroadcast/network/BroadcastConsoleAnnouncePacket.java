@@ -37,6 +37,9 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
     public static final Type<BroadcastConsoleAnnouncePacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_console_announce"));
 
+    private static final org.slf4j.Logger LOGGER =
+        com.mojang.logging.LogUtils.getLogger();
+
     public static final StreamCodec<RegistryFriendlyByteBuf, BroadcastConsoleAnnouncePacket> STREAM_CODEC =
         StreamCodec.of(
             (buf, packet) -> {
@@ -133,8 +136,11 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
 
         int speakers = ConsoleAnnouncementDispatcher.play(operator, List.of(targetStation), tokens,
             type.displayName() + " · " + displayName(train));
-        operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
-            speakers > 0 ? "已向 " + speakers + " 个音箱发送" + type.displayName() : "没有可用音箱"), true);
+        LOGGER.info("TrainBroadcast 控制台手动播报 type={} 目标站点={} 音箱={} tokens={}",
+            type, targetStation, speakers, tokens);
+        if (speakers > 0)
+            operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                "已向 " + speakers + " 个音箱发送" + type.displayName()), true);
     }
 
     private static TrainSnapshot findTrain(String name) {

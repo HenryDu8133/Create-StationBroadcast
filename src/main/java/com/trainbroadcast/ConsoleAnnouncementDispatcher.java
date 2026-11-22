@@ -22,6 +22,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
  */
 public final class ConsoleAnnouncementDispatcher {
 
+    private static final org.slf4j.Logger LOGGER =
+        com.mojang.logging.LogUtils.getLogger();
+
     private static final AtomicLong NEXT_SESSION = new AtomicLong(2_000_000_000L);
 
     /** @return 实际触发的音箱数量；0 表示没有可用音箱或音频缺失。 */
@@ -35,6 +38,7 @@ public final class ConsoleAnnouncementDispatcher {
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
+            LOGGER.info("TrainBroadcast 手动播报失败: 音频未命中 stations={} tokens={}", stations, tokens);
             operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
                 "远端音频索引里没有找到对应音频，请先同步音频库"), true);
             return 0;
@@ -48,6 +52,9 @@ public final class ConsoleAnnouncementDispatcher {
             }
         }
         if (speakers.isEmpty()) {
+            LOGGER.info("TrainBroadcast 手动播报失败: 没有在线音箱 stations={} 已绑定={}",
+                stations, SpeakerRegistry.getAllLoaded(level).stream()
+                    .map(SpeakerBlockEntity::getBoundStations).toList());
             operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
                 "当前站点没有在线音箱，无法播放"), true);
             return 0;

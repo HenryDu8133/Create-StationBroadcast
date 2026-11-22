@@ -189,6 +189,10 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
 
         LOGGER.debug("TrainBroadcast host preview session={} stations={} token={} speakers={} listeners={}",
             session, stations, audioToken, speakers.size(), listeners);
+        if (speakers.isEmpty()) {
+            LOGGER.info("TrainBroadcast 手动广播失败: 无在线音箱 stations={} targets={}",
+                stations, packet.targets());
+        }
         operator.displayClientMessage(net.minecraft.network.chat.Component.literal(
             (speakers.isEmpty()
                 ? "当前选区没有在线音箱，无法播放"
