@@ -23,7 +23,7 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
         implements CustomPacketPayload {
 
     private static final int MAX_ROWS = 64;
-    private static final int MAX_LOG = 16;
+    private static final int MAX_LOG = 200;
 
     public static final Type<BroadcastHostTrainStatusPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "host_train_status"));

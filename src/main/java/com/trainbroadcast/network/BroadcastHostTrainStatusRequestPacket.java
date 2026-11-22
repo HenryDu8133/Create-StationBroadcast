@@ -22,15 +22,18 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /**
  * 客户端 -> 服务端：请求广播主机的列车状态。
  */
-public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos) implements CustomPacketPayload {
+public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fullLog) implements CustomPacketPayload {
 
     public static final Type<BroadcastHostTrainStatusRequestPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "host_train_status_request"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, BroadcastHostTrainStatusRequestPacket> STREAM_CODEC =
         StreamCodec.of(
-            (buf, packet) -> buf.writeBlockPos(packet.hostPos()),
-            buf -> new BroadcastHostTrainStatusRequestPacket(buf.readBlockPos()));
+            (buf, packet) -> {
+                buf.writeBlockPos(packet.hostPos());
+                buf.writeBoolean(packet.fullLog());
+            },
+            buf -> new BroadcastHostTrainStatusRequestPacket(buf.readBlockPos(), buf.readBoolean()));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
@@ -62,7 +65,8 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos) implements
                         row.terminal(), row.platform(), row.arrivalClock(), row.departureClock(),
                         row.changeNote()))
                     .toList();
-            List<String> log = BroadcastLog.recent(6);
+            // 日志页才下发完整 200 条；普通轮询只带最近 12 条，避免每 0.5 秒传大包
+            List<String> log = BroadcastLog.recent(packet.fullLog() ? 200 : 12);
             String nowPlaying = TrainStatusCollector.currentPlaying(level, stationId);
             PacketDistributor.sendToPlayer(player, new BroadcastHostTrainStatusPacket(
                 packet.hostPos(), rows, log, nowPlaying));

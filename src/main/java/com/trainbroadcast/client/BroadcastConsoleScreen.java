@@ -13,6 +13,7 @@ import com.trainbroadcast.network.BroadcastConsoleAnnouncePacket;
 import com.trainbroadcast.network.BroadcastConsoleBindPacket;
 import com.trainbroadcast.network.BroadcastConsoleDelayPacket;
 import com.trainbroadcast.network.BroadcastConsoleOpenPacket;
+import com.trainbroadcast.network.BroadcastConsoleTtsPacket;
 import com.trainbroadcast.network.BroadcastHostPlayPacket;
 import com.trainbroadcast.network.BroadcastHostTrainStatusPacket;
 import com.trainbroadcast.network.BroadcastHostTrainStatusRequestPacket;
@@ -73,6 +74,8 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int ICON_BROADCAST = 3;
     private static final int ICON_CONFIG = 4;
     private static final int ICON_DELAY = 5;
+    private static final int ICON_LOG = 6;
+    private static final int ICON_TTS = 7;
 
     private static final String[] COLS = {"车次", "线路", "发站", "到站", "终到站",
         "到点", "开点", "站台", "状态", "晚点", "变更情况"};
@@ -165,6 +168,26 @@ public class BroadcastConsoleScreen extends Screen {
     private Button manualBtn;
     private Button delayBtn;
     private Button configBtn;
+    private Button logPageBtn;
+    private Button ttsBtn;
+    /** 工具栏按钮宽度：窄窗口时自动收缩，避免第 7 个按钮超出窗口。 */
+    private int toolBtnW = BTN_W;
+
+    /** 日志独立页：打开后整块主区域显示可滚动的广播日志。 */
+    private boolean logPageOpen;
+    private int logPageScroll;
+    private int logPageMaxScroll;
+
+    /** 文本转语音弹窗（日文 / 中文两个输入框）。 */
+    private boolean ttsDialogOpen;
+    private int ttsDlgX;
+    private int ttsDlgY;
+    private static final int TTS_W = 380;
+    private static final int TTS_H = 150;
+    private EditBox ttsJaBox;
+    private EditBox ttsZhBox;
+    private Button ttsSendBtn;
+    private Button ttsCancelBtn;
 
     private EditBox bindStationBox;
     private EditBox bindNameBox;
@@ -249,8 +272,11 @@ public class BroadcastConsoleScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        if (++this.pollTicks % 10 == 0)
-            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.consolePos));
+        // 日志页要传 200 条，降低轮询频率；车次列表保持 0.5 秒刷新
+        int interval = this.logPageOpen ? 40 : 10;
+        if (++this.pollTicks % interval == 0)
+            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(
+                this.consolePos, this.logPageOpen));
     }
 
     @Override
@@ -285,21 +311,30 @@ public class BroadcastConsoleScreen extends Screen {
 
         int buttonY = this.winY + TITLE_H + 5;
         int buttonX = this.winX + 8;
+        this.toolBtnW = Math.min(BTN_W, Math.max(44, (this.winW - 28 - 6 * 6) / 7));
+        int toolBtnW = this.toolBtnW;
         this.refreshBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("刷新列表"),
-                b -> refreshList()).bounds(buttonX, buttonY, BTN_W, BTN_H)
+                b -> refreshList()).bounds(buttonX, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_REFRESH)));
         this.stopBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("停止播放"),
-                b -> stopPlayback()).bounds(buttonX + BTN_W + 6, buttonY, BTN_W, BTN_H)
+                b -> stopPlayback()).bounds(buttonX + toolBtnW + 6, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_STOP)));
         this.manualBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("手动广播"),
-                b -> openBroadcastDialog()).bounds(buttonX + (BTN_W + 6) * 2, buttonY, BTN_W, BTN_H)
+                b -> openBroadcastDialog()).bounds(buttonX + (toolBtnW + 6) * 2, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_BROADCAST)));
         this.delayBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("晚点广播"),
-                b -> openDelayDialog()).bounds(buttonX + (BTN_W + 6) * 3, buttonY, BTN_W, BTN_H)
+                b -> openDelayDialog()).bounds(buttonX + (toolBtnW + 6) * 3, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_DELAY)));
         this.configBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("站点配置"),
-                b -> openBindDialog()).bounds(buttonX + (BTN_W + 6) * 4, buttonY, BTN_W, BTN_H)
+                b -> openBindDialog()).bounds(buttonX + (toolBtnW + 6) * 4, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_CONFIG)));
+        this.logPageBtn = this.addRenderableWidget(ToolButton.toolBuilder(
+                Component.literal(this.logPageOpen ? "车次列表" : "广播日志"),
+                b -> toggleLogPage()).bounds(buttonX + (toolBtnW + 6) * 5, buttonY, toolBtnW, BTN_H)
+            .build(b -> new ToolButton(b, ICON_LOG)));
+        this.ttsBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("文本播报"),
+                b -> openTtsDialog()).bounds(buttonX + (toolBtnW + 6) * 6, buttonY, toolBtnW, BTN_H)
+            .build(b -> new ToolButton(b, ICON_TTS)));
 
         this.bindDlgX = (this.width - BIND_W) / 2;
         this.bindDlgY = (this.height - BIND_H) / 2;
@@ -358,20 +393,39 @@ public class BroadcastConsoleScreen extends Screen {
                 b -> closeDetail()).bounds(this.detailDlgX + DETAIL_W - 84, this.detailDlgY + DETAIL_H - 30, 66, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
 
+        this.ttsDlgX = (this.width - TTS_W) / 2;
+        this.ttsDlgY = (this.height - TTS_H) / 2;
+        this.ttsJaBox = new EditBox(this.font, this.ttsDlgX + 56, this.ttsDlgY + 40, TTS_W - 76, 18,
+            Component.literal("日文文本"));
+        this.ttsJaBox.setMaxLength(500);
+        this.addRenderableWidget(this.ttsJaBox);
+        this.ttsZhBox = new EditBox(this.font, this.ttsDlgX + 56, this.ttsDlgY + 70, TTS_W - 76, 18,
+            Component.literal("中文文本"));
+        this.ttsZhBox.setMaxLength(500);
+        this.addRenderableWidget(this.ttsZhBox);
+        this.ttsSendBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("合成并播放"),
+                b -> submitTtsBroadcast()).bounds(this.ttsDlgX + TTS_W - 200, this.ttsDlgY + TTS_H - 30, 116, 20)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.ttsCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("取消"),
+                b -> closeTtsDialog()).bounds(this.ttsDlgX + TTS_W - 78, this.ttsDlgY + TTS_H - 30, 66, 20)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+
         refreshWidgets();
 
         // 打开后立即拉取一次列车数据，避免等待首个 tick 间隔
-        PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.consolePos));
+        PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.consolePos, false));
     }
 
     private void refreshWidgets() {
         boolean main = !this.bindDialogOpen && !this.broadcastDialogOpen
-            && !this.delayDialogOpen && !this.detailOpen;
+            && !this.delayDialogOpen && !this.detailOpen && !this.ttsDialogOpen;
         setVisible(this.refreshBtn, main);
         setVisible(this.stopBtn, main);
         setVisible(this.manualBtn, main);
         setVisible(this.delayBtn, main);
         setVisible(this.configBtn, main);
+        setVisible(this.logPageBtn, main);
+        setVisible(this.ttsBtn, main);
 
         setVisible(this.bindStationBox, this.bindDialogOpen);
         setVisible(this.bindNameBox, this.bindDialogOpen);
@@ -388,6 +442,11 @@ public class BroadcastConsoleScreen extends Screen {
         setVisible(this.delayCancelBtn, this.delayDialogOpen);
 
         setVisible(this.detailCloseBtn, this.detailOpen);
+
+        setVisible(this.ttsJaBox, this.ttsDialogOpen);
+        setVisible(this.ttsZhBox, this.ttsDialogOpen);
+        setVisible(this.ttsSendBtn, this.ttsDialogOpen);
+        setVisible(this.ttsCancelBtn, this.ttsDialogOpen);
     }
 
     private static void setVisible(Button button, boolean visible) {
@@ -405,7 +464,7 @@ public class BroadcastConsoleScreen extends Screen {
     // ------------------------------------------------------------------
 
     private void refreshList() {
-        PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.consolePos));
+        PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.consolePos, false));
         this.status = "列表已刷新";
     }
 
@@ -471,8 +530,8 @@ public class BroadcastConsoleScreen extends Screen {
         this.beepScroll = 0;
         if (this.selectedPreset < 0 || this.selectedPreset >= this.presets.size())
             this.selectedPreset = 0;
-        if (this.selectedBeep >= this.beepTokens.size())
-            this.selectedBeep = -1;
+        if (this.selectedBeep < -1 || this.selectedBeep >= this.beepTokens.size())
+            this.selectedBeep = defaultBeepIndex();
         if (this.chosenStations.isEmpty())
             this.chosenStations.addAll(this.coveredStations);
         refreshWidgets();
@@ -480,6 +539,64 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void closeBroadcastDialog() {
         this.broadcastDialogOpen = false;
+        refreshWidgets();
+    }
+
+    /** 提示音默认选 fc1；音频库里没有 fc1 时退回“不设置”。 */
+    private int defaultBeepIndex() {
+        for (int i = 0; i < this.beepTokens.size(); i++) {
+            if ("fc1".equalsIgnoreCase(this.beepTokens.get(i).trim()))
+                return i;
+        }
+        return -1;
+    }
+
+    /** 在「车次列表」和「广播日志」两页之间切换。 */
+    private void toggleLogPage() {
+        this.logPageOpen = !this.logPageOpen;
+        this.logPageScroll = 0;
+        if (this.logPageBtn != null) {
+            this.logPageBtn.setMessage(Component.literal(this.logPageOpen ? "车次列表" : "广播日志"));
+        }
+        // 打开日志页时立刻拉取完整 200 条
+        PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(
+            this.consolePos, this.logPageOpen));
+    }
+
+    private void openTtsDialog() {
+        closeContextMenu();
+        this.detailOpen = false;
+        this.delayDialogOpen = false;
+        this.bindDialogOpen = false;
+        this.broadcastDialogOpen = false;
+        this.ttsDialogOpen = true;
+        if (this.ttsJaBox != null)
+            this.ttsJaBox.setValue("");
+        if (this.ttsZhBox != null)
+            this.ttsZhBox.setValue("");
+        if (this.ttsJaBox != null)
+            this.setFocused(this.ttsJaBox);
+        refreshWidgets();
+    }
+
+    private void closeTtsDialog() {
+        this.ttsDialogOpen = false;
+        this.setFocused(null);
+        refreshWidgets();
+    }
+
+    /** 把日文 / 中文文本发给服务端合成语音，服务端生成后自动按「日文 → 中文」播放。 */
+    private void submitTtsBroadcast() {
+        String ja = this.ttsJaBox == null ? "" : this.ttsJaBox.getValue().trim();
+        String zh = this.ttsZhBox == null ? "" : this.ttsZhBox.getValue().trim();
+        if (ja.isEmpty() && zh.isEmpty()) {
+            this.status = "请先输入日文或中文文本";
+            return;
+        }
+        PacketDistributor.sendToServer(new BroadcastConsoleTtsPacket(this.consolePos, ja, zh));
+        this.ttsDialogOpen = false;
+        this.setFocused(null);
+        this.status = "已发送文本，正在合成语音…";
         refreshWidgets();
     }
 
@@ -649,11 +766,17 @@ public class BroadcastConsoleScreen extends Screen {
                 return true;
             return super.mouseClicked(mouseX, mouseY, button);
         }
+        if (this.ttsDialogOpen) {
+            if (!inside(mouseX, mouseY, this.ttsDlgX, this.ttsDlgY, TTS_W, TTS_H))
+                return true;
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
         if (inside(mouseX, mouseY, this.winX + this.winW - 20, this.winY + 4, 14, 14)) {
             onClose();
             return true;
         }
-        if (mouseX >= this.tableX && mouseX <= this.tableX + this.tableW
+        if (!this.logPageOpen
+                && mouseX >= this.tableX && mouseX <= this.tableX + this.tableW
                 && mouseY >= this.bodyTop && mouseY <= this.bodyBottom) {
             int index = (int) ((mouseY - this.bodyTop + this.scroll) / ROW_H);
             boolean valid = index >= 0 && index < this.rows.size();
@@ -811,8 +934,13 @@ public class BroadcastConsoleScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (this.contextMenuOpen || this.detailOpen)
+        if (this.contextMenuOpen || this.detailOpen || this.ttsDialogOpen)
             return true;
+        if (this.logPageOpen) {
+            int step = scrollY > 0 ? -30 : 30;
+            this.logPageScroll = clamp(this.logPageScroll + step, 0, this.logPageMaxScroll);
+            return true;
+        }
         if (this.delayDialogOpen) {
             int step = scrollY > 0 ? -1 : 1;
             this.delayLineScroll = clamp(this.delayLineScroll + step, 0, delayMaxScroll());
@@ -861,6 +989,12 @@ public class BroadcastConsoleScreen extends Screen {
             submitBind();
             return true;
         }
+        if (this.ttsDialogOpen
+                && (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER
+                    || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER)) {
+            submitTtsBroadcast();
+            return true;
+        }
         if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
             if (this.contextMenuOpen) {
                 closeContextMenu();
@@ -882,6 +1016,10 @@ public class BroadcastConsoleScreen extends Screen {
                 closeBroadcastDialog();
                 return true;
             }
+            if (this.ttsDialogOpen) {
+                closeTtsDialog();
+                return true;
+            }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -901,8 +1039,12 @@ public class BroadcastConsoleScreen extends Screen {
         drawWindow(gui);
         drawTitleBar(gui);
         drawToolbar(gui);
-        drawTable(gui, mouseX, mouseY);
-        drawLogPanel(gui);
+        if (this.logPageOpen)
+            drawLogPage(gui);
+        else {
+            drawTable(gui, mouseX, mouseY);
+            drawLogPanel(gui);
+        }
         drawStatusBar(gui);
         if (this.bindDialogOpen)
             drawBindDialog(gui);
@@ -910,6 +1052,8 @@ public class BroadcastConsoleScreen extends Screen {
             drawBroadcastDialog(gui, mouseX, mouseY);
         else if (this.delayDialogOpen)
             drawDelayDialog(gui);
+        else if (this.ttsDialogOpen)
+            drawTtsDialog(gui);
         if (this.detailOpen)
             drawDetail(gui);
         if (this.contextMenuOpen)
@@ -971,8 +1115,10 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(this.winX + 2, bottom - 1, this.winX + this.winW - 2, bottom, WIN_BORDER);
         gui.fill(this.winX + 2, top, this.winX + this.winW - 2, top + 1, WIN_EDGE_DARK);
 
-        int infoX = this.winX + 8 + (BTN_W + 6) * 5 + 14;
+        int infoX = this.winX + 8 + (this.toolBtnW + 6) * 7 + 14;
         int infoW = this.winX + this.winW - 12 - infoX;
+        if (infoW < 40)
+            return;
         if (this.selectedRow >= 0 && this.selectedRow < this.rows.size()) {
             BroadcastHostTrainStatusPacket.TrainRow row = this.rows.get(this.selectedRow);
             String line1 = "选中车次: " + value(row.name(), "—") + "   " + value(row.state(), "");
@@ -1081,6 +1227,68 @@ public class BroadcastConsoleScreen extends Screen {
         int thumbY = this.bodyTop + 2 + (max <= 0 ? 0 : (trackH - thumbH) * this.scroll / max);
         gui.fill(barX, this.bodyTop + 2, barX + 5, this.bodyBottom - 2, 0xFFE8E8E8);
         gui.fill(barX, thumbY, barX + 5, thumbY + thumbH, 0xFFB4B8BC);
+    }
+
+    /**
+     * 独立的「广播日志」页：整块主区域显示，可滚动，保留最近 200 条。
+     */
+    private void drawLogPage(GuiGraphics gui) {
+        int x = this.tableX;
+        int w = this.tableW;
+        int top = this.headerY;
+        int bottom = this.winY + this.winH - STATUS_H - 2;
+        gui.fill(x, top, x + w, bottom, 0xFFFFFFFF);
+        gui.fill(x, top, x + w, top + 1, WIN_BORDER);
+        gui.fill(x, top + bottom - top - 1, x + w, bottom, WIN_BORDER);
+        gui.fill(x, top, x + 1, bottom, WIN_BORDER);
+        gui.fill(x + w - 1, top, x + w, bottom, WIN_BORDER);
+
+        gui.drawString(this.font, "广播日志", x + 8, top + 5, TEXT, false);
+        String count = "最近 " + this.broadcastLog.size() + " 条 / 最多保留 200 条";
+        gui.drawString(this.font, count, x + w - 10 - this.font.width(count), top + 5, TEXT_DIM, false);
+
+        int listTop = top + 20;
+        int textX = x + 10;
+        int textW = w - 28;
+        int lineH = 10;
+        this.logPageScroll = Math.max(0, Math.min(this.logPageScroll, this.logPageMaxScroll));
+        int y = listTop - this.logPageScroll;
+
+        gui.enableScissor(x + 1, listTop, x + w - 9, bottom - 2);
+        if (this.broadcastLog.isEmpty()) {
+            gui.drawString(this.font, "暂无播报记录", textX, listTop, TEXT_DIM, false);
+        } else {
+            for (String entry : this.broadcastLog) {
+                for (String line : TextWrap.wrap(this.font, entry, textW, 4)) {
+                    if (y + lineH > listTop && y < bottom - 2)
+                        gui.drawString(this.font, line, textX, y, TEXT_DIM, false);
+                    y += lineH;
+                }
+                y += 2;
+            }
+        }
+        gui.disableScissor();
+
+        int contentHeight = y - (listTop - this.logPageScroll);
+        int viewHeight = bottom - 2 - listTop;
+        this.logPageMaxScroll = Math.max(0, contentHeight - viewHeight);
+        if (this.logPageMaxScroll > 0) {
+            int trackTop = listTop + 2;
+            int trackH = viewHeight - 4;
+            int thumbH = Math.max(20, trackH * trackH / (trackH + this.logPageMaxScroll));
+            int thumbY = trackTop + (trackH - thumbH) * this.logPageScroll / this.logPageMaxScroll;
+            gui.fill(x + w - 7, trackTop, x + w - 3, trackTop + trackH, 0xFFE8E8E8);
+            gui.fill(x + w - 7, thumbY, x + w - 3, thumbY + thumbH, 0xFFB4B8BC);
+        }
+    }
+
+    private void drawTtsDialog(GuiGraphics gui) {
+        gui.fill(0, 0, this.width, this.height, 0x55000000);
+        drawDialogFrame(gui, this.ttsDlgX, this.ttsDlgY, TTS_W, TTS_H, "文本转语音播报");
+        gui.drawString(this.font, "日文", this.ttsDlgX + 16, this.ttsDlgY + 45, TEXT, false);
+        gui.drawString(this.font, "中文", this.ttsDlgX + 16, this.ttsDlgY + 75, TEXT, false);
+        gui.drawString(this.font, "顺序：提示音 fc1 → 日文 → 中文；留空则不播该语言",
+            this.ttsDlgX + 16, this.ttsDlgY + TTS_H - 48, TEXT_DIM, false);
     }
 
     /**
@@ -1579,6 +1787,23 @@ public class BroadcastConsoleScreen extends Screen {
                 }
                 gui.fill(x + 7, y + 4, x + 9, y + 8, color);
                 gui.fill(x + 8, y + 7, x + 12, y + 9, color);
+            }
+            case ICON_LOG -> {
+                int color = 0xFF4A6E9C;
+                for (int i = 0; i < 4; i++)
+                    gui.fill(x + 2, y + 3 + i * 3, x + 14, y + 4 + i * 3, color);
+                gui.fill(x + 2, y + 3, x + 4, y + 6, 0xFFE7A85C);
+                gui.fill(x + 2, y + 9, x + 4, y + 12, 0xFFE7A85C);
+            }
+            case ICON_TTS -> {
+                int color = 0xFF2D8A4A;
+                gui.fill(x + 6, y + 2, x + 10, y + 9, color);
+                gui.fill(x + 5, y + 4, x + 11, y + 7, color);
+                gui.fill(x + 7, y + 9, x + 9, y + 12, color);
+                gui.fill(x + 4, y + 12, x + 12, y + 13, color);
+                gui.fill(x + 12, y + 4, x + 13, y + 5, color);
+                gui.fill(x + 13, y + 6, x + 14, y + 8, color);
+                gui.fill(x + 12, y + 9, x + 13, y + 10, color);
             }
             default -> {
                 // 无图标

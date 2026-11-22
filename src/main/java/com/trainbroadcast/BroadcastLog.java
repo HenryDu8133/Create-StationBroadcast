@@ -12,7 +12,7 @@ import java.util.List;
  */
 public final class BroadcastLog {
 
-    private static final int MAX_ENTRIES = 20;
+    private static final int MAX_ENTRIES = 200;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final Deque<String> RECENT = new ArrayDeque<>();
 

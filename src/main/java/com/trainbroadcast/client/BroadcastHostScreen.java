@@ -53,7 +53,8 @@ public class BroadcastHostScreen extends Screen {
         PLAYBACK("音频播控"),
         TOPOLOGY("拓补图"),
         MIXER("调音台"),
-        TRAIN_STATUS("列车状态");
+        TRAIN_STATUS("列车状态"),
+        LOG("广播日志");
 
         final String title;
 
@@ -89,6 +90,8 @@ public class BroadcastHostScreen extends Screen {
     private Tab currentTab = Tab.ALLOCATION;
     private int topologyScroll = 0;
     private int trainStatusScroll = 0;
+    private int logPageScroll = 0;
+    private int logPageMaxScroll = 0;
     private List<BroadcastHostTrainStatusPacket.TrainRow> trainRows = List.of();
     private List<String> broadcastLog = List.of();
     private String nowPlayingAudio = "";
@@ -288,7 +291,11 @@ public class BroadcastHostScreen extends Screen {
             PacketDistributor.sendToServer(new BroadcastHostSpeakerStatusRequestPacket());
         }
         if (this.currentTab == Tab.TRAIN_STATUS && this.statusPollTicks % 10 == 0) {
-            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos));
+            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos, false));
+        }
+        // 日志页要传 200 条，每 2 秒刷新一次即可
+        if (this.currentTab == Tab.LOG && this.statusPollTicks % 40 == 0) {
+            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos, true));
         }
     }
 
@@ -711,8 +718,8 @@ public class BroadcastHostScreen extends Screen {
     private void switchTab(Tab tab) {
         this.currentTab = tab;
         refreshWidgets();
-        if (tab == Tab.TRAIN_STATUS)
-            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos));
+        if (tab == Tab.TRAIN_STATUS || tab == Tab.LOG)
+            PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos, tab == Tab.LOG));
         else if (tab == Tab.TOPOLOGY || tab == Tab.MIXER)
             PacketDistributor.sendToServer(new BroadcastHostSpeakerStatusRequestPacket());
     }
@@ -793,6 +800,11 @@ public class BroadcastHostScreen extends Screen {
         } else if (this.currentTab == Tab.TRAIN_STATUS) {
             this.trainStatusScroll -= (int) (scrollY * 10);
             this.trainStatusScroll = Math.max(0, this.trainStatusScroll);
+            return true;
+        } else if (this.currentTab == Tab.LOG) {
+            int step = scrollY > 0 ? -30 : 30;
+            this.logPageScroll = Math.max(0,
+                Math.min(this.logPageScroll + step, this.logPageMaxScroll));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -908,6 +920,7 @@ public class BroadcastHostScreen extends Screen {
             case TOPOLOGY -> renderTopologyPage(gui, contentY, contentHeight, mouseX, mouseY);
             case MIXER -> renderMixerPage(gui, contentY, contentHeight, mouseX, mouseY, partialTick);
             case TRAIN_STATUS -> renderTrainStatusPage(gui, contentY, contentHeight);
+            case LOG -> renderLogPage(gui, contentY, contentHeight);
         }
 
         if (!this.status.isEmpty()) {
@@ -1321,6 +1334,50 @@ public class BroadcastHostScreen extends Screen {
             }
         }
         gui.disableScissor();
+    }
+
+    /** 独立的广播日志页：最近 200 条，自动换行，可滚动。 */
+    private void renderLogPage(GuiGraphics gui, int y, int height) {
+        drawPanel(gui, 20, y, this.width - 40, height);
+        gui.drawString(this.font, "广播日志", 30, y + 8, TEXT_MAIN, false);
+        String count = "最近 " + this.broadcastLog.size() + " 条 / 最多保留 200 条";
+        gui.drawString(this.font, count, this.width - 30 - this.font.width(count),
+            y + 8, TEXT_DIM, false);
+
+        int listTop = y + 24;
+        int listBottom = y + height - 10;
+        int textX = 30;
+        int textW = this.width - 72;
+        int lineH = 10;
+        this.logPageScroll = Math.max(0, Math.min(this.logPageScroll, this.logPageMaxScroll));
+        int lineY = listTop - this.logPageScroll;
+
+        gui.enableScissor(22, listTop, this.width - 22, listBottom);
+        if (this.broadcastLog.isEmpty()) {
+            gui.drawString(this.font, "暂无播报记录", textX, listTop, TEXT_DIM, false);
+        } else {
+            for (String entry : this.broadcastLog) {
+                for (String line : TextWrap.wrap(this.font, entry, textW, 4)) {
+                    if (lineY + lineH > listTop && lineY < listBottom)
+                        gui.drawString(this.font, line, textX, lineY, TEXT_DIM, false);
+                    lineY += lineH;
+                }
+                lineY += 2;
+            }
+        }
+        gui.disableScissor();
+
+        int contentHeight = lineY - (listTop - this.logPageScroll);
+        int viewHeight = listBottom - listTop;
+        this.logPageMaxScroll = Math.max(0, contentHeight - viewHeight);
+        if (this.logPageMaxScroll > 0) {
+            int trackTop = listTop + 2;
+            int trackH = viewHeight - 4;
+            int thumbH = Math.max(20, trackH * trackH / (trackH + this.logPageMaxScroll));
+            int thumbY = trackTop + (trackH - thumbH) * this.logPageScroll / this.logPageMaxScroll;
+            gui.fill(this.width - 28, trackTop, this.width - 24, trackTop + trackH, 0xFFE8E8E8);
+            gui.fill(this.width - 28, thumbY, this.width - 24, thumbY + thumbH, 0xFFB4B8BC);
+        }
     }
 
     private static String trainDetail(BroadcastHostTrainStatusPacket.TrainRow row) {

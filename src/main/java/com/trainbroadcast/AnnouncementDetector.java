@@ -55,8 +55,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
     private static final long ASSUMED_CLIP_TICKS = 5L * 20L;
     /** Monotonic broadcast id shared by every packet of one announcement. */
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1L);
-    /** 有发车倒计时时，提前多少 tick（1 tick = 1/20 秒）播关门提示。 */
-    private static final long DOOR_CLOSE_LEAD_TICKS = 100L;
+    /** 有发车倒计时时，提前多少 tick（1 tick = 1/20 秒）播关门提示。13 秒 = 260 tick。 */
+    private static final long DOOR_CLOSE_LEAD_TICKS = 260L;
     /** 到站后至少停稳多少 tick 才允许播放关门提示（避免刚进站就播）。 */
     private static final int DOOR_CLOSE_SETTLE_TICKS = 60;
     /** 判定“列车已停稳”的速度阈值（格/秒）。 */

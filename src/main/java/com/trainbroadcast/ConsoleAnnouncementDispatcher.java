@@ -31,8 +31,6 @@ public final class ConsoleAnnouncementDispatcher {
     public static int play(ServerPlayer operator, List<String> stations, List<String> tokens, String title) {
         if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty())
             return 0;
-        if (!(operator.level() instanceof ServerLevel level))
-            return 0;
 
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
@@ -43,6 +41,20 @@ public final class ConsoleAnnouncementDispatcher {
                 "远端音频索引里没有找到对应音频，请先同步音频库"), true);
             return 0;
         }
+        return playWithSources(operator, stations, tokens, title, audioSources);
+    }
+
+    /**
+     * 用已经解析好的音频地址派发（文本转语音等客户端本地没有的音频用这个入口）。
+     */
+    public static int playWithSources(ServerPlayer operator, List<String> stations, List<String> tokens,
+                                      String title,
+                                      Map<String, PlayAnnouncementPacket.AudioSource> audioSources) {
+        if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty()
+                || audioSources == null || audioSources.isEmpty())
+            return 0;
+        if (!(operator.level() instanceof ServerLevel level))
+            return 0;
 
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
         for (String station : stations) {
@@ -59,7 +71,13 @@ public final class ConsoleAnnouncementDispatcher {
                 "当前站点没有在线音箱，无法播放"), true);
             return 0;
         }
+        return dispatch(operator, stations, tokens, title, audioSources, speakers, level);
+    }
 
+    private static int dispatch(ServerPlayer operator, List<String> stations, List<String> tokens,
+                                String title,
+                                Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                List<SpeakerBlockEntity> speakers, ServerLevel level) {
         float master = BroadcastHostRegistry.masterVolumeFor(level, stations.get(0));
         float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
         long session = NEXT_SESSION.incrementAndGet();
