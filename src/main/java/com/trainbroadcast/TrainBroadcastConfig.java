@@ -70,7 +70,7 @@ public class TrainBroadcastConfig {
         APPROACH_ETA_SECONDS = b
             .comment("Seconds before arrival at which the 'approaching' announcement fires (uses CRN ETA).",
                      "This is the primary trigger; approachDistance is only used when CRN has no ETA data.")
-            .defineInRange("approachEtaSeconds", 60, 1, 3600);
+            .defineInRange("approachEtaSeconds", 45, 1, 3600);
         ARRIVED_SPEED_THRESHOLD = b
             .comment("Train speed below which a train is considered stopped (used to debounce arrival).")
             .defineInRange("arrivedSpeedThreshold", 0.05, 0.0, 1.0);

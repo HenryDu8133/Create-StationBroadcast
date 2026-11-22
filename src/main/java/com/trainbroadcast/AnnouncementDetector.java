@@ -762,28 +762,35 @@ public class AnnouncementDetector implements RailwayBackendListener {
             var journeyOpt = RailwayBackendApi.getJourney(train.id);
             if (journeyOpt.isEmpty())
                 return -1;
+            JourneySnapshot journey = journeyOpt.get();
             long now = RailwayBackendApi.getCurrentTime();
             int timeSeconds = -1;
-            var nextStop = journeyOpt.get().nextStop();
-            if (nextStop.isPresent()) {
-                var realtime = nextStop.get().realtime();
+            // 进近目标是“正在接近/即将到达的这一站”。CRN 的下一站是
+            // upcomingStops 的第 0 项；直接用 nextStop() 会拿到再下一站，
+            // ETA 偏大很多，进近广播就会明显变晚。
+            StopSnapshot target = journey.currentStop()
+                .orElseGet(() -> journey.upcomingStops().stream().findFirst().orElse(null));
+            if (target != null) {
+                var realtime = target.realtime();
                 long remaining = realtime != null && realtime.isKnown()
                     ? realtime.arrivalIn(now)
-                    : nextStop.get().scheduled().arrivalIn(now);
+                    : target.scheduled().arrivalIn(now);
                 if (remaining > 0)
                     timeSeconds = (int) Math.min(86_400L, remaining / 20L);
             }
-            int distanceSeconds = -1;
+            // 时刻表是第一优先级；距离估算只在没有时刻表数据时兜底。
+            // 不能取两者较大值：距离估算偏大时会把进近广播一直往后拖。
+            if (timeSeconds >= 0)
+                return timeSeconds;
+
             var positionOpt = RailwayBackendApi.getPosition(train.id);
             if (positionOpt.isPresent() && positionOpt.get().isMoving()) {
                 var position = positionOpt.get();
                 double perSecond = Math.abs(position.speed()) * 20.0;
                 if (perSecond > 0.5 && position.distanceToNextStop() > 0)
-                    distanceSeconds = (int) (position.distanceToNextStop() / perSecond);
+                    return (int) (position.distanceToNextStop() / perSecond);
             }
-            if (timeSeconds < 0) return distanceSeconds;
-            if (distanceSeconds < 0) return timeSeconds;
-            return Math.max(timeSeconds, distanceSeconds);
+            return -1;
         } catch (Throwable ignored) {
             return -1;
         }
