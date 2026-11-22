@@ -74,6 +74,7 @@ public class TrainBroadcast {
         RailwayBackendEvents.register(DETECTOR);
         NeoForge.EVENT_BUS.register(new SpeakerEvents());
         NeoForge.EVENT_BUS.register(TemplateManager.INSTANCE);
+        NeoForge.EVENT_BUS.addListener(TrainAudioReporter::onServerTick);
         NeoForge.EVENT_BUS.addListener(TrainBroadcast::onServerStopping);
 
         // When NeoForge finishes loading the config from disk/toml, re-apply the

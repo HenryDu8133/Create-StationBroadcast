@@ -93,6 +93,7 @@ public final class AudioTemplatePresets {
     private static void addArrivalLanguage(List<String> out, Set<String> available, String lang,
                                            Pattern platform, Pattern line, Pattern station,
                                            boolean withNext) {
+        out.add(lang + "-{train_name}");
         addDynamicIfAvailable(out, available, lang + "-{platform}", platform);
         addIfPresent(out, available, lang + "-zt");
         addLineIfAvailable(out, available, lang, line);
@@ -135,6 +136,7 @@ public final class AudioTemplatePresets {
     private static void addDelayLanguage(List<String> out, Set<String> available, String lang,
                                          Pattern line, Pattern minutes) {
         addIfPresent(out, available, lang + "-delay1");
+        out.add(lang + "-{train_name}");
         addLineIfAvailable(out, available, lang, line);
         if ("ch".equals(lang)) {
             addIfPresent(out, available, lang + "-delay2");

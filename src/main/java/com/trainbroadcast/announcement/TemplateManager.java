@@ -296,6 +296,7 @@ public class TemplateManager {
         String cur = ctx.get("current_station");
         String next = ctx.get("next_station");
         String term = ctx.get("terminal");
+        String trainName = ctx.get("train_name");
         String platform = ctx.get("platform");
         String line = ctx.get("line");
         String reason = ctx.get("delay_reason");
@@ -305,12 +306,15 @@ public class TemplateManager {
 
         return switch (type) {
             case APPROACHING     -> com.trainbroadcast.AnnouncementSequences.approaching(platform, term, line);
-            case ARRIVAL         -> com.trainbroadcast.AnnouncementSequences.arrival(cur.isEmpty() ? term : cur, next);
-            case ARRIVAL_TERMINAL-> com.trainbroadcast.AnnouncementSequences.arrivalTerminal(term.isEmpty() ? cur : term);
+            case ARRIVAL         -> com.trainbroadcast.AnnouncementSequences.arrival(
+                trainName, cur.isEmpty() ? term : cur, next);
+            case ARRIVAL_TERMINAL-> com.trainbroadcast.AnnouncementSequences.arrivalTerminal(
+                trainName, term.isEmpty() ? cur : term);
             case DEPARTURE       -> com.trainbroadcast.AnnouncementSequences.departure(cur, next.isEmpty() ? term : next);
             case DOOR_CLOSE      -> com.trainbroadcast.AnnouncementSequences.doorClose();
             case DELAY_SIGNAL, SIGNAL_WAIT ->
-                com.trainbroadcast.AnnouncementSequences.delayed(line, reason.isEmpty() ? "signal" : reason, delayMins);
+                com.trainbroadcast.AnnouncementSequences.delayed(
+                    trainName, line, reason.isEmpty() ? "signal" : reason, delayMins);
             default -> new ArrayList<>();
         };
     }

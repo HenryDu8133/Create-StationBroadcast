@@ -40,14 +40,16 @@ public final class AnnouncementSequences {
     }
 
     /** 到达[非终点站] (doc 3.4 branch 1, platform/line omitted). */
-    public static List<String> arrival(String destName, String nextName) {
+    public static List<String> arrival(String trainName, String destName, String nextName) {
         List<String> seq = new ArrayList<>();
         seq.add("ksts");
+        addTrainName(seq, "ja-", trainName);
         seq.add("ja-" + destName);
         seq.add("ja-to");
         seq.add("ja-nextsta");
         seq.add("ja-" + nextName);
         seq.add("ja-warn");
+        addTrainName(seq, "ch-", trainName);
         seq.add("ch-" + destName);
         seq.add("ch-to");
         seq.add("ch-nextsta");
@@ -57,11 +59,13 @@ public final class AnnouncementSequences {
     }
 
     /** 到达[终点站] (doc 3.4 branch 2). */
-    public static List<String> arrivalTerminal(String destName) {
+    public static List<String> arrivalTerminal(String trainName, String destName) {
         List<String> seq = new ArrayList<>();
         seq.add("ksts");
+        addTrainName(seq, "ja-", trainName);
         seq.add("ja-" + destName);
         seq.add("ja-warn");
+        addTrainName(seq, "ch-", trainName);
         seq.add("ch-" + destName);
         seq.add("ch-to");
         seq.add("ch-warn");
@@ -90,16 +94,18 @@ public final class AnnouncementSequences {
     }
 
     /** 延误通知 (doc 3.2). */
-    public static List<String> delayed(String lineName, String reason, int minutes) {
+    public static List<String> delayed(String trainName, String lineName, String reason, int minutes) {
         List<String> seq = new ArrayList<>();
         seq.add("ksts");
         seq.add("ja-delay1");
+        addTrainName(seq, "ja-", trainName);
         seq.add("ja-" + lineName);
         seq.add("ja-" + reason);
         seq.add("ja-delay2");
         seq.add("ja-" + minutes + "min");
         seq.add("ja-delay3");
         seq.add("ch-delay1");
+        addTrainName(seq, "ch-", trainName);
         seq.add("ch-" + lineName);
         seq.add("ch-delay2");
         seq.add("ch-" + reason);
@@ -107,5 +113,12 @@ public final class AnnouncementSequences {
         seq.add("ch-" + minutes);
         seq.add("ch-delay4");
         return seq;
+    }
+
+    /** 车次名音频（ch-<车次> / ja-<车次>）；车次名为空时跳过。 */
+    private static void addTrainName(List<String> seq, String langPrefix, String trainName) {
+        if (trainName == null || trainName.isBlank())
+            return;
+        seq.add(langPrefix + trainName.trim());
     }
 }
