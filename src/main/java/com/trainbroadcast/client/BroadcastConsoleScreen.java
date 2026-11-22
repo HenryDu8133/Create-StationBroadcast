@@ -88,7 +88,7 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int BTN_H = 46;
     private static final int PRESET_ROW_H = 14;
     private static final int CONTEXT_W = 176;
-    private static final int CONTEXT_H = 72;
+    private static final int CONTEXT_H = 88;
     private static final int DELAY_ROW_H = 16;
 
     private final BlockPos consolePos;
@@ -498,6 +498,14 @@ public class BroadcastConsoleScreen extends Screen {
         refreshWidgets();
     }
 
+    /** 右键车次 → 晚点广播：先选中该车次，弹窗会带出它的线路与站台。 */
+    private void openDelayForRow(int row) {
+        if (row < 0 || row >= this.rows.size())
+            return;
+        this.selectedRow = row;
+        openDelayDialog();
+    }
+
     private void openDelayDialog() {
         if (this.coveredStations.isEmpty()) {
             this.status = "未匹配到站点，请先检查站点编号";
@@ -597,6 +605,8 @@ public class BroadcastConsoleScreen extends Screen {
             else if (action == 2)
                 requestTrainAnnouncement(this.contextRow, AnnouncementType.DOOR_CLOSE);
             else if (action == 3)
+                openDelayForRow(this.contextRow);
+            else if (action == 4)
                 openDetail(this.contextRow);
             else if (action < 0)
                 closeContextMenu();
@@ -744,8 +754,10 @@ public class BroadcastConsoleScreen extends Screen {
             return 1;
         if (localY >= 32 && localY < 48)
             return 2;
-        if (localY >= 52 && localY < 68)
+        if (localY >= 48 && localY < 64)
             return 3;
+        if (localY >= 68 && localY < 84)
+            return 4;
         return 0;
     }
 
@@ -1342,18 +1354,22 @@ public class BroadcastConsoleScreen extends Screen {
 
         boolean hover1 = inside(mouseX, mouseY, x + 1, y + 16, CONTEXT_W - 2, 16);
         boolean hover2 = inside(mouseX, mouseY, x + 1, y + 32, CONTEXT_W - 2, 16);
-        boolean hover3 = inside(mouseX, mouseY, x + 1, y + 52, CONTEXT_W - 2, 16);
+        boolean hover3 = inside(mouseX, mouseY, x + 1, y + 48, CONTEXT_W - 2, 16);
+        boolean hover4 = inside(mouseX, mouseY, x + 1, y + 68, CONTEXT_W - 2, 16);
         if (hover1)
             gui.fill(x + 1, y + 16, x + CONTEXT_W - 1, y + 32, ROW_HOVER);
         if (hover2)
             gui.fill(x + 1, y + 32, x + CONTEXT_W - 1, y + 48, ROW_HOVER);
         if (hover3)
-            gui.fill(x + 1, y + 52, x + CONTEXT_W - 1, y + 68, ROW_HOVER);
+            gui.fill(x + 1, y + 48, x + CONTEXT_W - 1, y + 64, ROW_HOVER);
+        if (hover4)
+            gui.fill(x + 1, y + 68, x + CONTEXT_W - 1, y + 84, ROW_HOVER);
 
         gui.drawString(this.font, "进站预告", x + 20, y + 20, TEXT, false);
         gui.drawString(this.font, "关门提示", x + 20, y + 36, TEXT, false);
-        gui.fill(x + 6, y + 50, x + CONTEXT_W - 6, y + 51, GRID);
-        gui.drawString(this.font, "查看详情", x + 8, y + 56, TEXT, false);
+        gui.drawString(this.font, "晚点广播", x + 20, y + 52, TEXT, false);
+        gui.fill(x + 6, y + 66, x + CONTEXT_W - 6, y + 67, GRID);
+        gui.drawString(this.font, "查看详情", x + 8, y + 72, TEXT, false);
     }
 
     /** 把 CRN 的延误原因翻译键转成本地化文本；键不存在时返回空串。 */

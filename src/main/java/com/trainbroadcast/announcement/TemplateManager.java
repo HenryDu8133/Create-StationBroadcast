@@ -305,7 +305,8 @@ public class TemplateManager {
         catch (NumberFormatException e) { delayMins = 1; }
 
         return switch (type) {
-            case APPROACHING     -> com.trainbroadcast.AnnouncementSequences.approaching(platform, term, line);
+            case APPROACHING     -> com.trainbroadcast.AnnouncementSequences.approaching(
+                platform, term, line, trainName);
             case ARRIVAL         -> com.trainbroadcast.AnnouncementSequences.arrival(
                 trainName, cur.isEmpty() ? term : cur, next);
             case ARRIVAL_TERMINAL-> com.trainbroadcast.AnnouncementSequences.arrivalTerminal(

@@ -13,8 +13,9 @@ public final class AnnouncementSequences {
     private AnnouncementSequences() {
     }
 
-    /** 进站预告 (doc 3.1)：ksts + 日文/中文两轨。 */
-    public static List<String> approaching(String platform, String terminal, String lineName) {
+    /** 进站预告 (doc 3.1)：ksts + 日文/中文两轨，车次放在线路后面。 */
+    public static List<String> approaching(String platform, String terminal, String lineName,
+                                           String trainName) {
         List<String> seq = new ArrayList<>();
         seq.add("ksts");
         seq.add("ja-jz1");
@@ -23,11 +24,13 @@ public final class AnnouncementSequences {
         seq.add("ja-" + terminal);
         seq.add("ja-jz3");
         seq.add("ja-" + lineName);
+        addTrainName(seq, "ja-", trainName);
         seq.add("ja-jz4");
         seq.add("ch-jz1");
         seq.add("ch-" + terminal);
         seq.add("ch-jz2");
         seq.add("ch-" + lineName);
+        addTrainName(seq, "ch-", trainName);
         seq.add("ch-jz3");
         seq.add("ch-" + platform);
         seq.add("ch-jz4");
@@ -115,10 +118,11 @@ public final class AnnouncementSequences {
         return seq;
     }
 
-    /** 车次名音频（ch-<车次> / ja-<车次>）；车次名为空时跳过。 */
+    /** 车次名音频（ch-<车次> / ja-<车次>），后接“本次列车”提示音 clc；车次名为空时跳过。 */
     private static void addTrainName(List<String> seq, String langPrefix, String trainName) {
         if (trainName == null || trainName.isBlank())
             return;
         seq.add(langPrefix + trainName.trim());
+        seq.add(langPrefix + "clc");
     }
 }

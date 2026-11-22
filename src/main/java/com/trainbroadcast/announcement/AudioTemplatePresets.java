@@ -21,7 +21,7 @@ public final class AudioTemplatePresets {
     private static final Pattern DELAY_MIN_JA = Pattern.compile("ja-\\d+min", Pattern.CASE_INSENSITIVE);
     private static final Pattern DELAY_MIN_CH = Pattern.compile("ch-\\d+", Pattern.CASE_INSENSITIVE);
     private static final Set<String> FIXED_CLIPS = Set.of(
-        "ksts", "fc1", "fc2", "fc3", "fc4", "jz1", "jz2", "jz3", "jz4",
+        "ksts", "fc1", "fc2", "fc3", "fc4", "jz1", "jz2", "jz3", "jz4", "clc",
         "zt", "to", "nextsta", "warn", "doorwarn",
         "delay1", "delay2", "delay3", "delay4", "cancel1", "cancel2");
     private static final Set<String> DELAY_REASONS = Set.of(
@@ -78,6 +78,7 @@ public final class AudioTemplatePresets {
             addDynamicIfAvailable(out, available, lang + "-{terminal}", destination);
             addIfPresent(out, available, lang + "-jz2");
             addLineIfAvailable(out, available, lang, line);
+            addTrainName(out, available, lang);
             addIfPresent(out, available, lang + "-jz3");
             addDynamicIfAvailable(out, available, lang + "-{platform}", platform);
         } else {
@@ -86,6 +87,7 @@ public final class AudioTemplatePresets {
             addDynamicIfAvailable(out, available, lang + "-{terminal}", destination);
             addIfPresent(out, available, lang + "-jz3");
             addLineIfAvailable(out, available, lang, line);
+            addTrainName(out, available, lang);
         }
         addIfPresent(out, available, lang + "-jz4");
     }
@@ -94,6 +96,7 @@ public final class AudioTemplatePresets {
                                            Pattern platform, Pattern line, Pattern station,
                                            boolean withNext) {
         out.add(lang + "-{train_name}");
+        addIfPresent(out, available, lang + "-clc");
         addDynamicIfAvailable(out, available, lang + "-{platform}", platform);
         addIfPresent(out, available, lang + "-zt");
         addLineIfAvailable(out, available, lang, line);
@@ -136,7 +139,7 @@ public final class AudioTemplatePresets {
     private static void addDelayLanguage(List<String> out, Set<String> available, String lang,
                                          Pattern line, Pattern minutes) {
         addIfPresent(out, available, lang + "-delay1");
-        out.add(lang + "-{train_name}");
+        addTrainName(out, available, lang);
         addLineIfAvailable(out, available, lang, line);
         if ("ch".equals(lang)) {
             addIfPresent(out, available, lang + "-delay2");
@@ -156,6 +159,12 @@ public final class AudioTemplatePresets {
         }
     }
 
+    /** 车次名占位符 + “本次列车”提示音；车次音频由服务端按需生成。 */
+    private static void addTrainName(List<String> out, Set<String> available, String lang) {
+        out.add(lang + "-{train_name}");
+        addIfPresent(out, available, lang + "-clc");
+    }
+
     private static void addIfPresent(List<String> out, Set<String> available, String token) {
         if (available.contains(token.toLowerCase(Locale.ROOT)))
             out.add(token);
@@ -169,7 +178,7 @@ public final class AudioTemplatePresets {
     }
 
     private static void addLineIfAvailable(List<String> out, Set<String> available,
-                                          String lang, Pattern candidatePattern) {
+                                           String lang, Pattern candidatePattern) {
         boolean exists = available.stream().anyMatch(token -> {
             if (!candidatePattern.matcher(token).matches() || isFixedClip(token))
                 return false;

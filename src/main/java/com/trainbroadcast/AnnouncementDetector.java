@@ -52,8 +52,12 @@ public class AnnouncementDetector implements RailwayBackendListener {
     private static final long ASSUMED_CLIP_TICKS = 5L * 20L;
     /** Monotonic broadcast id shared by every packet of one announcement. */
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1L);
+    /** 有发车倒计时时，提前多少毫秒播关门提示。 */
+    private static final long DOOR_CLOSE_LEAD_MS = 5_000L;
     /** 到站后至少等待多少 tick 才允许播放关门提示（避免刚进站就播）。 */
     private static final int DOOR_CLOSE_SETTLE_TICKS = 60;
+    /** 拿不到发车倒计时时，停站至少这么久后再播关门提示。 */
+    private static final long DOOR_CLOSE_FALLBACK_TICKS = 15L * 20L;
 
     private final Map<UUID, TrainState> states = new HashMap<>();
     /** Broadcasts that are still playing, keyed by session id, for late-joiner re-sync. */
@@ -217,19 +221,27 @@ public class AnnouncementDetector implements RailwayBackendListener {
 
         if (!haveSchedule || train.runtime.paused) return;
 
-        // --- Door close chime: 列车完全停稳后立即播一次 ----------------------
+        // --- Door close chime ------------------------------------------------
         if (current != null) {
-            boolean settled = state.arrivedAtTick > 0
-                && server.getTickCount() - state.arrivedAtTick >= DOOR_CLOSE_SETTLE_TICKS;
+            long dwellTicks = state.arrivedAtTick > 0
+                ? server.getTickCount() - state.arrivedAtTick : -1L;
             float speed = trainSpeedBps(train);
-            if (settled && !state.doorCloseFired && speed < 0.1F) {
-                state.doorCloseFired = true;
-                AnnouncementContext ctx = AnnouncementContext.builder()
-                    .trainName(trainName).trainId(train.id)
-                    .currentStation(current.name).nextStation(next).terminal(terminal)
-                    .line(lineName).platform(platform)
-                    .build();
-                announce(server, current.name, AnnouncementType.DOOR_CLOSE, ctx);
+            if (!state.doorCloseFired && dwellTicks >= DOOR_CLOSE_SETTLE_TICKS && speed < 0.1F) {
+                long remaining = departureRemainingMs(train);
+                // 有发车时间：提前 5 秒播；拿不到发车时间：停稳 15 秒后再播，
+                // 避免“刚进站就关门”的错觉。
+                // 有些时刻表的发车时间等于到站时间（倒计时恒为 0），0 不算有效倒计时。
+                boolean byCountdown = remaining > 0 && remaining <= DOOR_CLOSE_LEAD_MS;
+                boolean byDwell = remaining <= 0 && dwellTicks >= DOOR_CLOSE_FALLBACK_TICKS;
+                if (byCountdown || byDwell) {
+                    state.doorCloseFired = true;
+                    AnnouncementContext ctx = AnnouncementContext.builder()
+                        .trainName(trainName).trainId(train.id)
+                        .currentStation(current.name).nextStation(next).terminal(terminal)
+                        .line(lineName).platform(platform)
+                        .build();
+                    announce(server, current.name, AnnouncementType.DOOR_CLOSE, ctx);
+                }
             }
         } else {
             state.doorCloseFired = false;
@@ -517,6 +529,28 @@ public class AnnouncementDetector implements RailwayBackendListener {
         if (current != null) return current.name;
         if (destination != null) return destination.name;
         return terminal;
+    }
+
+    /** 距离计划发车还剩多少毫秒；CRN 数据不可用时返回 -1。 */
+    private static long departureRemainingMs(Train train) {
+        try {
+            if (!RailwayBackendApi.isActive())
+                return -1;
+            var journey = RailwayBackendApi.getJourney(train.id);
+            if (journey.isEmpty())
+                return -1;
+            var stop = journey.get().currentStop();
+            if (stop.isEmpty())
+                return -1;
+            var times = stop.get().realtime();
+            if (times == null || !times.isKnown())
+                times = stop.get().scheduled();
+            if (times == null)
+                return -1;
+            return times.departureIn(RailwayBackendApi.getCurrentTime());
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     /** 列车当前速度（格/秒）；后端不可用时返回 0。 */
