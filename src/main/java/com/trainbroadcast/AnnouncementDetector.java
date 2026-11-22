@@ -18,8 +18,10 @@ import de.mrjulsen.crn.api.event.RailwayBackendEvents;
 import de.mrjulsen.crn.api.event.RailwayBackendListener;
 import de.mrjulsen.crn.api.core.RailwayBackendApi;
 import de.mrjulsen.crn.api.core.ref.StationRef;
+import de.mrjulsen.crn.api.core.snapshot.JourneySnapshot;
 import de.mrjulsen.crn.api.core.snapshot.TrainSnapshot;
 import de.mrjulsen.crn.api.core.snapshot.StopSnapshot;
+import de.mrjulsen.crn.api.core.StopVisitState;
 import de.mrjulsen.crn.core.timing.StopTimes;
 
 import com.trainbroadcast.announcement.AnnouncementContext;
@@ -63,8 +65,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
     private static final float DOOR_CLOSE_DEPART_SPEED_BPS = 0.5F;
     /** 时刻表里的停站时长至少要这么久（tick），倒计时才可信（否则视为“到站即走”）。 */
     private static final long DOOR_CLOSE_MIN_STAY_TICKS = 200L;
-    /** 走发车倒计时前，至少要已停站这么久；防止时刻表滞后导致刚进站就播。 */
-    private static final int DOOR_CLOSE_MIN_DWELL_TICKS = 200;
 
     private final Map<UUID, TrainState> states = new HashMap<>();
     /** Broadcasts that are still playing, keyed by session id, for late-joiner re-sync. */
@@ -230,15 +230,31 @@ public class AnnouncementDetector implements RailwayBackendListener {
         if (!haveSchedule || train.runtime.paused) return;
 
         // --- Door close chime ------------------------------------------------
-        // 触发条件只有两种：
-        // 1) CRN 时刻表给出可信的发车倒计时，且进入发车前 5 秒；
-        // 2) 拿不到可信倒计时（例如时刻表到站即走、或有手动等待条件）时，
-        //    等列车真正起步（速度从 0 升起来）再播，绝不会在刚进站时响。
+        // 触发条件：
+        // 1) 到站时锁定本次停靠的发车时刻，发车前 5 秒（100 tick）播；
+        // 2) 拿不到可信时刻表时，列车真正起步（速度从 0 升起来）时播；
+        // 3) 都错过时，在离站那一刻补播一次（通过站未停稳则不播）。
         if (current != null) {
             long now = server.getTickCount();
             long dwellTicks = state.arrivedAtTick > 0 ? now - state.arrivedAtTick : -1L;
             float speed = trainSpeedBps(train);
             boolean stopped = speed < DOOR_CLOSE_STOP_SPEED_BPS;
+
+            // 到站时按站名锁定本次停靠：CRN 的 currentStop 会在列车真正离站前
+            // 就切到下一站，不能再靠它算倒计时。只接受“刚进站、还有完整停站时长”
+            // 的时刻表，晚点车（发车时间已经过去）不锁定，改走离站兜底。
+            DoorStopInfo info = doorStopInfo(train, current.name);
+            if (info != null && info.stayTicks() >= DOOR_CLOSE_MIN_STAY_TICKS) {
+                long impliedDeparture = now + info.departureInTicks();
+                boolean fullDwellAhead = info.departureInTicks() >= Math.round(info.stayTicks() * 0.8);
+                if (state.doorDepartureAtTick <= 0 && info.departureInTicks() > 0 && fullDwellAhead) {
+                    state.doorDepartureAtTick = impliedDeparture;
+                } else if (state.doorDepartureAtTick > 0 && fullDwellAhead
+                        && impliedDeparture > state.doorDepartureAtTick + DOOR_CLOSE_LEAD_TICKS) {
+                    // 停站被延长（等待条件/晚点），跟随更新
+                    state.doorDepartureAtTick = impliedDeparture;
+                }
+            }
 
             if (stopped) {
                 if (state.stoppedSinceTick <= 0)
@@ -247,18 +263,12 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 if (stoppedTicks >= DOOR_CLOSE_SETTLE_TICKS)
                     state.doorStopReached = true;
                 if (!state.doorCloseFired
-                        && dwellTicks >= DOOR_CLOSE_MIN_DWELL_TICKS
-                        && stoppedTicks >= DOOR_CLOSE_SETTLE_TICKS) {
-                    DoorStopInfo info = doorStopInfo(train);
-                    // 时刻表必须真的给出停站时长，否则“发车时间=到站时间”的倒计时不可信
-                    boolean byCountdown = info != null
-                        && info.stayTicks() >= DOOR_CLOSE_MIN_STAY_TICKS
-                        && info.departureInTicks() > 0
-                        && info.departureInTicks() <= DOOR_CLOSE_LEAD_TICKS;
-                    if (byCountdown) {
-                        fireDoorClose(server, state, current.name, trainName, train.id, next, terminal,
-                            lineName, platform, "时刻表倒计时", speed, dwellTicks, info);
-                    }
+                        && state.doorDepartureAtTick > 0
+                        && stoppedTicks >= DOOR_CLOSE_SETTLE_TICKS
+                        && now >= state.doorDepartureAtTick - DOOR_CLOSE_LEAD_TICKS
+                        && now <= state.doorDepartureAtTick + DOOR_CLOSE_LEAD_TICKS) {
+                    fireDoorClose(server, state, current.name, trainName, train.id, next, terminal,
+                        lineName, platform, "时刻表倒计时", speed, dwellTicks, info);
                 }
             } else {
                 long stoppedTicks = state.stoppedSinceTick > 0 ? now - state.stoppedSinceTick : 0L;
@@ -267,7 +277,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
                         && stoppedTicks >= DOOR_CLOSE_SETTLE_TICKS
                         && speed >= DOOR_CLOSE_DEPART_SPEED_BPS) {
                     fireDoorClose(server, state, current.name, trainName, train.id, next, terminal,
-                        lineName, platform, "列车起步", speed, dwellTicks, doorStopInfo(train));
+                        lineName, platform, "列车起步", speed, dwellTicks, info);
                 }
                 state.stoppedSinceTick = 0;
             }
@@ -335,8 +345,9 @@ public class AnnouncementDetector implements RailwayBackendListener {
             state.stoppedSinceTick = 0;
             state.doorCloseFired = false;
             state.doorStopReached = false;
+            state.doorDepartureAtTick = 0;
             // 记录 CRN 时刻表里这一站的实际数据，方便核对关门提示时机
-            DoorStopInfo info = doorStopInfo(train);
+            DoorStopInfo info = doorStopInfo(train, current.name);
             LOGGER.info("TrainBroadcast 到站 @ {} 车次={} CRN停靠={} 时刻表发车剩余={}tick 计划停站={}tick 实时={}",
                 current.name, trainName,
                 info == null ? "无" : info.station(),
@@ -357,10 +368,11 @@ public class AnnouncementDetector implements RailwayBackendListener {
             // 在列车离站这一刻补播一次关门提示（本次停靠确实停稳过才播）。
             if (!state.doorCloseFired && state.doorStopReached) {
                 fireDoorClose(server, state, from, trainName, train.id, announceNext, terminal,
-                    lineName, platformFor(from), "列车离站", 0.0F, -1L, doorStopInfo(train));
+                    lineName, platformFor(from), "列车离站", 0.0F, -1L, doorStopInfo(train, from));
             }
             state.doorCloseFired = false;
             state.doorStopReached = false;
+            state.doorDepartureAtTick = 0;
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(trainName).trainId(train.id)
                 .currentStation(from).nextStation(announceNext).terminal(terminal)
@@ -598,33 +610,81 @@ public class AnnouncementDetector implements RailwayBackendListener {
         return terminal;
     }
 
-    /** CRN 时刻表里当前停靠站的发车信息；拿不到时返回 null。 */
-    private static DoorStopInfo doorStopInfo(Train train) {
+    /** CRN 时刻表里指定站点的停靠发车信息；拿不到时返回 null。 */
+    private static DoorStopInfo doorStopInfo(Train train, String currentStation) {
         try {
             if (!RailwayBackendApi.isActive())
                 return null;
-            var journey = RailwayBackendApi.getJourney(train.id);
-            if (journey.isEmpty())
+            var journeyOpt = RailwayBackendApi.getJourney(train.id);
+            if (journeyOpt.isEmpty())
                 return null;
-            var stopOpt = journey.get().currentStop();
-            if (stopOpt.isEmpty())
+            JourneySnapshot journey = journeyOpt.get();
+
+            // CRN 的 currentStop 会提前切到下一站，所以按站名找本次停靠；
+            // 循环时刻表可能多次停同一站，优先 CURRENT，其次取发车最近的那次。
+            StopSnapshot stop = null;
+            StopSnapshot fallback = null;
+            if (currentStation != null && !currentStation.isBlank()) {
+                long bestRemaining = Long.MAX_VALUE;
+                for (StopSnapshot candidate : journey.stops()) {
+                    if (!sameStation(candidate.stationName(), currentStation))
+                        continue;
+                    if (journey.visitStateOf(candidate) == StopVisitState.CURRENT) {
+                        stop = candidate;
+                        break;
+                    }
+                    StopTimes times = pickTimes(candidate);
+                    long remaining = times != null ? times.departureIn(RailwayBackendApi.getCurrentTime())
+                        : Long.MAX_VALUE;
+                    if (remaining > 0 && remaining < bestRemaining) {
+                        bestRemaining = remaining;
+                        fallback = candidate;
+                    }
+                    if (fallback == null)
+                        fallback = candidate;
+                }
+                if (stop == null)
+                    stop = fallback;
+            }
+            if (stop == null)
+                stop = journey.currentStop().orElse(null);
+            if (stop == null)
                 return null;
-            StopSnapshot stop = stopOpt.get();
-            StopTimes times = stop.realtime();
-            boolean realtime = times != null && times.isKnown();
-            if (!realtime)
-                times = stop.scheduled();
+
+            StopTimes times = pickTimes(stop);
             if (times == null || !times.isKnown())
                 return null;
             return new DoorStopInfo(
                 stop.stationName(),
                 times.departureIn(RailwayBackendApi.getCurrentTime()),
                 times.stayDuration(),
-                realtime,
+                stop.realtime() != null && stop.realtime().isKnown(),
                 stop.dwellDurationTicks());
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    /** 优先实时时刻表，没有实时数据时退回计划时刻表。 */
+    private static StopTimes pickTimes(StopSnapshot stop) {
+        StopTimes realtime = stop.realtime();
+        if (realtime != null && realtime.isKnown())
+            return realtime;
+        StopTimes scheduled = stop.scheduled();
+        return scheduled != null && scheduled.isKnown() ? scheduled : null;
+    }
+
+    /** 站名比较：忽略末尾站台号（"CK-01 1" 与 "CK-01" 视为同一站）。 */
+    private static boolean sameStation(String a, String b) {
+        if (a == null || b == null)
+            return false;
+        String na = normalizeStation(a);
+        String nb = normalizeStation(b);
+        return !na.isEmpty() && na.equals(nb);
+    }
+
+    private static String normalizeStation(String name) {
+        return name.trim().replaceAll("\\s+\\d+$", "").toLowerCase(java.util.Locale.ROOT);
     }
 
     /** 关门提示：播放 doorwarn 并记录触发的时刻表数据。 */
@@ -633,9 +693,10 @@ public class AnnouncementDetector implements RailwayBackendListener {
                                String lineName, String platform, String reason,
                                float speed, long dwellTicks, DoorStopInfo info) {
         state.doorCloseFired = true;
-        LOGGER.info("TrainBroadcast 关门提示 @ {} 车次={} 触发={} 停站tick={} 速度={} CRN发车剩余={}tick 计划停站={}tick 实时={}",
+        LOGGER.info("TrainBroadcast 关门提示 @ {} 车次={} 触发={} 停站tick={} 速度={} 锁定发车={}tick CRN发车剩余={}tick 计划停站={}tick 实时={}",
             stationName, trainName, reason, dwellTicks,
             String.format(java.util.Locale.ROOT, "%.2f", speed),
+            state.doorDepartureAtTick > 0 ? (state.doorDepartureAtTick - server.getTickCount()) : 0L,
             info == null ? -1L : info.departureInTicks(),
             info == null ? -1L : info.stayTicks(),
             info == null ? "-" : info.realtime());
@@ -789,6 +850,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
         boolean doorCloseFired;
         /** 本次停靠期间是否真正停稳过（防止通过站也播关门提示）。 */
         boolean doorStopReached;
+        /** 本次停靠锁定下来的发车 tick；0 表示没有可信时刻表。 */
+        long doorDepartureAtTick;
         int arrivedAtTick;
         /** 列车完全停稳的起始 tick；0 表示当前没有静止。 */
         int stoppedSinceTick;
