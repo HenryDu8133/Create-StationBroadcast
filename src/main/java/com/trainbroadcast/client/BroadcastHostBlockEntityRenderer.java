@@ -60,6 +60,10 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     private static final float TEXT_Y = 4.75F / 16.0F;
     private static final float TEXT_SCALE = 1.0F / 192.0F;
     private static final float TEXT_LINE_PITCH = 9.0F;
+    /** 屏幕文字最大宽度（像素）：由面板宽度换算，超长自动换行/省略。 */
+    private static final int TEXT_MAX_PX = Math.round((TEXT_U1 - TEXT_U0) * 192.0F) - 2;
+    /** 屏幕最多显示 5 行，正好落在深色面板内。 */
+    private static final int TEXT_MAX_LINES = 5;
 
     /** 凸起指示灯（屏幕左上角）。 */
     private static final float LAMP_U0 = 1.3F / 16.0F;
@@ -181,21 +185,26 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         if (content == null || content.isBlank())
             content = "—";
 
-        List<String> lines = new ArrayList<>(4);
-        List<Integer> colors = new ArrayList<>(4);
-        lines.add(site);
+        Font font = mc.font;
+        List<String> lines = new ArrayList<>(TEXT_MAX_LINES);
+        List<Integer> colors = new ArrayList<>(TEXT_MAX_LINES);
+        lines.add(TextWrap.ellipsis(font, site, TEXT_MAX_PX));
         colors.add(TEXT_MAIN);
         lines.add(lit ? "播放中" : "待机");
         colors.add(lit ? TEXT_LIVE : TEXT_IDLE);
         lines.add(timeText(be));
         colors.add(TEXT_TIME);
-        lines.add("> " + content);
-        colors.add(TEXT_DIM);
+        // 正在播放的标题放在剩余行里，太长自动换行，最多补满 5 行
+        for (String line : TextWrap.wrap(font, "> " + content,
+                TEXT_MAX_PX, TEXT_MAX_LINES - lines.size())) {
+            lines.add(line);
+            colors.add(TEXT_DIM);
+        }
 
         poseStack.pushPose();
         float offset = 0.0018F;
         switch (facing) {
-            case SOUTH -> poseStack.translate(TEXT_U0, TEXT_Y, FRONT_MAX + offset);
+            case SOUTH -> poseStack.translate(1.0F - TEXT_U1, TEXT_Y, FRONT_MAX + offset);
             case EAST -> {
                 poseStack.translate(FRONT_MAX + offset, TEXT_Y, TEXT_U1);
                 poseStack.mulPose(Axis.YP.rotationDegrees(90));
@@ -211,8 +220,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         }
         poseStack.scale(TEXT_SCALE, -TEXT_SCALE, TEXT_SCALE);
 
-        Font font = mc.font;
-        for (int i = 0; i < lines.size(); i++) {
+        for (int i = 0; i < lines.size() && i < TEXT_MAX_LINES; i++) {
             font.drawInBatch(lines.get(i), 0.0F, i * TEXT_LINE_PITCH, colors.get(i), false,
                 poseStack.last().pose(), buffer, Font.DisplayMode.NORMAL, 0, 0xF000F0);
         }

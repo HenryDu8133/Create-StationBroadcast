@@ -82,6 +82,8 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int TITLE_H = 22;
     private static final int TOOLBAR_H = 56;
     private static final int STATUS_H = 22;
+    /** 表格下方「广播日志」面板总高度（含标题行）。 */
+    private static final int LOG_H = 66;
     private static final int HEADER_H = 18;
     private static final int ROW_H = 20;
     private static final int BTN_W = 56;
@@ -135,6 +137,10 @@ public class BroadcastConsoleScreen extends Screen {
     private int headerY;
     private int bodyTop;
     private int bodyBottom;
+    private int logX;
+    private int logY;
+    private int logW;
+    private int logH;
     private final int[] colWidths = new int[COLS.length];
 
     private int bindDlgX;
@@ -260,7 +266,14 @@ public class BroadcastConsoleScreen extends Screen {
         this.tableW = this.winW - 8;
         this.headerY = this.winY + TITLE_H + TOOLBAR_H;
         this.bodyTop = this.headerY + HEADER_H;
-        this.bodyBottom = this.winY + this.winH - STATUS_H - 2;
+        // 窗口矮时自动压缩日志面板，保证表格和日志都留在窗口内
+        int logSpace = Math.max(44, Math.min(LOG_H,
+            (this.winH - TITLE_H - TOOLBAR_H - HEADER_H - STATUS_H) / 4));
+        this.bodyBottom = this.winY + this.winH - STATUS_H - logSpace - 4;
+        this.logX = this.tableX;
+        this.logW = this.tableW;
+        this.logY = this.bodyBottom + 4;
+        this.logH = logSpace - 6;
 
         int total = 0;
         for (int i = 0; i < COLS.length; i++) {
@@ -889,6 +902,7 @@ public class BroadcastConsoleScreen extends Screen {
         drawTitleBar(gui);
         drawToolbar(gui);
         drawTable(gui, mouseX, mouseY);
+        drawLogPanel(gui);
         drawStatusBar(gui);
         if (this.bindDialogOpen)
             drawBindDialog(gui);
@@ -1067,6 +1081,48 @@ public class BroadcastConsoleScreen extends Screen {
         int thumbY = this.bodyTop + 2 + (max <= 0 ? 0 : (trackH - thumbH) * this.scroll / max);
         gui.fill(barX, this.bodyTop + 2, barX + 5, this.bodyBottom - 2, 0xFFE8E8E8);
         gui.fill(barX, thumbY, barX + 5, thumbY + thumbH, 0xFFB4B8BC);
+    }
+
+    /**
+     * 表格下方的「广播日志」：自动换行、裁剪到面板内，绝不超出窗口。
+     * 最新一条在最上面，行数或高度不够时自动截断。
+     */
+    private void drawLogPanel(GuiGraphics gui) {
+        gui.fill(this.logX, this.logY, this.logX + this.logW, this.logY + this.logH, ROW_A);
+        gui.fill(this.logX, this.logY, this.logX + this.logW, this.logY + 1, WIN_BORDER);
+        gui.fill(this.logX, this.logY + this.logH - 1, this.logX + this.logW,
+            this.logY + this.logH, WIN_BORDER);
+        gui.fill(this.logX, this.logY, this.logX + 1, this.logY + this.logH, WIN_BORDER);
+        gui.fill(this.logX + this.logW - 1, this.logY, this.logX + this.logW,
+            this.logY + this.logH, WIN_BORDER);
+
+        gui.drawString(this.font, "广播日志", this.logX + 6, this.logY + 4, TEXT, false);
+        String count = "最近 " + this.broadcastLog.size() + " 条";
+        gui.drawString(this.font, count, this.logX + this.logW - 6 - this.font.width(count),
+            this.logY + 4, TEXT_DIM, false);
+
+        int textX = this.logX + 8;
+        int textW = this.logW - 16;
+        int lineH = 10;
+        int top = this.logY + 16;
+        int bottom = this.logY + this.logH - 4;
+        gui.enableScissor(this.logX + 2, top, this.logX + this.logW - 2, bottom);
+        int y = top;
+        if (this.broadcastLog.isEmpty()) {
+            gui.drawString(this.font, "暂无播报记录", textX, y, TEXT_DIM, false);
+        } else {
+            outer:
+            for (String entry : this.broadcastLog) {
+                for (String line : TextWrap.wrap(this.font, entry, textW, 4)) {
+                    if (y + lineH > bottom)
+                        break outer;
+                    gui.drawString(this.font, line, textX, y, TEXT_DIM, false);
+                    y += lineH;
+                }
+                y += 2;
+            }
+        }
+        gui.disableScissor();
     }
 
     private void drawStatusBar(GuiGraphics gui) {

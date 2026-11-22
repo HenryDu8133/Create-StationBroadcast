@@ -66,7 +66,8 @@ public final class TrainStatusCollector {
             String state = stateText(train);
             String route = routeText(train);
             int eta = etaSeconds(journey, train, now, position);
-            int delay = (int) Math.round(train.currentDelay() / 60.0);
+            // CRN 的时间单位是 tick：1200 tick = 1 分钟
+            int delay = (int) Math.round(train.currentDelay() / 1200.0);
             boolean anomaly = isAnomaly(train);
             String name = train.trainName();
             if (name == null || name.isBlank())
@@ -151,9 +152,10 @@ public final class TrainStatusCollector {
             long remaining = realtime != null && realtime.isKnown()
                 ? (arrival ? realtime.arrivalIn(now) : realtime.departureIn(now))
                 : (arrival ? stop.scheduled().arrivalIn(now) : stop.scheduled().departureIn(now));
-            if (remaining <= 0 || remaining > 86_400_000L)
+            // CRN 时间单位是 tick；上限按 24 小时换算
+            if (remaining <= 0 || remaining > 1_728_000L)
                 return "";
-            return LocalTime.now().plusSeconds(remaining / 1000L).format(HH_MM);
+            return LocalTime.now().plusSeconds(remaining / 20L).format(HH_MM);
         } catch (RuntimeException ignored) {
             return "";
         }
@@ -204,7 +206,8 @@ public final class TrainStatusCollector {
         if (live == LiveTrainState.DERAILED || live == LiveTrainState.STALLED
                 || live == LiveTrainState.WAITING_FOR_SIGNAL)
             return true;
-        return train.currentDelay() > 60;
+        // 晚点超过 1 分钟（1200 tick）算异常
+        return train.currentDelay() > 1200;
     }
 
     private static String routeText(TrainSnapshot train) {
@@ -242,7 +245,7 @@ public final class TrainStatusCollector {
                     ? realtime.arrivalIn(now)
                     : stop.scheduled().arrivalIn(now);
                 if (remaining > 0)
-                    timeSeconds = (int) Math.min(86_400L, remaining / 1000L);
+                    timeSeconds = (int) Math.min(86_400L, remaining / 20L);
             }
             if (timeSeconds < 0) {
                 Optional<StopSnapshot> currentStop = journey.currentStop();
@@ -252,7 +255,7 @@ public final class TrainStatusCollector {
                         ? realtime.departureIn(now)
                         : currentStop.get().scheduled().departureIn(now);
                     if (remaining > 0)
-                        timeSeconds = (int) Math.min(86_400L, remaining / 1000L);
+                        timeSeconds = (int) Math.min(86_400L, remaining / 20L);
                 }
             }
         } catch (RuntimeException ignored) {

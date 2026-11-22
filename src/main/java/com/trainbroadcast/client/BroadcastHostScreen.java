@@ -1265,7 +1265,7 @@ public class BroadcastHostScreen extends Screen {
         gui.drawString(this.font, "列车状态", 30, y + 8, TEXT_MAIN, false);
         gui.drawString(this.font, "仅显示主机编号所管理站点的相关列车", 96, y + 8, TEXT_DIM, false);
 
-        int bottomHeight = 82;
+        int bottomHeight = Math.min(124, Math.max(76, height / 3));
         int listTop = y + 24;
         int listBottom = y + height - bottomHeight - 6;
         int rowHeight = 24;
@@ -1293,27 +1293,58 @@ public class BroadcastHostScreen extends Screen {
         }
         gui.disableScissor();
 
-        // 底部：当前播放 + 最近播报
+        // 底部：当前播放 + 最近播报（自动换行、裁剪到面板内）
         int barY = y + height - bottomHeight;
         gui.fill(26, barY, this.width - 26, barY + 1, PANEL_BORDER);
-        gui.drawString(this.font, "正在播放: " + (this.nowPlayingAudio.isEmpty() ? "无" : this.nowPlayingAudio),
+        String playing = this.nowPlayingAudio.isEmpty() ? "无" : this.nowPlayingAudio;
+        gui.drawString(this.font, TextWrap.ellipsis(this.font, "正在播放: " + playing, this.width - 60),
             30, barY + 6, TEXT_GREEN, false);
         gui.drawString(this.font, "最近播报:", 30, barY + 20, TEXT_MAIN, false);
+
+        int top = barY + 32;
+        int bottom = y + height - 8;
+        gui.enableScissor(26, top - 2, this.width - 26, bottom);
         if (this.broadcastLog.isEmpty()) {
             gui.drawString(this.font, "暂无记录", 88, barY + 20, TEXT_DIM, false);
         } else {
-            int logY = barY + 32;
-            for (String line : this.broadcastLog) {
-                if (logY > y + height - 12)
-                    break;
-                gui.drawString(this.font, line, 40, logY, TEXT_DIM, false);
-                logY += 11;
+            int logY = top;
+            int textW = this.width - 80;
+            outer:
+            for (String entry : this.broadcastLog) {
+                for (String line : TextWrap.wrap(this.font, entry, textW, 3)) {
+                    if (logY + 10 > bottom)
+                        break outer;
+                    gui.drawString(this.font, line, 40, logY, TEXT_DIM, false);
+                    logY += 10;
+                }
+                logY += 2;
             }
         }
+        gui.disableScissor();
     }
 
     private static String trainDetail(BroadcastHostTrainStatusPacket.TrainRow row) {
         StringBuilder sb = new StringBuilder();
+        if (!row.line().isEmpty())
+            sb.append(row.line());
+        if (!row.category().isEmpty()) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(row.category());
+        }
+        if (!row.platform().isEmpty()) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("站台 ").append(row.platform());
+        }
+        if (!row.arrivalClock().isEmpty()) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("到 ").append(row.arrivalClock());
+        }
+        if (!row.departureClock().isEmpty()) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("开 ").append(row.departureClock());
+        }
+        if (sb.length() > 0)
+            sb.append("  ·  ");
         if (row.etaSeconds() >= 0) {
             int seconds = row.etaSeconds();
             if (seconds >= 60)
@@ -1333,6 +1364,8 @@ public class BroadcastHostScreen extends Screen {
             if (!reason.isEmpty())
                 sb.append("（").append(reason).append("）");
         }
+        if (!row.changeNote().isEmpty())
+            sb.append("  · ").append(row.changeNote());
         return sb.toString();
     }
 
