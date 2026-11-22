@@ -154,6 +154,10 @@ public class TrainBroadcast {
             BroadcastHostBindSpeakersPacket.STREAM_CODEC,
             BroadcastHostBindSpeakersPacket::handle);
         registrar.playToServer(
+            com.trainbroadcast.network.BroadcastHostSetSpeakerHallPacket.TYPE,
+            com.trainbroadcast.network.BroadcastHostSetSpeakerHallPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BroadcastHostSetSpeakerHallPacket::handle);
+        registrar.playToServer(
             BroadcastHostSaveTemplatePacket.TYPE,
             BroadcastHostSaveTemplatePacket.STREAM_CODEC,
             BroadcastHostSaveTemplatePacket::handle);

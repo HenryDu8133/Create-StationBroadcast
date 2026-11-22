@@ -22,11 +22,12 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /**
  * 客户端 -> 服务端：从控制台发起一次晚点广播。
  *
- * <p>线路、站台、原因和分钟数会填入 delay_signal 模板的占位符，
+ * <p>车次、线路、站台、原因和分钟数会填入 delay_signal 模板的占位符，
  * 音频 token 由模板引擎解析后推送到本站全部音箱。
  */
 public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, String platform,
-                                          String reason, int minutes) implements CustomPacketPayload {
+                                          String train, String reason, int minutes)
+        implements CustomPacketPayload {
 
     public static final Type<BroadcastConsoleDelayPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_console_delay"));
@@ -37,11 +38,12 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                 buf.writeBlockPos(packet.consolePos());
                 buf.writeUtf(safe(packet.line(), 64), 64);
                 buf.writeUtf(safe(packet.platform(), 32), 32);
+                buf.writeUtf(safe(packet.train(), 128), 128);
                 buf.writeUtf(safe(packet.reason(), 64), 64);
                 buf.writeVarInt(Math.max(0, Math.min(999, packet.minutes())));
             },
             buf -> new BroadcastConsoleDelayPacket(buf.readBlockPos(), buf.readUtf(64), buf.readUtf(32),
-                buf.readUtf(64), buf.readVarInt()));
+                buf.readUtf(128), buf.readUtf(64), buf.readVarInt()));
 
     private static String safe(String value, int max) {
         if (value == null)
@@ -80,7 +82,9 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
             if (lineCode.isEmpty())
                 lineCode = displayLine;
             int minutes = Math.max(1, Math.min(99, packet.minutes()));
+            String train = packet.train() == null ? "" : packet.train().trim();
             AnnouncementContext ctx = AnnouncementContext.builder()
+                .trainName(train)
                 .line(lineCode)
                 .platform(packet.platform() == null ? "" : packet.platform().trim())
                 .delayReason(reason)
@@ -94,7 +98,8 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                 return;
             }
 
-            String title = "晚点广播 " + (ctx.get("line").isEmpty() ? "" : ctx.get("line") + " ")
+            String title = "晚点广播 " + (train.isEmpty() ? "" : train + " ")
+                + (ctx.get("line").isEmpty() ? "" : ctx.get("line") + " ")
                 + (ctx.get("platform").isEmpty() ? "" : ctx.get("platform") + " 站台 ")
                 + minutes + " 分";
             int speakers = ConsoleAnnouncementDispatcher.play(operator, covered, tokens, title);

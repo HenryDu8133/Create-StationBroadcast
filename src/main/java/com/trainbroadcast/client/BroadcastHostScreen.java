@@ -159,6 +159,9 @@ public class BroadcastHostScreen extends Screen {
     private final List<Button> p1StationBtns = new ArrayList<>();
     private final List<Button> p1MiddleBtns = new ArrayList<>();
     private final List<Button> p1RightBtns = new ArrayList<>();
+    /** 音箱行右侧的「大厅 / 普通」切换按钮。 */
+    private final List<Button> p1MiddleHallBtns = new ArrayList<>();
+    private final List<Button> p1RightHallBtns = new ArrayList<>();
     private final List<Button> p2StationBtns = new ArrayList<>();
     private final List<Button> presetBtns = new ArrayList<>();
 
@@ -229,7 +232,7 @@ public class BroadcastHostScreen extends Screen {
             } else {
                 updated.add(new BroadcastHostOpenPacket.SpeakerEntry(
                     entry.dimension(), entry.pos(), entry.customName(), entry.stations(),
-                    isPlaying, entry.volume()));
+                    isPlaying, entry.volume(), entry.hallSpeaker()));
             }
         }
         screen.speakers.clear();
@@ -308,6 +311,8 @@ public class BroadcastHostScreen extends Screen {
         this.p1StationBtns.clear();
         this.p1MiddleBtns.clear();
         this.p1RightBtns.clear();
+        this.p1MiddleHallBtns.clear();
+        this.p1RightHallBtns.clear();
         this.p2StationBtns.clear();
         this.presetBtns.clear();
 
@@ -378,15 +383,23 @@ public class BroadcastHostScreen extends Screen {
             Button stationBtn = TerminalButton.builder(Component.empty(), b -> selectP1Station(row))
                 .bounds(x1 + 8, y + 24 + i * 22, w - 16, 20).build(TerminalButton::new);
             Button middleBtn = TerminalButton.builder(Component.empty(), b -> unbindP1Speaker(row))
-                .bounds(x2 + 8, y + 24 + i * 22, w - 16, 20).build(TerminalButton::new);
+                .bounds(x2 + 8, y + 24 + i * 22, w - 64, 20).build(TerminalButton::new);
             Button rightBtn = TerminalButton.builder(Component.empty(), b -> bindP1Speaker(row))
-                .bounds(x3 + 8, y + 24 + i * 22, w - 16, 20).build(TerminalButton::new);
+                .bounds(x3 + 8, y + 24 + i * 22, w - 64, 20).build(TerminalButton::new);
+            Button middleHall = TerminalButton.builder(Component.literal("普通"), b -> toggleP1Hall(true, row))
+                .bounds(x2 + w - 52, y + 24 + i * 22, 44, 20).build(TerminalButton::new);
+            Button rightHall = TerminalButton.builder(Component.literal("普通"), b -> toggleP1Hall(false, row))
+                .bounds(x3 + w - 52, y + 24 + i * 22, 44, 20).build(TerminalButton::new);
             this.p1StationBtns.add(stationBtn);
             this.p1MiddleBtns.add(middleBtn);
             this.p1RightBtns.add(rightBtn);
+            this.p1MiddleHallBtns.add(middleHall);
+            this.p1RightHallBtns.add(rightHall);
             this.addRenderableWidget(stationBtn);
             this.addRenderableWidget(middleBtn);
             this.addRenderableWidget(rightBtn);
+            this.addRenderableWidget(middleHall);
+            this.addRenderableWidget(rightHall);
         }
 
         this.p1StationPrev = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.p1StationPage--; refreshWidgets(); })
@@ -695,7 +708,7 @@ public class BroadcastHostScreen extends Screen {
         if (index >= 0) {
             this.speakers.set(index, new BroadcastHostOpenPacket.SpeakerEntry(
                 entry.dimension(), entry.pos(), entry.customName(), entry.stations(),
-                entry.isPlaying(), volume));
+                entry.isPlaying(), volume, entry.hallSpeaker()));
             this.topologyRoot = null;
         }
     }
@@ -929,7 +942,7 @@ public class BroadcastHostScreen extends Screen {
                 : TEXT_GREEN;
             gui.drawString(this.font, this.status, 20, this.height - 18, color, false);
         }
-        ClientToasts.render(gui, this.font, this.width, this.height);
+        ClientToasts.render(gui, this.font, this.width, this.height, false);
     }
 
     private void renderPage1(GuiGraphics gui, int y, int height, int mouseX, int mouseY, float partialTick) {
@@ -945,10 +958,13 @@ public class BroadcastHostScreen extends Screen {
         gui.drawString(this.font, "匹配的列车站", x1 + 8, y + 8, TEXT_MAIN, false);
         gui.drawString(this.font, "当前绑定", x2 + 8, y + 8, TEXT_MAIN, false);
         gui.drawString(this.font, "可选音箱", x3 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, "音箱行右侧：大厅 = 只播进近提示", x2 + 8, y + height - 40, TEXT_DIM, false);
 
         renderButtons(gui, this.p1StationBtns, mouseX, mouseY, partialTick);
         renderButtons(gui, this.p1MiddleBtns, mouseX, mouseY, partialTick);
         renderButtons(gui, this.p1RightBtns, mouseX, mouseY, partialTick);
+        renderButtons(gui, this.p1MiddleHallBtns, mouseX, mouseY, partialTick);
+        renderButtons(gui, this.p1RightHallBtns, mouseX, mouseY, partialTick);
         this.p1StationPrev.render(gui, mouseX, mouseY, partialTick);
         this.p1StationNext.render(gui, mouseX, mouseY, partialTick);
         this.p1MiddlePrev.render(gui, mouseX, mouseY, partialTick);
@@ -1465,6 +1481,8 @@ public class BroadcastHostScreen extends Screen {
         this.p1StationBtns.forEach(button -> button.visible = false);
         this.p1MiddleBtns.forEach(button -> button.visible = false);
         this.p1RightBtns.forEach(button -> button.visible = false);
+        this.p1MiddleHallBtns.forEach(button -> button.visible = false);
+        this.p1RightHallBtns.forEach(button -> button.visible = false);
         this.p2StationBtns.forEach(button -> button.visible = false);
         this.presetBtns.forEach(button -> button.visible = false);
         this.mappingStationBtns.forEach(button -> button.visible = false);
@@ -1500,6 +1518,7 @@ public class BroadcastHostScreen extends Screen {
                 .toList();
             this.p1MiddlePage = clampPage(this.p1MiddlePage, bound.size(), PAGE_SIZE);
             applySpeakerPage(this.p1MiddleBtns, bound, this.p1MiddlePage, false);
+            applyHallPage(this.p1MiddleHallBtns, bound, this.p1MiddlePage);
             setPager(this.p1MiddlePrev, this.p1MiddleNext, this.p1MiddlePage, bound.size(), PAGE_SIZE);
 
             List<BroadcastHostOpenPacket.SpeakerEntry> unbound = this.speakers.stream()
@@ -1507,6 +1526,7 @@ public class BroadcastHostScreen extends Screen {
                 .toList();
             this.p1RightPage = clampPage(this.p1RightPage, unbound.size(), PAGE_SIZE);
             applySpeakerPage(this.p1RightBtns, unbound, this.p1RightPage, true);
+            applyHallPage(this.p1RightHallBtns, unbound, this.p1RightPage);
             setPager(this.p1RightPrev, this.p1RightNext, this.p1RightPage, unbound.size(), PAGE_SIZE);
         }
 
@@ -1551,6 +1571,24 @@ public class BroadcastHostScreen extends Screen {
                 button.active = true;
             } else {
                 button.setMessage(Component.empty());
+                button.active = false;
+            }
+        }
+    }
+
+    /** 刷新音箱行右侧的「大厅 / 普通」按钮。 */
+    private void applyHallPage(List<Button> buttons, List<BroadcastHostOpenPacket.SpeakerEntry> speakers, int page) {
+        int start = page * PAGE_SIZE;
+        for (int i = 0; i < buttons.size(); i++) {
+            Button button = buttons.get(i);
+            int index = start + i;
+            if (index < speakers.size() && !this.selectedStationPage1.isEmpty()) {
+                button.visible = true;
+                button.active = true;
+                button.setMessage(Component.literal(
+                    speakers.get(index).hallSpeaker() ? "大厅" : "普通"));
+            } else {
+                button.visible = false;
                 button.active = false;
             }
         }
@@ -1653,8 +1691,36 @@ public class BroadcastHostScreen extends Screen {
         int replaceIndex = this.speakers.indexOf(entry);
         if (replaceIndex >= 0) {
             this.speakers.set(replaceIndex, new BroadcastHostOpenPacket.SpeakerEntry(
-                entry.dimension(), entry.pos(), entry.customName(), updatedStations, entry.isPlaying(), entry.volume()));
+                entry.dimension(), entry.pos(), entry.customName(), updatedStations, entry.isPlaying(),
+                entry.volume(), entry.hallSpeaker()));
         }
+        refreshWidgets();
+    }
+
+    /** 切换某个音箱的「大厅 / 普通」属性。bound=true 表示该音箱在当前绑定列。 */
+    private void toggleP1Hall(boolean bound, int row) {
+        if (this.selectedStationPage1.isEmpty())
+            return;
+        List<BroadcastHostOpenPacket.SpeakerEntry> list = this.speakers.stream()
+            .filter(speaker -> bound == containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
+            .toList();
+        int index = (bound ? this.p1MiddlePage : this.p1RightPage) * PAGE_SIZE + row;
+        if (index < list.size())
+            toggleHallSpeaker(list.get(index));
+    }
+
+    private void toggleHallSpeaker(BroadcastHostOpenPacket.SpeakerEntry entry) {
+        boolean hall = !entry.hallSpeaker();
+        PacketDistributor.sendToServer(new com.trainbroadcast.network.BroadcastHostSetSpeakerHallPacket(
+            this.hostPos, entry.dimension(), entry.pos(), hall));
+        int index = this.speakers.indexOf(entry);
+        if (index >= 0) {
+            this.speakers.set(index, new BroadcastHostOpenPacket.SpeakerEntry(
+                entry.dimension(), entry.pos(), entry.customName(), entry.stations(),
+                entry.isPlaying(), entry.volume(), hall));
+            this.topologyRoot = null;
+        }
+        this.status = hall ? "已设为大厅音箱，仅播放进近提示" : "已设为普通音箱";
         refreshWidgets();
     }
 

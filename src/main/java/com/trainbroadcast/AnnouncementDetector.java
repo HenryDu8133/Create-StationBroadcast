@@ -472,6 +472,9 @@ public class AnnouncementDetector implements RailwayBackendListener {
 
         long startMs = System.currentTimeMillis();
         List<SpeakerBlockEntity> speakers = SpeakerRegistry.getSpeakersFor(stationName);
+        // 大厅音箱只播放进近（进站预告），其它类型跳过
+        if (type != AnnouncementType.APPROACHING)
+            speakers = speakers.stream().filter(speaker -> !speaker.isHallSpeaker()).toList();
         if (type == AnnouncementType.DOOR_CLOSE) {
             LOGGER.info("TrainBroadcast 关门提示 @ {} tokens={} audioSources={} speakers={}",
                 stationName, tokens, audioSources.size(), speakers.size());

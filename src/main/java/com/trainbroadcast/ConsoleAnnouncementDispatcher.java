@@ -29,6 +29,15 @@ public final class ConsoleAnnouncementDispatcher {
 
     /** @return 实际触发的音箱数量；0 表示没有可用音箱或音频缺失。 */
     public static int play(ServerPlayer operator, List<String> stations, List<String> tokens, String title) {
+        return play(operator, stations, tokens, title, false);
+    }
+
+    /**
+     * @param includeHall 是否包含大厅音箱（大厅音箱只播放进近提示）
+     * @return 实际触发的音箱数量；0 表示没有可用音箱或音频缺失。
+     */
+    public static int play(ServerPlayer operator, List<String> stations, List<String> tokens, String title,
+                           boolean includeHall) {
         if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty())
             return 0;
 
@@ -41,7 +50,7 @@ public final class ConsoleAnnouncementDispatcher {
                 "远端音频索引里没有找到对应音频，请先同步音频库", true);
             return 0;
         }
-        return playWithSources(operator, stations, tokens, title, audioSources);
+        return playWithSources(operator, stations, tokens, title, audioSources, includeHall);
     }
 
     /**
@@ -50,6 +59,18 @@ public final class ConsoleAnnouncementDispatcher {
     public static int playWithSources(ServerPlayer operator, List<String> stations, List<String> tokens,
                                       String title,
                                       Map<String, PlayAnnouncementPacket.AudioSource> audioSources) {
+        return playWithSources(operator, stations, tokens, title, audioSources, false);
+    }
+
+    /**
+     * 用已经解析好的音频地址派发。
+     *
+     * @param includeHall 是否包含大厅音箱（大厅音箱只播放进近提示）
+     */
+    public static int playWithSources(ServerPlayer operator, List<String> stations, List<String> tokens,
+                                      String title,
+                                      Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                      boolean includeHall) {
         if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty()
                 || audioSources == null || audioSources.isEmpty())
             return 0;
@@ -59,6 +80,8 @@ public final class ConsoleAnnouncementDispatcher {
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
         for (String station : stations) {
             for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(station)) {
+                if (!includeHall && speaker.isHallSpeaker())
+                    continue;
                 if (!speakers.contains(speaker))
                     speakers.add(speaker);
             }

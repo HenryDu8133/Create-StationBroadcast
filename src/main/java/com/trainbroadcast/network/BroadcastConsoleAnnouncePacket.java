@@ -133,7 +133,7 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         }
 
         int speakers = ConsoleAnnouncementDispatcher.play(operator, List.of(targetStation), tokens,
-            type.displayName() + " · " + displayName(train));
+            type.displayName() + " · " + displayName(train), type == AnnouncementType.APPROACHING);
         LOGGER.info("TrainBroadcast 控制台手动播报 type={} 目标站点={} 音箱={} tokens={}",
             type, targetStation, speakers, tokens);
         if (speakers > 0)
