@@ -25,13 +25,13 @@ public class HornSpeakerBlock extends SpeakerBlock {
 
     // 吊盘 + 号角体，形状与 horn_speaker.json 保持一致。
     private static final VoxelShape SHAPE_Z = Shapes.or(
-        Block.box(5.5, 15.5, 6, 10.5, 16, 11),
-        Block.box(6.2, 12.4, 7.2, 9.8, 15.5, 10),
-        Block.box(4.4, 8.2, 3.4, 11.6, 13.6, 12.4));
+        Block.box(6, 15.5, 6.5, 10, 16, 10.5),
+        Block.box(7.5, 13.4, 8, 8.5, 15.5, 9),
+        Block.box(4.4, 8.2, 3.7, 11.6, 13.8, 11.8));
     private static final VoxelShape SHAPE_X = Shapes.or(
-        Block.box(6, 15.5, 5.5, 11, 16, 10.5),
-        Block.box(7.2, 12.4, 6.2, 10, 15.5, 9.8),
-        Block.box(3.4, 8.2, 4.4, 12.4, 13.6, 11.6));
+        Block.box(6.5, 15.5, 6, 10.5, 16, 10),
+        Block.box(8, 13.4, 7, 9, 15.5, 8.5),
+        Block.box(3.7, 8.2, 4.4, 11.8, 13.8, 11.6));
 
     public HornSpeakerBlock(Properties properties) {
         super(properties);
