@@ -11,6 +11,7 @@ import com.trainbroadcast.block.SpeakerBlockEntity;
 import com.trainbroadcast.network.PlayAnnouncementPacket;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -97,7 +98,7 @@ public final class ConsoleAnnouncementDispatcher {
         if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty()
                 || audioSources == null || audioSources.isEmpty())
             return 0;
-        if (!(operator.level() instanceof ServerLevel level))
+        if (!(operator.level() instanceof ServerLevel))
             return 0;
 
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
@@ -112,7 +113,7 @@ public final class ConsoleAnnouncementDispatcher {
         }
         if (speakers.isEmpty()) {
             LOGGER.info("TrainBroadcast 手动播报失败: 没有在线音箱 stations={} 已绑定={}",
-                stations, SpeakerRegistry.getAllLoaded(level).stream()
+                stations, SpeakerRegistry.getAllLoaded((ServerLevel) operator.level()).stream()
                     .map(SpeakerBlockEntity::getBoundStations).toList());
             com.trainbroadcast.network.UiToastPacket.show(operator,
                 "当前站点没有在线音箱，无法播放", true);
@@ -138,14 +139,71 @@ public final class ConsoleAnnouncementDispatcher {
                     : "目标区域正在播放相同或更高优先级的广播，本次已跳过", true);
             return 0;
         }
-        return dispatch(operator, stations, tokens, title, audioSources, allowed, level, effectivePriority);
+        return dispatch(operator, stations, tokens, title, audioSources, allowed, effectivePriority).speakers();
     }
 
-    private static int dispatch(ServerPlayer operator, List<String> stations, List<String> tokens,
-                                String title,
-                                Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
-                                List<SpeakerBlockEntity> speakers, ServerLevel level, int priority) {
-        float master = BroadcastHostRegistry.masterVolumeFor(level, stations.get(0));
+    /** 一次派发的结果：实际触发的音箱数量和本次会话 id。 */
+    public record DispatchResult(int speakers, long session) {
+        public static final DispatchResult NONE = new DispatchResult(0, -1);
+    }
+
+    /**
+     * 空闲自动播放：没有操作者，只要求目标区域的音箱当前空闲。
+     *
+     * <p>使用最低优先级 0（低于所有真实播报的 1~3），因此列车播报可以随时打断它。
+     */
+    public static DispatchResult autoPlay(MinecraftServer server, List<String> stations, List<String> tokens,
+                                         String title) {
+        if (server == null || stations == null || stations.isEmpty()
+                || tokens == null || tokens.isEmpty())
+            return DispatchResult.NONE;
+
+        Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new LinkedHashMap<>();
+        RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
+            audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
+        if (audioSources.isEmpty())
+            return DispatchResult.NONE;
+
+        List<SpeakerBlockEntity> speakers = resolveSpeakers(stations);
+        if (speakers.isEmpty())
+            return DispatchResult.NONE;
+        List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
+        for (SpeakerBlockEntity speaker : speakers) {
+            if (speaker.isMuted() || speaker.isPlayingAudio())
+                continue;
+            allowed.add(speaker);
+        }
+        if (allowed.isEmpty())
+            return DispatchResult.NONE;
+        return playToSpeakers(server, stations, tokens, title, audioSources, allowed, 0);
+    }
+
+    private static List<SpeakerBlockEntity> resolveSpeakers(List<String> stations) {
+        List<SpeakerBlockEntity> speakers = new ArrayList<>();
+        for (String station : stations) {
+            for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(station)) {
+                if (!speakers.contains(speaker))
+                    speakers.add(speaker);
+            }
+        }
+        return speakers;
+    }
+
+    private static DispatchResult dispatch(ServerPlayer operator, List<String> stations, List<String> tokens,
+                                           String title,
+                                           Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                           List<SpeakerBlockEntity> speakers, int priority) {
+        return playToSpeakers(operator.server, stations, tokens, title, audioSources, speakers, priority);
+    }
+
+    private static DispatchResult playToSpeakers(MinecraftServer server, List<String> stations, List<String> tokens,
+                                                 String title,
+                                                 Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                                 List<SpeakerBlockEntity> speakers, int priority) {
+        if (speakers.isEmpty())
+            return DispatchResult.NONE;
+        ServerLevel level = speakers.get(0).getLevel() instanceof ServerLevel serverLevel ? serverLevel : null;
+        float master = level == null ? 1.0F : BroadcastHostRegistry.masterVolumeFor(level, stations.get(0));
         float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
         long session = NEXT_SESSION.incrementAndGet();
         long startTime = System.currentTimeMillis();
@@ -156,7 +214,7 @@ public final class ConsoleAnnouncementDispatcher {
         }
 
         int listeners = 0;
-        for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             SpeakerBlockEntity nearest = null;
             float nearestFactor = 0.0F;
             for (SpeakerBlockEntity speaker : speakers) {
@@ -182,7 +240,7 @@ public final class ConsoleAnnouncementDispatcher {
         String summary = title + "（" + speakers.size() + " 个音箱 / " + listeners + " 位听众）";
         for (String station : stations)
             BroadcastLog.add(station, summary);
-        return speakers.size();
+        return new DispatchResult(speakers.size(), session);
     }
 
     private ConsoleAnnouncementDispatcher() {

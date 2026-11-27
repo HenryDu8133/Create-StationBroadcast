@@ -117,10 +117,24 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
         if (covered.isEmpty() && profile != null && profile.selectedStations != null)
             covered = List.copyOf(profile.selectedStations);
 
+        boolean autoPlayEnabled = profile != null && profile.autoPlayEnabled;
+        int autoPlayInterval = profile == null
+            ? BroadcastHostProfileManager.DEFAULT_AUTO_PLAY_INTERVAL_SECONDS
+            : BroadcastHostProfileManager.clampAutoPlayInterval(profile.autoPlayIntervalSeconds);
+        List<BroadcastConsoleOpenPacket.AutoPlayEntry> autoPlayEntries = new ArrayList<>();
+        if (profile != null && profile.autoPlayEntries != null) {
+            for (BroadcastHostProfileManager.AutoPlayEntry entry : profile.autoPlayEntries) {
+                if (entry == null || entry.token == null || entry.token.isBlank())
+                    continue;
+                autoPlayEntries.add(new BroadcastConsoleOpenPacket.AutoPlayEntry(
+                    entry.token, entry.regions, entry.enabled));
+            }
+        }
+
         PacketDistributor.sendToPlayer(player, new BroadcastConsoleOpenPacket(
             pos, stationId, chineseName, covered, StationDirectory.lineDisplayNames(),
             presetTokens(), beepTokens(), delayReasons(), platforms(covered),
-            speakerCount(player, covered)));
+            speakerCount(player, covered), autoPlayEnabled, autoPlayInterval, autoPlayEntries));
     }
 
     /** 音频库里确实存在 ch-/ja- 音频的晚点原因。 */

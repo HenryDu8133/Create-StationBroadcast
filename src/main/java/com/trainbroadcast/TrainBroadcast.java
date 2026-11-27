@@ -81,6 +81,7 @@ public class TrainBroadcast {
         NeoForge.EVENT_BUS.register(new SpeakerEvents());
         NeoForge.EVENT_BUS.register(TemplateManager.INSTANCE);
         NeoForge.EVENT_BUS.addListener(TrainAudioReporter::onServerTick);
+        NeoForge.EVENT_BUS.addListener(AutoPlayManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(TrainBroadcast::onServerStopping);
 
         // When NeoForge finishes loading the config from disk/toml, re-apply the
@@ -103,6 +104,7 @@ public class TrainBroadcast {
         BroadcastLog.clear();
         BroadcastHostRegistry.clear();
         BroadcastConsoleRegistry.clear();
+        AutoPlayManager.clear();
     }
 
     public static void registerPayloads(final RegisterPayloadHandlersEvent event) {
@@ -187,6 +189,14 @@ public class TrainBroadcast {
             com.trainbroadcast.network.BroadcastConsoleAnnouncePacket.TYPE,
             com.trainbroadcast.network.BroadcastConsoleAnnouncePacket.STREAM_CODEC,
             com.trainbroadcast.network.BroadcastConsoleAnnouncePacket::handle);
+        registrar.playToServer(
+            com.trainbroadcast.network.BroadcastConsoleAutoPlayPacket.TYPE,
+            com.trainbroadcast.network.BroadcastConsoleAutoPlayPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BroadcastConsoleAutoPlayPacket::handle);
+        registrar.playToServer(
+            com.trainbroadcast.network.BroadcastConsoleAutoPlayTestPacket.TYPE,
+            com.trainbroadcast.network.BroadcastConsoleAutoPlayTestPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BroadcastConsoleAutoPlayTestPacket::handle);
         registrar.playToServer(
             com.trainbroadcast.network.BroadcastConsoleDelayPacket.TYPE,
             com.trainbroadcast.network.BroadcastConsoleDelayPacket.STREAM_CODEC,

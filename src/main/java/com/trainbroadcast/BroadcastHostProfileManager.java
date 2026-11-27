@@ -33,6 +33,12 @@ public final class BroadcastHostProfileManager {
     private static final Path PROFILE_FILE = FMLPaths.CONFIGDIR.get()
         .resolve("trainbroadcast").resolve("host_profiles.json");
 
+    /** 自动播放默认空闲间隔（秒）。 */
+    public static final int DEFAULT_AUTO_PLAY_INTERVAL_SECONDS = 15;
+    public static final int MIN_AUTO_PLAY_INTERVAL_SECONDS = 5;
+    public static final int MAX_AUTO_PLAY_INTERVAL_SECONDS = 600;
+    public static final int MAX_AUTO_PLAY_ENTRIES = 128;
+
     private final Map<String, HostProfile> profiles = new LinkedHashMap<>();
     private final Map<String, String> hostAssignments = new LinkedHashMap<>();
     private boolean loaded;
@@ -171,6 +177,57 @@ public final class BroadcastHostProfileManager {
         writeFile();
     }
 
+    /** 保存某个站点的自动播放列表（按站点共享，同站点所有控制台使用同一份）。 */
+    public synchronized void saveAutoPlaySettings(String stationId, boolean enabled, int intervalSeconds,
+                                                  List<AutoPlayEntry> entries) {
+        loadIfNeeded();
+        String normalizedStationId = normalize(stationId);
+        if (normalizedStationId.isEmpty())
+            return;
+
+        HostProfile profile = copy(profiles.get(key(normalizedStationId)));
+        if (profile == null) {
+            profile = new HostProfile();
+            profile.stationId = normalizedStationId;
+        }
+        profile.autoPlayEnabled = enabled;
+        profile.autoPlayIntervalSeconds = clampAutoPlayInterval(intervalSeconds);
+        profile.autoPlayEntries = sanitizeEntries(entries);
+        profiles.put(key(normalizedStationId), profile);
+        writeFile();
+        LOGGER.debug("Saved auto-play list for station {} (enabled={}, interval={}s, entries={})",
+            normalizedStationId, profile.autoPlayEnabled, profile.autoPlayIntervalSeconds,
+            profile.autoPlayEntries.size());
+    }
+
+    private static List<AutoPlayEntry> sanitizeEntries(List<AutoPlayEntry> entries) {
+        List<AutoPlayEntry> result = new ArrayList<>();
+        if (entries == null)
+            return result;
+        for (AutoPlayEntry entry : entries) {
+            if (entry == null)
+                continue;
+            String token = normalize(entry.token);
+            if (token.isEmpty())
+                continue;
+            AutoPlayEntry copy = new AutoPlayEntry();
+            copy.token = token;
+            copy.enabled = entry.enabled;
+            copy.regions = new ArrayList<>(normalizeStations(entry.regions));
+            result.add(copy);
+            if (result.size() >= MAX_AUTO_PLAY_ENTRIES)
+                break;
+        }
+        return result;
+    }
+
+    public static int clampAutoPlayInterval(int seconds) {
+        if (seconds <= 0)
+            return DEFAULT_AUTO_PLAY_INTERVAL_SECONDS;
+        return Math.max(MIN_AUTO_PLAY_INTERVAL_SECONDS,
+            Math.min(MAX_AUTO_PLAY_INTERVAL_SECONDS, seconds));
+    }
+
     private void applySpeakerBindings(MinecraftServer server, String stationId, HostProfile profile) {
         Set<String> relatedStations = new LinkedHashSet<>();
         for (String station : CreateStationResolver.collectStationNames(server)) {
@@ -295,6 +352,9 @@ public final class BroadcastHostProfileManager {
         copy.sourceUrl = source.sourceUrl;
         copy.selectedStations = new ArrayList<>(normalizeStations(source.selectedStations));
         copy.selectedPresetToken = source.selectedPresetToken;
+        copy.autoPlayEnabled = source.autoPlayEnabled;
+        copy.autoPlayIntervalSeconds = clampAutoPlayInterval(source.autoPlayIntervalSeconds);
+        copy.autoPlayEntries = sanitizeEntries(source.autoPlayEntries);
         copy.speakerBindings = new ArrayList<>();
         if (source.speakerBindings != null) {
             for (SpeakerBinding binding : source.speakerBindings) {
@@ -355,6 +415,19 @@ public final class BroadcastHostProfileManager {
         public List<String> selectedStations = new ArrayList<>();
         public String selectedPresetToken = "";
         public List<SpeakerBinding> speakerBindings = new ArrayList<>();
+        /** 空闲自动播放总开关。 */
+        public boolean autoPlayEnabled;
+        /** 每条内容之间的空闲等待秒数（全局统一）。 */
+        public int autoPlayIntervalSeconds = DEFAULT_AUTO_PLAY_INTERVAL_SECONDS;
+        /** 空闲自动播放列表，按顺序循环。 */
+        public List<AutoPlayEntry> autoPlayEntries = new ArrayList<>();
+    }
+
+    /** 自动播放列表中的一条音频及其目标区域。 */
+    public static final class AutoPlayEntry {
+        public String token = "";
+        public List<String> regions = new ArrayList<>();
+        public boolean enabled = true;
     }
 
     public static final class SpeakerBinding {

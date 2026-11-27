@@ -11,7 +11,10 @@ import com.trainbroadcast.StationDirectory;
 import com.trainbroadcast.announcement.AnnouncementType;
 import com.trainbroadcast.network.AnnouncementFinishedPacket;
 import com.trainbroadcast.network.BroadcastConsoleAnnouncePacket;
+import com.trainbroadcast.network.BroadcastConsoleAutoPlayPacket;
+import com.trainbroadcast.network.BroadcastConsoleAutoPlayTestPacket;
 import com.trainbroadcast.network.BroadcastConsoleBindPacket;
+import com.trainbroadcast.network.BroadcastConsoleOpenPacket.AutoPlayEntry;
 import com.trainbroadcast.network.BroadcastConsoleDelayPacket;
 import com.trainbroadcast.network.BroadcastConsoleOpenPacket;
 import com.trainbroadcast.network.BroadcastConsoleTtsPacket;
@@ -76,6 +79,7 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int ICON_CONFIG = 4;
     private static final int ICON_DELAY = 5;
     private static final int ICON_LOG = 6;
+    private static final int ICON_AUTOPLAY = 7;
 
     private static final String[] COLS = {"车次", "线路", "发站", "到站", "终到站",
         "到点", "开点", "站台", "状态", "晚点", "变更情况"};
@@ -95,6 +99,11 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int CONTEXT_W = 176;
     private static final int CONTEXT_H = 88;
     private static final int DELAY_ROW_H = 16;
+    private static final int AP_ROW_H = 14;
+    private static final int AP_ENTRY_ROW_H = 16;
+    private static final int AP_DEFAULT_INTERVAL = 15;
+    private static final int AP_MIN_INTERVAL = 5;
+    private static final int AP_MAX_INTERVAL = 600;
 
     private final BlockPos consolePos;
 
@@ -182,6 +191,27 @@ public class BroadcastConsoleScreen extends Screen {
     private int logPageScroll;
     private int logPageMaxScroll;
 
+    /** 自动播放独立页：编辑本站点的空闲播放列表。 */
+    private boolean autoPlayPageOpen;
+    private boolean apEnabled;
+    private int apIntervalSeconds = AP_DEFAULT_INTERVAL;
+    private List<AutoPlayEntry> apEntries = new ArrayList<>();
+    private int apSelectedEntry = -1;
+    private int apSelectedPreset = -1;
+    private int apPresetScroll;
+    private int apEntryScroll;
+    private int apRegionScroll;
+    private EditBox apIntervalBox;
+    private Button apPageBtn;
+    private Button apToggleBtn;
+    private Button apAddBtn;
+    private Button apDeleteBtn;
+    private Button apUpBtn;
+    private Button apDownBtn;
+    private Button apClearBtn;
+    private Button apTestBtn;
+    private Button apSaveBtn;
+
     /** 文本转语音弹窗（日文 / 中文两个输入框）。 */
     private boolean ttsDialogOpen;
     private int ttsDlgX;
@@ -257,6 +287,17 @@ public class BroadcastConsoleScreen extends Screen {
         this.delayReasons = packet.delayReasons();
         this.platforms = packet.platforms();
         this.speakerCount = packet.speakerCount();
+        if (this.apSelectedPreset >= this.presets.size())
+            this.apSelectedPreset = -1;
+        this.apEnabled = packet.autoPlayEnabled();
+        this.apIntervalSeconds = Math.max(AP_MIN_INTERVAL,
+            Math.min(AP_MAX_INTERVAL, packet.autoPlayIntervalSeconds() <= 0
+                ? AP_DEFAULT_INTERVAL : packet.autoPlayIntervalSeconds()));
+        this.apEntries = new ArrayList<>(packet.autoPlayEntries());
+        if (this.apSelectedEntry >= this.apEntries.size())
+            this.apSelectedEntry = -1;
+        if (this.apIntervalBox != null && !this.apIntervalBox.isFocused())
+            this.apIntervalBox.setValue(String.valueOf(this.apIntervalSeconds));
         if (this.delayReasons.isEmpty())
             this.delayReason = "";
         else if (!this.delayReasons.contains(this.delayReason))
@@ -330,7 +371,7 @@ public class BroadcastConsoleScreen extends Screen {
 
         int buttonY = this.winY + TITLE_H + 5;
         int buttonX = this.winX + 8;
-        this.toolBtnW = Math.min(BTN_W, Math.max(44, (this.winW - 28 - 5 * 6) / 6));
+        this.toolBtnW = Math.min(BTN_W, Math.max(40, (this.winW - 28 - 6 * 6) / 7));
         int toolBtnW = this.toolBtnW;
         this.refreshBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("刷新列表"),
                 b -> refreshList()).bounds(buttonX, buttonY, toolBtnW, BTN_H)
@@ -351,6 +392,10 @@ public class BroadcastConsoleScreen extends Screen {
                 Component.literal(this.logPageOpen ? "车次列表" : "广播日志"),
                 b -> toggleLogPage()).bounds(buttonX + (toolBtnW + 6) * 5, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_LOG)));
+        this.apPageBtn = this.addRenderableWidget(ToolButton.toolBuilder(
+                Component.literal(this.autoPlayPageOpen ? "车次列表" : "自动播放"),
+                b -> toggleAutoPlayPage()).bounds(buttonX + (toolBtnW + 6) * 6, buttonY, toolBtnW, BTN_H)
+            .build(b -> new ToolButton(b, ICON_AUTOPLAY)));
 
         this.bindDlgX = (this.width - BIND_W) / 2;
         this.bindDlgY = (this.height - BIND_H) / 2;
@@ -429,6 +474,8 @@ public class BroadcastConsoleScreen extends Screen {
                 b -> closeTtsDialog()).bounds(this.ttsDlgX + TTS_W - 78, this.ttsDlgY + TTS_H - 30, 66, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
 
+        initAutoPlayWidgets();
+
         refreshWidgets();
 
         // 打开后立即拉取一次列车数据，避免等待首个 tick 间隔
@@ -444,6 +491,22 @@ public class BroadcastConsoleScreen extends Screen {
         setVisible(this.delayBtn, main);
         setVisible(this.configBtn, main);
         setVisible(this.logPageBtn, main);
+        setVisible(this.apPageBtn, main);
+
+        boolean ap = main && this.autoPlayPageOpen;
+        setVisible(this.apToggleBtn, ap);
+        setVisible(this.apAddBtn, ap);
+        setVisible(this.apDeleteBtn, ap);
+        setVisible(this.apUpBtn, ap);
+        setVisible(this.apDownBtn, ap);
+        setVisible(this.apClearBtn, ap);
+        setVisible(this.apTestBtn, ap);
+        setVisible(this.apSaveBtn, ap);
+        setVisible(this.apIntervalBox, ap);
+        if (this.apToggleBtn != null)
+            this.apToggleBtn.setMessage(Component.literal(this.apEnabled ? "自动播放: 开" : "自动播放: 关"));
+        if (this.apPageBtn != null)
+            this.apPageBtn.setMessage(Component.literal(this.autoPlayPageOpen ? "车次列表" : "自动播放"));
 
         setVisible(this.bindStationBox, this.bindDialogOpen);
         setVisible(this.bindNameBox, this.bindDialogOpen);
@@ -574,12 +637,37 @@ public class BroadcastConsoleScreen extends Screen {
     private void toggleLogPage() {
         this.logPageOpen = !this.logPageOpen;
         this.logPageScroll = 0;
+        if (this.logPageOpen)
+            this.autoPlayPageOpen = false;
         if (this.logPageBtn != null) {
             this.logPageBtn.setMessage(Component.literal(this.logPageOpen ? "车次列表" : "广播日志"));
         }
+        refreshWidgets();
         // 打开日志页时立刻拉取完整 200 条
         PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(
             this.consolePos, this.logPageOpen));
+    }
+
+    /** 在「车次列表」和「自动播放」两页之间切换。 */
+    private void toggleAutoPlayPage() {
+        this.autoPlayPageOpen = !this.autoPlayPageOpen;
+        if (this.autoPlayPageOpen) {
+            this.logPageOpen = false;
+            this.logPageScroll = 0;
+            if (this.logPageBtn != null)
+                this.logPageBtn.setMessage(Component.literal("广播日志"));
+            this.setFocused(null);
+            this.apSelectedPreset = this.presets.isEmpty() ? -1
+                : Math.max(0, Math.min(this.apSelectedPreset < 0 ? 0 : this.apSelectedPreset,
+                    this.presets.size() - 1));
+            if (this.apSelectedEntry >= this.apEntries.size())
+                this.apSelectedEntry = -1;
+            if (this.apIntervalBox != null)
+                this.apIntervalBox.setValue(String.valueOf(this.apIntervalSeconds));
+            this.apPresetScroll = clamp(this.apPresetScroll, 0, apPresetMaxScroll());
+            this.apEntryScroll = clamp(this.apEntryScroll, 0, apEntryMaxScroll());
+        }
+        refreshWidgets();
     }
 
     private void openTtsDialog() {
@@ -812,7 +900,9 @@ public class BroadcastConsoleScreen extends Screen {
             onClose();
             return true;
         }
-        if (!this.logPageOpen
+        if (this.autoPlayPageOpen && handleAutoPlayPageClick(mouseX, mouseY))
+            return true;
+        if (!this.logPageOpen && !this.autoPlayPageOpen
                 && mouseX >= this.tableX && mouseX <= this.tableX + this.tableW
                 && mouseY >= this.bodyTop && mouseY <= this.bodyBottom) {
             int index = (int) ((mouseY - this.bodyTop + this.scroll) / ROW_H);
@@ -1078,6 +1168,17 @@ public class BroadcastConsoleScreen extends Screen {
             }
             return true;
         }
+        if (this.autoPlayPageOpen) {
+            int step = scrollY > 0 ? -1 : 1;
+            if (inside(mouseX, mouseY, apLeftX(), apPresetListY(), apLeftW(), apPresetListH())) {
+                this.apPresetScroll = clamp(this.apPresetScroll + step, 0, apPresetMaxScroll());
+            } else if (inside(mouseX, mouseY, apRightX(), apEntryListY(), apRightW(), apEntryListH())) {
+                this.apEntryScroll = clamp(this.apEntryScroll + step, 0, apEntryMaxScroll());
+            } else if (inside(mouseX, mouseY, apRightX(), apRegionY() + 16, apRightW(), apRegionPanelH() - 17)) {
+                this.apRegionScroll = clamp(this.apRegionScroll + step, 0, apRegionMaxScroll());
+            }
+            return true;
+        }
         if (this.logPageOpen) {
             int step = scrollY > 0 ? -30 : 30;
             this.logPageScroll = clamp(this.logPageScroll + step, 0, this.logPageMaxScroll);
@@ -1188,6 +1289,8 @@ public class BroadcastConsoleScreen extends Screen {
         drawToolbar(gui);
         if (this.logPageOpen)
             drawLogPage(gui);
+        else if (this.autoPlayPageOpen)
+            drawAutoPlayPage(gui, mouseX, mouseY);
         else {
             drawTable(gui, mouseX, mouseY);
             drawLogPanel(gui);
@@ -1263,7 +1366,7 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(this.winX + 2, bottom - 1, this.winX + this.winW - 2, bottom, WIN_BORDER);
         gui.fill(this.winX + 2, top, this.winX + this.winW - 2, top + 1, WIN_EDGE_DARK);
 
-        int infoX = this.winX + 8 + (this.toolBtnW + 6) * 6 + 14;
+        int infoX = this.winX + 8 + (this.toolBtnW + 6) * 7 + 14;
         int infoW = this.winX + this.winW - 12 - infoX;
         if (infoW < 40)
             return;
@@ -1428,6 +1531,445 @@ public class BroadcastConsoleScreen extends Screen {
             gui.fill(x + w - 7, trackTop, x + w - 3, trackTop + trackH, 0xFFE8E8E8);
             gui.fill(x + w - 7, thumbY, x + w - 3, thumbY + thumbH, 0xFFB4B8BC);
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 自动播放页
+    // ------------------------------------------------------------------
+
+    private void initAutoPlayWidgets() {
+        int headerY = apTop() + 4;
+        this.apToggleBtn = this.addRenderableWidget(ToolButton.toolBuilder(
+                Component.literal(this.apEnabled ? "自动播放: 开" : "自动播放: 关"),
+                b -> toggleAutoPlayEnabled()).bounds(apX() + 118, headerY, 92, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.apIntervalBox = new EditBox(this.font, apX() + 254, headerY + 1, 40, 16,
+            Component.literal("空闲间隔"));
+        this.apIntervalBox.setMaxLength(3);
+        this.apIntervalBox.setValue(String.valueOf(this.apIntervalSeconds));
+        this.addRenderableWidget(this.apIntervalBox);
+        this.apSaveBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("保存"),
+                b -> saveAutoPlay()).bounds(apX() + apW() - 68, headerY, 60, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+
+        int cy = apControlsY();
+        this.apDeleteBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("删除"),
+                b -> deleteSelectedAutoPlayEntry()).bounds(apRightX(), cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.apUpBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("上移"),
+                b -> moveSelectedAutoPlayEntry(-1)).bounds(apRightX() + 46, cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.apDownBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("下移"),
+                b -> moveSelectedAutoPlayEntry(1)).bounds(apRightX() + 92, cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.apClearBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("清空"),
+                b -> clearAutoPlayEntries()).bounds(apRightX() + 138, cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.apTestBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("试播"),
+                b -> testSelectedAutoPlayEntry()).bounds(apRightX() + 184, cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.apAddBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("加入列表 →"),
+                b -> addSelectedPresetToAutoPlay()).bounds(apLeftX(), apAddY(), apLeftW(), 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+    }
+
+    private int apX() {
+        return this.tableX;
+    }
+
+    private int apTop() {
+        return this.headerY;
+    }
+
+    private int apW() {
+        return this.tableW;
+    }
+
+    private int apBottom() {
+        return this.winY + this.winH - STATUS_H - 2;
+    }
+
+    private int apContentTop() {
+        return apTop() + 48;
+    }
+
+    private int apLeftX() {
+        return apX() + 8;
+    }
+
+    private int apLeftW() {
+        return Math.max(130, (apW() - 24) / 3);
+    }
+
+    private int apLeftBottom() {
+        return apBottom() - 10;
+    }
+
+    private int apAddY() {
+        return apLeftBottom() - 18;
+    }
+
+    private int apPresetListY() {
+        return apContentTop() + 16;
+    }
+
+    private int apPresetListH() {
+        return Math.max(20, apAddY() - 6 - apPresetListY());
+    }
+
+    private int apRightX() {
+        return apLeftX() + apLeftW() + 10;
+    }
+
+    private int apRightW() {
+        return apX() + apW() - 8 - apRightX();
+    }
+
+    private int apControlsY() {
+        return apContentTop() + 12;
+    }
+
+    private int apEntryListY() {
+        return apContentTop() + 34;
+    }
+
+    private int apRegionPanelH() {
+        return 78;
+    }
+
+    private int apRegionY() {
+        return apBottom() - 10 - apRegionPanelH();
+    }
+
+    private int apEntryListH() {
+        return Math.max(24, apRegionY() - 6 - apEntryListY());
+    }
+
+    private int apPresetMaxScroll() {
+        int visible = Math.max(1, apPresetListH() / AP_ROW_H);
+        return Math.max(0, this.presets.size() - visible);
+    }
+
+    private int apEntryMaxScroll() {
+        int visible = Math.max(1, apEntryListH() / AP_ENTRY_ROW_H);
+        return Math.max(0, this.apEntries.size() - visible);
+    }
+
+    private int apRegionMaxScroll() {
+        int visible = Math.max(1, (apRegionPanelH() - 18) / AP_ROW_H);
+        return Math.max(0, (this.playRegions.size() + 1) / 2 - visible);
+    }
+
+    private AutoPlayEntry selectedAutoPlayEntry() {
+        if (this.apSelectedEntry < 0 || this.apSelectedEntry >= this.apEntries.size())
+            return null;
+        return this.apEntries.get(this.apSelectedEntry);
+    }
+
+    private void toggleAutoPlayEnabled() {
+        this.apEnabled = !this.apEnabled;
+        this.status = this.apEnabled ? "自动播放已开启，记得保存" : "自动播放已关闭，记得保存";
+        refreshWidgets();
+    }
+
+    private void addSelectedPresetToAutoPlay() {
+        if (this.apSelectedPreset < 0 || this.apSelectedPreset >= this.presets.size()) {
+            this.status = "请先在左侧音频库选中一条音频";
+            return;
+        }
+        String token = this.presets.get(this.apSelectedPreset);
+        List<String> regions = new ArrayList<>(this.coveredStations);
+        if (regions.isEmpty())
+            regions.add(StationDirectory.HALL_REGION);
+        this.apEntries.add(new AutoPlayEntry(token, regions, true));
+        this.apSelectedEntry = this.apEntries.size() - 1;
+        this.apRegionScroll = 0;
+        int visible = Math.max(1, apEntryListH() / AP_ENTRY_ROW_H);
+        this.apEntryScroll = Math.max(0, this.apEntries.size() - visible);
+        this.status = "已加入：" + token + "，请确认播放区域后保存";
+    }
+
+    private void deleteSelectedAutoPlayEntry() {
+        if (this.apSelectedEntry < 0 || this.apSelectedEntry >= this.apEntries.size()) {
+            this.status = "请先在右侧列表选中一条";
+            return;
+        }
+        this.apEntries.remove(this.apSelectedEntry);
+        if (this.apEntries.isEmpty())
+            this.apSelectedEntry = -1;
+        else
+            this.apSelectedEntry = Math.min(this.apSelectedEntry, this.apEntries.size() - 1);
+        this.apEntryScroll = clamp(this.apEntryScroll, 0, apEntryMaxScroll());
+        this.status = "已删除选中条目";
+    }
+
+    private void moveSelectedAutoPlayEntry(int delta) {
+        int index = this.apSelectedEntry;
+        int target = index + delta;
+        if (index < 0 || index >= this.apEntries.size() || target < 0 || target >= this.apEntries.size())
+            return;
+        AutoPlayEntry entry = this.apEntries.remove(index);
+        this.apEntries.add(target, entry);
+        this.apSelectedEntry = target;
+        this.status = "已调整播放顺序";
+    }
+
+    private void clearAutoPlayEntries() {
+        this.apEntries.clear();
+        this.apSelectedEntry = -1;
+        this.apEntryScroll = 0;
+        this.apRegionScroll = 0;
+        this.status = "列表已清空，保存后生效";
+    }
+
+    private void toggleAutoPlayEntryEnabled(int index) {
+        if (index < 0 || index >= this.apEntries.size())
+            return;
+        AutoPlayEntry entry = this.apEntries.get(index);
+        this.apEntries.set(index, new AutoPlayEntry(entry.token(), entry.regions(), !entry.enabled()));
+        this.status = this.apEntries.get(index).enabled() ? "已启用该条" : "已停用该条";
+    }
+
+    private void toggleAutoPlayRegion(String region) {
+        AutoPlayEntry entry = selectedAutoPlayEntry();
+        if (entry == null)
+            return;
+        List<String> regions = new ArrayList<>(entry.regions());
+        if (!regions.remove(region))
+            regions.add(region);
+        this.apEntries.set(this.apSelectedEntry, new AutoPlayEntry(entry.token(), regions, entry.enabled()));
+        this.status = "已更新：" + entry.token() + " 的播放区域";
+    }
+
+    private void testSelectedAutoPlayEntry() {
+        AutoPlayEntry entry = selectedAutoPlayEntry();
+        if (entry == null) {
+            this.status = "请先在右侧列表选中一条";
+            return;
+        }
+        if (entry.regions().isEmpty()) {
+            this.status = "请先为该条目选择播放区域";
+            return;
+        }
+        PacketDistributor.sendToServer(new BroadcastConsoleAutoPlayTestPacket(
+            this.consolePos, entry.token(), entry.regions()));
+        this.status = "已请求试播：" + entry.token();
+    }
+
+    private void saveAutoPlay() {
+        if (this.stationId.isEmpty()) {
+            this.status = "请先绑定站点";
+            return;
+        }
+        int interval = this.apIntervalSeconds;
+        if (this.apIntervalBox != null) {
+            try {
+                interval = clamp(Integer.parseInt(this.apIntervalBox.getValue().trim()),
+                    AP_MIN_INTERVAL, AP_MAX_INTERVAL);
+            } catch (NumberFormatException ignored) {
+                interval = this.apIntervalSeconds;
+            }
+        }
+        this.apIntervalSeconds = interval;
+        if (this.apIntervalBox != null)
+            this.apIntervalBox.setValue(String.valueOf(interval));
+
+        List<BroadcastConsoleAutoPlayPacket.Entry> entries = new ArrayList<>(this.apEntries.size());
+        for (AutoPlayEntry entry : this.apEntries)
+            entries.add(new BroadcastConsoleAutoPlayPacket.Entry(entry.token(), entry.regions(), entry.enabled()));
+        PacketDistributor.sendToServer(new BroadcastConsoleAutoPlayPacket(
+            this.consolePos, this.apEnabled, interval, entries));
+        this.status = "自动播放设置已保存";
+    }
+
+    private void drawAutoPlayPage(GuiGraphics gui, int mouseX, int mouseY) {
+        int x = apX();
+        int w = apW();
+        int top = apTop();
+        int bottom = apBottom();
+        gui.fill(x, top, x + w, bottom, 0xFFFFFFFF);
+        gui.fill(x, top, x + w, top + 1, WIN_BORDER);
+        gui.fill(x, top, x + 1, bottom, WIN_BORDER);
+        gui.fill(x + w - 1, top, x + w, bottom, WIN_BORDER);
+        gui.fill(x, bottom - 1, x + w, bottom, WIN_BORDER);
+
+        gui.drawString(this.font, "自动播放列表", x + 8, top + 5, TEXT, false);
+        gui.drawString(this.font, "空闲时按顺序循环播放；真实播报优先，被打断的条目下轮重播",
+            x + 8, top + 27, TEXT_DIM, false);
+        gui.drawString(this.font, "空闲间隔", x + 216, top + 9, TEXT, false);
+        gui.drawString(this.font, "秒", x + 300, top + 9, TEXT, false);
+        gui.fill(x + 8, top + 42, x + w - 8, top + 43, GRID);
+
+        // 左侧：音频库 presets
+        int lx = apLeftX();
+        int ly = apPresetListY();
+        int lw = apLeftW();
+        int lh = apPresetListH();
+        gui.drawString(this.font, "音频库 presets", lx, apContentTop(), TEXT, false);
+        drawListFrame(gui, lx, ly, lw, lh);
+        this.apPresetScroll = clamp(this.apPresetScroll, 0, apPresetMaxScroll());
+        gui.enableScissor(lx + 1, ly + 1, lx + lw - 1, ly + lh - 1);
+        if (this.presets.isEmpty()) {
+            gui.drawString(this.font, "音频库暂未同步", lx + 4, ly + 4, TEXT_DIM, false);
+        } else {
+            for (int i = 0; i < this.presets.size(); i++) {
+                int rowY = ly + i * AP_ROW_H - this.apPresetScroll * AP_ROW_H;
+                if (rowY + AP_ROW_H <= ly || rowY >= ly + lh)
+                    continue;
+                boolean selected = i == this.apSelectedPreset;
+                boolean hovered = mouseX >= lx && mouseX < lx + lw
+                    && mouseY >= rowY && mouseY < rowY + AP_ROW_H;
+                if (selected)
+                    gui.fill(lx + 1, rowY, lx + lw - 1, rowY + AP_ROW_H, ROW_SELECT);
+                else if (hovered)
+                    gui.fill(lx + 1, rowY, lx + lw - 1, rowY + AP_ROW_H, ROW_HOVER);
+                String token = this.presets.get(i);
+                gui.drawString(this.font, fit((selected ? "▶ " : "   ") + token, lw - 8),
+                    lx + 4, rowY + 3, selected ? TEXT_BLUE : TEXT, false);
+            }
+        }
+        gui.disableScissor();
+        drawListScrollbar(gui, lx + lw - 5, ly + 2, lh - 4, this.apPresetScroll, apPresetMaxScroll());
+
+        // 右侧：播放列表 + 区域
+        int rx = apRightX();
+        int rw = apRightW();
+        gui.drawString(this.font, "播放列表（" + this.apEntries.size() + " 条）", rx, apContentTop(), TEXT, false);
+        int ey = apEntryListY();
+        int eh = apEntryListH();
+        drawListFrame(gui, rx, ey, rw, eh);
+        this.apEntryScroll = clamp(this.apEntryScroll, 0, apEntryMaxScroll());
+        gui.enableScissor(rx + 1, ey + 1, rx + rw - 1, ey + eh - 1);
+        if (this.apEntries.isEmpty()) {
+            gui.drawString(this.font, "请从左侧音频库加入音频", rx + 6, ey + 6, TEXT_DIM, false);
+        } else {
+            for (int i = 0; i < this.apEntries.size(); i++) {
+                int rowY = ey + i * AP_ENTRY_ROW_H - this.apEntryScroll * AP_ENTRY_ROW_H;
+                if (rowY + AP_ENTRY_ROW_H <= ey || rowY >= ey + eh)
+                    continue;
+                AutoPlayEntry entry = this.apEntries.get(i);
+                boolean selected = i == this.apSelectedEntry;
+                boolean hovered = mouseX >= rx && mouseX < rx + rw
+                    && mouseY >= rowY && mouseY < rowY + AP_ENTRY_ROW_H;
+                if (selected)
+                    gui.fill(rx + 1, rowY, rx + rw - 1, rowY + AP_ENTRY_ROW_H, ROW_SELECT);
+                else if (hovered)
+                    gui.fill(rx + 1, rowY, rx + rw - 1, rowY + AP_ENTRY_ROW_H, ROW_HOVER);
+                drawCheckBox(gui, rx + 4, rowY + 3, entry.enabled());
+                gui.drawString(this.font, (i + 1) + ".", rx + 17, rowY + 4, TEXT_DIM, false);
+                String summary = entry.regions().isEmpty()
+                    ? "未选区域" : entry.regions().size() + " 个区域";
+                int summaryWidth = this.font.width(summary);
+                int summaryColor = entry.regions().isEmpty() ? TEXT_RED : TEXT_DIM;
+                gui.drawString(this.font, summary, rx + rw - 8 - summaryWidth, rowY + 4, summaryColor, false);
+                int nameWidth = rw - 34 - summaryWidth - 8;
+                gui.drawString(this.font, fit(entry.token(), Math.max(20, nameWidth)), rx + 28, rowY + 4,
+                    entry.enabled() ? TEXT : TEXT_DIM, false);
+            }
+        }
+        gui.disableScissor();
+        drawListScrollbar(gui, rx + rw - 5, ey + 2, eh - 4, this.apEntryScroll, apEntryMaxScroll());
+
+        int ry = apRegionY();
+        int rh = apRegionPanelH();
+        drawListFrame(gui, rx, ry, rw, rh);
+        AutoPlayEntry selected = selectedAutoPlayEntry();
+        String regionTitle = selected == null
+            ? "播放区域（请先选中一条）"
+            : "播放区域（已选 " + selected.regions().size() + "）";
+        gui.drawString(this.font, regionTitle, rx + 4, ry + 4, TEXT, false);
+        if (selected != null) {
+            this.apRegionScroll = clamp(this.apRegionScroll, 0, apRegionMaxScroll());
+            int listTop = ry + 16;
+            gui.enableScissor(rx + 1, listTop, rx + rw - 1, ry + rh - 1);
+            int columnWidth = Math.max(1, rw / 2);
+            for (int i = 0; i < this.playRegions.size(); i++) {
+                int column = i % 2;
+                int row = i / 2;
+                int rowY = listTop + 2 + row * AP_ROW_H - this.apRegionScroll * AP_ROW_H;
+                if (rowY + AP_ROW_H <= listTop || rowY >= ry + rh - 1)
+                    continue;
+                String region = this.playRegions.get(i);
+                boolean checked = selected.regions().contains(region);
+                int boxX = rx + 4 + column * columnWidth;
+                drawCheckBox(gui, boxX, rowY + 2, checked);
+                gui.drawString(this.font, fit(region, columnWidth - 20), boxX + 14, rowY + 3, TEXT, false);
+            }
+            gui.disableScissor();
+            drawListScrollbar(gui, rx + rw - 5, listTop + 2, rh - 18,
+                this.apRegionScroll, apRegionMaxScroll());
+        }
+    }
+
+    /** 自动播放页内的点击：音频库 / 列表条目 / 区域勾选。 */
+    private boolean handleAutoPlayPageClick(double mouseX, double mouseY) {
+        int lx = apLeftX();
+        int ly = apPresetListY();
+        if (inside(mouseX, mouseY, lx, ly, apLeftW(), apPresetListH())) {
+            int index = (int) ((mouseY - ly) / AP_ROW_H) + this.apPresetScroll;
+            if (index >= 0 && index < this.presets.size())
+                this.apSelectedPreset = index;
+            return true;
+        }
+        int rx = apRightX();
+        int ey = apEntryListY();
+        int rw = apRightW();
+        if (inside(mouseX, mouseY, rx, ey, rw, apEntryListH())) {
+            int index = (int) ((mouseY - ey) / AP_ENTRY_ROW_H) + this.apEntryScroll;
+            if (index >= 0 && index < this.apEntries.size()) {
+                if (mouseX >= rx + 3 && mouseX < rx + 16) {
+                    toggleAutoPlayEntryEnabled(index);
+                } else {
+                    this.apSelectedEntry = index;
+                    this.apRegionScroll = 0;
+                }
+            }
+            return true;
+        }
+        AutoPlayEntry selected = selectedAutoPlayEntry();
+        if (selected == null)
+            return false;
+        int listTop = apRegionY() + 16;
+        if (inside(mouseX, mouseY, rx, listTop, rw, apRegionPanelH() - 17)) {
+            int columnWidth = Math.max(1, rw / 2);
+            int column = (int) ((mouseX - rx) / columnWidth);
+            int row = (int) ((mouseY - listTop - 2) / AP_ROW_H) + this.apRegionScroll;
+            int index = row * 2 + column;
+            if (index >= 0 && index < this.playRegions.size())
+                toggleAutoPlayRegion(this.playRegions.get(index));
+            return true;
+        }
+        return false;
+    }
+
+    private static void drawListFrame(GuiGraphics gui, int x, int y, int w, int h) {
+        gui.fill(x, y, x + w, y + h, 0xFFFFFFFF);
+        gui.fill(x, y, x + w, y + 1, WIN_BORDER);
+        gui.fill(x, y + h - 1, x + w, y + h, WIN_BORDER);
+        gui.fill(x, y, x + 1, y + h, WIN_BORDER);
+        gui.fill(x + w - 1, y, x + w, y + h, WIN_BORDER);
+    }
+
+    private static void drawCheckBox(GuiGraphics gui, int x, int y, boolean checked) {
+        gui.fill(x, y, x + 9, y + 9, 0xFFFFFFFF);
+        gui.fill(x, y, x + 9, y + 1, BTN_BORDER);
+        gui.fill(x, y + 8, x + 9, y + 9, BTN_BORDER);
+        gui.fill(x, y, x + 1, y + 9, BTN_BORDER);
+        gui.fill(x + 8, y, x + 9, y + 9, BTN_BORDER);
+        if (checked) {
+            gui.fill(x + 2, y + 4, x + 4, y + 6, ACCENT_BLUE);
+            gui.fill(x + 3, y + 5, x + 6, y + 8, ACCENT_BLUE);
+            gui.fill(x + 6, y + 3, x + 8, y + 6, ACCENT_BLUE);
+        }
+    }
+
+    private static void drawListScrollbar(GuiGraphics gui, int x, int top, int height, int scroll, int max) {
+        if (max <= 0 || height <= 0)
+            return;
+        int thumbH = Math.max(16, height * height / (height + max));
+        int thumbY = top + (height - thumbH) * Math.max(0, Math.min(scroll, max)) / max;
+        gui.fill(x, top, x + 4, top + height, 0xFFE8E8E8);
+        gui.fill(x, thumbY, x + 4, thumbY + thumbH, 0xFFB4B8BC);
     }
 
     private void drawTtsDialog(GuiGraphics gui) {
@@ -2038,6 +2580,14 @@ public class BroadcastConsoleScreen extends Screen {
                     gui.fill(x + 2, y + 3 + i * 3, x + 14, y + 4 + i * 3, color);
                 gui.fill(x + 2, y + 3, x + 4, y + 6, 0xFFE7A85C);
                 gui.fill(x + 2, y + 9, x + 4, y + 12, 0xFFE7A85C);
+            }
+            case ICON_AUTOPLAY -> {
+                int color = 0xFF4A6E9C;
+                for (int i = 0; i < 3; i++)
+                    gui.fill(x + 2, y + 3 + i * 4, x + 10, y + 4 + i * 4, color);
+                gui.fill(x + 12, y + 4, x + 15, y + 5, 0xFF2D8A4A);
+                gui.fill(x + 12, y + 6, x + 14, y + 7, 0xFF2D8A4A);
+                gui.fill(x + 12, y + 8, x + 15, y + 9, 0xFF2D8A4A);
             }
             default -> {
                 // 无图标

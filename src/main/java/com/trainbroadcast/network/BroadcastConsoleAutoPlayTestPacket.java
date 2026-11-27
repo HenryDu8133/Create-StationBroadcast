@@ -1,0 +1,110 @@
+package com.trainbroadcast.network;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.trainbroadcast.ConsoleAnnouncementDispatcher;
+import com.trainbroadcast.StationDirectory;
+import com.trainbroadcast.TrainBroadcast;
+import com.trainbroadcast.block.BroadcastConsoleBlock;
+import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
+
+import io.netty.handler.codec.DecoderException;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+/**
+ * 客户端 -> 服务端：立即试播自动播放列表中的某一条（使用最低优先级，目标区域忙碌时跳过）。
+ */
+public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String token, List<String> regions)
+        implements CustomPacketPayload {
+
+    private static final int MAX_REGIONS = 64;
+
+    public static final Type<BroadcastConsoleAutoPlayTestPacket> TYPE =
+        new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "broadcast_console_autoplay_test"));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, BroadcastConsoleAutoPlayTestPacket> STREAM_CODEC =
+        StreamCodec.of(BroadcastConsoleAutoPlayTestPacket::encode, BroadcastConsoleAutoPlayTestPacket::decode);
+
+    public BroadcastConsoleAutoPlayTestPacket {
+        token = token == null ? "" : token;
+        regions = regions == null ? List.of() : List.copyOf(regions);
+    }
+
+    private static void encode(RegistryFriendlyByteBuf buf, BroadcastConsoleAutoPlayTestPacket packet) {
+        buf.writeBlockPos(packet.consolePos());
+        buf.writeUtf(safe(packet.token(), 256), 256);
+        buf.writeVarInt(packet.regions().size());
+        for (String region : packet.regions())
+            buf.writeUtf(safe(region, 128), 128);
+    }
+
+    private static BroadcastConsoleAutoPlayTestPacket decode(RegistryFriendlyByteBuf buf) {
+        BlockPos pos = buf.readBlockPos();
+        String token = buf.readUtf(256);
+        int count = buf.readVarInt();
+        if (count < 0 || count > MAX_REGIONS)
+            throw new DecoderException("Invalid auto-play test region count: " + count);
+        List<String> regions = new ArrayList<>(count);
+        for (int i = 0; i < count; i++)
+            regions.add(buf.readUtf(128));
+        return new BroadcastConsoleAutoPlayTestPacket(pos, token, regions);
+    }
+
+    private static String safe(String value, int max) {
+        if (value == null)
+            return "";
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+
+    public static void handle(BroadcastConsoleAutoPlayTestPacket packet, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player))
+                return;
+            if (!BroadcastHostPacketSupport.canUseHost(player, packet.consolePos()))
+                return;
+            if (!(player.level().getBlockEntity(packet.consolePos()) instanceof BroadcastConsoleBlockEntity console))
+                return;
+            String stationId = console.getStationId() == null ? "" : console.getStationId().trim();
+            if (stationId.isEmpty())
+                return;
+            String token = packet.token().trim();
+            if (token.isEmpty())
+                return;
+
+            List<String> allowedRegions = new ArrayList<>(
+                BroadcastConsoleBlock.coveredStations(player.server, stationId));
+            if (!allowedRegions.contains(StationDirectory.HALL_REGION))
+                allowedRegions.add(StationDirectory.HALL_REGION);
+
+            List<String> regions = new ArrayList<>();
+            for (String region : packet.regions()) {
+                if (region != null && allowedRegions.contains(region) && !regions.contains(region))
+                    regions.add(region);
+            }
+            if (regions.isEmpty()) {
+                UiToastPacket.show(player, "请先为该条目选择播放区域", true);
+                return;
+            }
+
+            ConsoleAnnouncementDispatcher.DispatchResult result = ConsoleAnnouncementDispatcher.autoPlay(
+                player.server, regions, List.of(token), "试播 · " + token);
+            if (result.speakers() > 0)
+                UiToastPacket.show(player, "已试播到 " + result.speakers() + " 个音箱", false);
+            else
+                UiToastPacket.show(player, "目标区域暂无空闲音箱，或音频库中缺少该音频", true);
+        });
+    }
+}
