@@ -23,15 +23,15 @@ import org.jetbrains.annotations.Nullable;
  */
 public class HornSpeakerBlock extends SpeakerBlock {
 
-    // 吊盘 + 号角体，形状与 horn_speaker.json 保持一致。
+    // 吊盘 + 吊杆 + 下俯 22.5° 的小箱体，形状与 horn_speaker.json 保持一致。
     private static final VoxelShape SHAPE_Z = Shapes.or(
-        Block.box(6, 15.5, 6.5, 10, 16, 10.5),
-        Block.box(7.5, 13.4, 8, 8.5, 15.5, 9),
-        Block.box(4.4, 8.2, 3.7, 11.6, 13.8, 11.8));
+        Block.box(6.5, 15.6, 6.5, 9.5, 16, 9.5),
+        Block.box(7.6, 12.6, 8.1, 8.4, 15.6, 8.9),
+        Block.box(5, 7.15, 5.45, 11, 13.26, 11.76));
     private static final VoxelShape SHAPE_X = Shapes.or(
-        Block.box(6.5, 15.5, 6, 10.5, 16, 10),
-        Block.box(8, 13.4, 7, 9, 15.5, 8.5),
-        Block.box(3.7, 8.2, 4.4, 11.8, 13.8, 11.6));
+        Block.box(6.5, 15.6, 6.5, 9.5, 16, 9.5),
+        Block.box(8.1, 12.6, 7.6, 8.9, 15.6, 8.4),
+        Block.box(5.45, 7.15, 5, 11.76, 13.26, 11));
 
     public HornSpeakerBlock(Properties properties) {
         super(properties);

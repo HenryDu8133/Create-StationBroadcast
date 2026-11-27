@@ -16,19 +16,23 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public class WallHornSpeakerBlock extends SpeakerBlock {
 
-    // 背板 + 吊臂 + 号角体，形状与 wall_horn_speaker.json 保持一致。
+    // 背板 + 支臂 + 下俯 22.5° 的小箱体，形状与 wall_horn_speaker.json 保持一致。
     private static final VoxelShape SHAPE_NORTH = Shapes.or(
-        Block.box(6, 6.2, 11.8, 10, 10.2, 16),
-        Block.box(4.4, 5.2, 3.7, 11.6, 10.8, 11.8));
+        Block.box(6.5, 9.4, 15.2, 9.5, 12.8, 16),
+        Block.box(7.6, 11.8, 9.8, 8.4, 12.6, 15.2),
+        Block.box(5, 6.65, 5.55, 11, 12.76, 11.86));
     private static final VoxelShape SHAPE_SOUTH = Shapes.or(
-        Block.box(6, 6.2, 0, 10, 10.2, 4.2),
-        Block.box(4.4, 5.2, 4.2, 11.6, 10.8, 12.3));
+        Block.box(6.5, 9.4, 0, 9.5, 12.8, 0.8),
+        Block.box(7.6, 11.8, 0.8, 8.4, 12.6, 6.2),
+        Block.box(5, 6.65, 4.14, 11, 12.76, 10.45));
     private static final VoxelShape SHAPE_EAST = Shapes.or(
-        Block.box(11.8, 6.2, 6, 16, 10.2, 10),
-        Block.box(3.7, 5.2, 4.4, 11.8, 10.8, 11.6));
+        Block.box(15.2, 9.4, 6.5, 16, 12.8, 9.5),
+        Block.box(9.8, 11.8, 7.6, 15.2, 12.6, 8.4),
+        Block.box(5.55, 6.65, 5, 11.86, 12.76, 11));
     private static final VoxelShape SHAPE_WEST = Shapes.or(
-        Block.box(0, 6.2, 6, 4.2, 10.2, 10),
-        Block.box(4.2, 5.2, 4.4, 12.3, 10.8, 11.6));
+        Block.box(0, 9.4, 6.5, 0.8, 12.8, 9.5),
+        Block.box(0.8, 11.8, 7.6, 6.2, 12.6, 8.4),
+        Block.box(4.14, 6.65, 5, 10.45, 12.76, 11));
 
     public WallHornSpeakerBlock(Properties properties) {
         super(properties);
