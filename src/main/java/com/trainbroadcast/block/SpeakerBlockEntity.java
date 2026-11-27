@@ -30,6 +30,8 @@ public class SpeakerBlockEntity extends BlockEntity {
     private final List<String> boundStations = new ArrayList<>();
     private String customName = "";
     private float volume = 1.0F;
+    /** 停用后不再参与任何播报（类似调音台静音，但状态会持久保存）。 */
+    private boolean muted;
     private int playingTicks;
 
     // Transient playback state for synchronization
@@ -84,6 +86,20 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     public void setVolume(float volume) {
         this.volume = Math.max(0.0F, Math.min(2.0F, volume));
+        setChanged();
+    }
+
+    /** 音箱是否已被停用（停用后所有播报都会跳过它）。 */
+    public boolean isMuted() {
+        return muted;
+    }
+
+    public void setMuted(boolean muted) {
+        if (this.muted == muted)
+            return;
+        this.muted = muted;
+        if (muted)
+            clearActivePlayback();
         setChanged();
     }
 
@@ -266,6 +282,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         tag.putString("CustomName", customName);
         tag.putFloat("Volume", volume);
+        tag.putBoolean("Muted", muted);
         ListTag stations = new ListTag();
         for (String s : boundStations)
             stations.add(StringTag.valueOf(s));
@@ -278,6 +295,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         customName = tag.getString("CustomName");
         volume = tag.contains("Volume") ? tag.getFloat("Volume") : 1.0F;
+        muted = tag.getBoolean("Muted");
         boundStations.clear();
         ListTag stations = tag.getList("BoundStations", Tag.TAG_STRING);
         for (int i = 0; i < stations.size(); i++)

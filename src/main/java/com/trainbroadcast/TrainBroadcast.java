@@ -24,6 +24,7 @@ import com.trainbroadcast.network.AnnouncementFinishedPacket;
 import com.trainbroadcast.network.BroadcastHostSpeakerStatusPacket;
 import com.trainbroadcast.network.BroadcastHostSpeakerStatusRequestPacket;
 import com.trainbroadcast.network.BroadcastHostSetVolumePacket;
+import com.trainbroadcast.network.BroadcastHostSetSpeakerEnabledPacket;
 
 import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
@@ -205,6 +206,10 @@ public class TrainBroadcast {
             BroadcastHostSetVolumePacket.TYPE,
             BroadcastHostSetVolumePacket.STREAM_CODEC,
             BroadcastHostSetVolumePacket::handle);
+        registrar.playToServer(
+            BroadcastHostSetSpeakerEnabledPacket.TYPE,
+            BroadcastHostSetSpeakerEnabledPacket.STREAM_CODEC,
+            BroadcastHostSetSpeakerEnabledPacket::handle);
         registrar.playToClient(
             com.trainbroadcast.network.BroadcastHostTrainStatusPacket.TYPE,
             com.trainbroadcast.network.BroadcastHostTrainStatusPacket.STREAM_CODEC,

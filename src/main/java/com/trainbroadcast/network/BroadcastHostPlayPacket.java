@@ -130,7 +130,13 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         }
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
         int blocked = 0;
+        int muted = 0;
         for (SpeakerBlockEntity speaker : resolvedSpeakers.values()) {
+            // 已停用的音箱直接跳过
+            if (speaker.isMuted()) {
+                muted++;
+                continue;
+            }
             // 正在播放更高优先级的广播时不打断它，只跳过这个音箱
             if (speaker.isPlayingAudio() && speaker.getActivePriority() > packet.priority()) {
                 blocked++;
@@ -138,8 +144,10 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             }
             speakers.add(speaker);
         }
-        if (speakers.isEmpty() && blocked > 0) {
-            UiToastPacket.show(operator, "目标区域正在播放更高优先级的广播，本次已跳过", true);
+        if (speakers.isEmpty() && (blocked > 0 || muted > 0)) {
+            UiToastPacket.show(operator, muted == resolvedSpeakers.size() && muted > 0
+                ? "目标区域的音箱均已停用，本次已跳过"
+                : "目标区域正在播放更高优先级的广播，本次已跳过", true);
             return;
         }
 

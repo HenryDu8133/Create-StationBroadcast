@@ -48,6 +48,8 @@ public class BroadcastHostScreen extends Screen {
     private static final int TEXT_WARN = 0xFFE0A040;
     private static final int TEXT_GREEN = 0xFF5FBF7F;
     private static final int TEXT_ERROR = 0xFFE05050;
+    /** 拓补图底部「启用/停用音箱」按钮的宽度。 */
+    private static final int SPEAKER_TOGGLE_W = 92;
 
     private enum Tab {
         ALLOCATION("音箱分配"),
@@ -231,7 +233,7 @@ public class BroadcastHostScreen extends Screen {
             } else {
                 updated.add(new BroadcastHostOpenPacket.SpeakerEntry(
                     entry.dimension(), entry.pos(), entry.customName(), entry.stations(),
-                    isPlaying, entry.volume()));
+                    isPlaying, entry.volume(), entry.enabled()));
             }
         }
         screen.speakers.clear();
@@ -703,7 +705,7 @@ public class BroadcastHostScreen extends Screen {
         if (index >= 0) {
             this.speakers.set(index, new BroadcastHostOpenPacket.SpeakerEntry(
                 entry.dimension(), entry.pos(), entry.customName(), entry.stations(),
-                entry.isPlaying(), volume));
+                entry.isPlaying(), volume, entry.enabled()));
             this.topologyRoot = null;
         }
     }
@@ -874,6 +876,20 @@ public class BroadcastHostScreen extends Screen {
             int contentY = 72;
             int contentHeight = this.height - contentY - 24;
 
+            // 底部「启用/停用音箱」按钮
+            if (this.selectedSpeakerPos != null) {
+                int toggleX = speakerToggleX();
+                int toggleY = contentY + contentHeight - 24;
+                if (mouseX >= toggleX && mouseX < toggleX + SPEAKER_TOGGLE_W
+                        && mouseY >= toggleY && mouseY < toggleY + 16) {
+                    BroadcastHostOpenPacket.SpeakerEntry selected = findSpeaker(this.selectedSpeakerPos);
+                    if (selected != null) {
+                        toggleSpeakerEnabled(selected);
+                        return true;
+                    }
+                }
+            }
+
             // 点击节点选中音箱
             double localX = (mouseX - (this.width / 2.0 + this.topologyPanX)) / this.topologyZoom;
             double localY = (mouseY - (contentY + contentHeight / 2.0 + this.topologyPanY)) / this.topologyZoom;
@@ -884,6 +900,21 @@ public class BroadcastHostScreen extends Screen {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    /** 启用/停用所选音箱：服务端会持久保存，并对之后的所有播报生效。 */
+    private void toggleSpeakerEnabled(BroadcastHostOpenPacket.SpeakerEntry entry) {
+        boolean enabled = !entry.enabled();
+        PacketDistributor.sendToServer(new com.trainbroadcast.network.BroadcastHostSetSpeakerEnabledPacket(
+            this.hostPos, entry.dimension(), entry.pos(), enabled));
+        int index = this.speakers.indexOf(entry);
+        if (index >= 0) {
+            this.speakers.set(index, new BroadcastHostOpenPacket.SpeakerEntry(
+                entry.dimension(), entry.pos(), entry.customName(), entry.stations(),
+                enabled && entry.isPlaying(), entry.volume(), enabled));
+            this.topologyRoot = null;
+        }
+        this.status = enabled ? "已启用音箱" : "已停用音箱";
     }
 
     private void selectTopologySpeaker(BroadcastHostOpenPacket.SpeakerEntry entry) {
@@ -1083,30 +1114,46 @@ public class BroadcastHostScreen extends Screen {
         // 如果鼠标悬浮在某个设备上，绘制 tooltip
         if (hoveredSpeaker != null) {
             String name = hoveredSpeaker.customName() != null && !hoveredSpeaker.customName().isBlank() ? hoveredSpeaker.customName() : hoveredSpeaker.pos().toShortString();
-            gui.renderTooltip(this.font, Component.literal("音箱: " + name), mouseX, mouseY);
+            gui.renderTooltip(this.font, Component.literal("音箱: " + name
+                + (hoveredSpeaker.enabled() ? "" : "（已停用）")), mouseX, mouseY);
         }
 
-        renderSelectedSpeakerInfo(gui, y, height);
+        renderSelectedSpeakerInfo(gui, y, height, mouseX, mouseY);
     }
 
-    /** 拓补图底部的选中音箱信息（音量调整统一在调音台页）。 */
-    private void renderSelectedSpeakerInfo(GuiGraphics gui, int y, int height) {
+    /** 拓补图底部的选中音箱信息，以及启用/停用开关。 */
+    private void renderSelectedSpeakerInfo(GuiGraphics gui, int y, int height, int mouseX, int mouseY) {
         BroadcastHostOpenPacket.SpeakerEntry selected = findSpeaker(this.selectedSpeakerPos);
         int barY = y + height - 26;
         drawPanel(gui, 24, barY, this.width - 48, 20);
 
         if (selected == null) {
-            gui.drawString(this.font, "点击拓补图中的音箱节点可查看，音量请到「调音台」页调整",
+            gui.drawString(this.font, "点击拓补图中的音箱节点查看，并可启用或停用该音箱",
                 32, barY + 6, TEXT_DIM, false);
             return;
         }
 
         String name = selected.customName() != null && !selected.customName().isBlank()
             ? selected.customName() : selected.pos().toShortString();
-        gui.drawString(this.font, "已选中: " + name + "  音量 " + Math.round(selected.volume() * 100) + "%",
-            32, barY + 6, TEXT_MAIN, false);
-        gui.drawString(this.font, "可在「调音台」页拖动对应通道的推子调整",
-            200, barY + 6, TEXT_DIM, false);
+        String info = "已选中: " + name + "  音量 " + Math.round(selected.volume() * 100)
+            + "%  状态 " + (selected.enabled() ? "已启用" : "已停用");
+        gui.drawString(this.font,
+            this.font.plainSubstrByWidth(info, Math.max(20, speakerToggleX() - 40)),
+            32, barY + 6, selected.enabled() ? TEXT_MAIN : TEXT_ERROR, false);
+
+        int bx = speakerToggleX();
+        int by = barY + 2;
+        boolean hovered = mouseX >= bx && mouseX < bx + SPEAKER_TOGGLE_W
+            && mouseY >= by && mouseY < by + 16;
+        gui.fill(bx, by, bx + SPEAKER_TOGGLE_W, by + 16, hovered ? 0xFF2A2F38 : 0xFF1E222B);
+        gui.renderOutline(bx, by, SPEAKER_TOGGLE_W, 16, selected.enabled() ? TEXT_ERROR : TEXT_GREEN);
+        String label = selected.enabled() ? "停用音箱" : "启用音箱";
+        gui.drawString(this.font, label, bx + (SPEAKER_TOGGLE_W - this.font.width(label)) / 2, by + 4,
+            selected.enabled() ? TEXT_ERROR : TEXT_GREEN, false);
+    }
+
+    private int speakerToggleX() {
+        return this.width - 30 - SPEAKER_TOGGLE_W;
     }
 
     private void renderMixerPage(GuiGraphics gui, int y, int height, int mouseX, int mouseY, float partialTick) {
@@ -1241,8 +1288,11 @@ public class BroadcastHostScreen extends Screen {
         if (node.icon != null && !node.icon.isEmpty()) {
             // 画个背板让它看起来像个节点
             boolean isPlaying = node.speakerEntry != null && node.speakerEntry.isPlaying();
-            gui.fill(left, top, left + w, top + h, isPlaying ? 0xFF2F6B34 : 0xFF2A2D34); // 播放中用绿色背景
-            gui.renderOutline(left, top, w, h, isPlaying ? 0xFF00FF66 : 0xFF5FBF7F); // 播放中用亮绿色边框
+            boolean enabled = node.speakerEntry == null || node.speakerEntry.enabled();
+            int nodeBg = !enabled ? 0xFF2C1B1D : isPlaying ? 0xFF2F6B34 : 0xFF2A2D34;
+            int nodeBorder = !enabled ? 0xFF8A3B3B : isPlaying ? 0xFF00FF66 : 0xFF5FBF7F;
+            gui.fill(left, top, left + w, top + h, nodeBg);
+            gui.renderOutline(left, top, w, h, nodeBorder);
             if (isPlaying) {
                 // 外圈再描一层，便于一眼辨认
                 gui.renderOutline(left - 2, top - 2, w + 4, h + 4, 0xFF00FF66);
@@ -1274,7 +1324,9 @@ public class BroadcastHostScreen extends Screen {
         if (node.icon != null) {
             // 名字画在图标下面
             int nameW = this.font.width(node.name);
-            gui.drawString(this.font, node.name, node.x - nameW / 2, node.y + 18, TEXT_MAIN, false);
+            boolean speakerDisabled = node.speakerEntry != null && !node.speakerEntry.enabled();
+            gui.drawString(this.font, node.name, node.x - nameW / 2, node.y + 18,
+                speakerDisabled ? TEXT_ERROR : TEXT_MAIN, false);
         }
 
         for (TopologyNode child : node.children) {
@@ -1666,7 +1718,8 @@ public class BroadcastHostScreen extends Screen {
         int replaceIndex = this.speakers.indexOf(entry);
         if (replaceIndex >= 0) {
             this.speakers.set(replaceIndex, new BroadcastHostOpenPacket.SpeakerEntry(
-                entry.dimension(), entry.pos(), entry.customName(), updatedStations, entry.isPlaying(), entry.volume()));
+                entry.dimension(), entry.pos(), entry.customName(), updatedStations,
+                entry.isPlaying(), entry.volume(), entry.enabled()));
         }
         refreshWidgets();
     }

@@ -28,6 +28,8 @@ public record BroadcastHostSpeakerStatusRequestPacket() implements CustomPacketP
                 return;
             java.util.List<net.minecraft.core.BlockPos> playing = new java.util.ArrayList<>();
             for (var speaker : com.trainbroadcast.SpeakerRegistry.getLoadedSpeakers(player.server)) {
+                if (speaker.isMuted())
+                    continue;
                 if (speaker.isPlayingAudio())
                     playing.add(speaker.getBlockPos());
             }

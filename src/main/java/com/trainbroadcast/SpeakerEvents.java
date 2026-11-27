@@ -78,6 +78,8 @@ public class SpeakerEvents {
         long bestSession = Long.MIN_VALUE;
         int bestPriority = -1;
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(player.serverLevel())) {
+            if (speaker.isMuted())
+                continue;
             if (!speaker.isPlayingAudio())
                 continue;
             if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)

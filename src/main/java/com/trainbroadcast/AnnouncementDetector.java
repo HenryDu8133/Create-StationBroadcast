@@ -499,6 +499,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
         int priority = priorityOf(type);
         List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
         for (SpeakerBlockEntity speaker : speakers) {
+            if (speaker.isMuted())
+                continue;
             if (speaker.isPlayingAudio() && speaker.getActivePriority() > priority)
                 continue;
             allowed.add(speaker);
