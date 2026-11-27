@@ -25,9 +25,9 @@ public class FloorSpeakerBlock extends SpeakerBlock {
 
     // 底座 + 立柱 + 顶盖，形状与 floor_speaker.json 保持一致。
     private static final VoxelShape SHAPE = Shapes.or(
-        Block.box(5, 0, 5, 11, 2, 11),
-        Block.box(6, 2, 6, 10, 15, 10),
-        Block.box(5, 15, 5, 11, 16, 11));
+        Block.box(4, 0, 4, 12, 1.2, 12),
+        Block.box(5, 1.2, 5, 11, 13.2, 11),
+        Block.box(4.6, 13.2, 4.6, 11.4, 14.4, 11.4));
 
     public FloorSpeakerBlock(Properties properties) {
         super(properties);
