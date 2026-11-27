@@ -46,6 +46,11 @@ import de.mrjulsen.crn.api.event.RailwayBackendEvents;
 public class TrainBroadcast {
 
     public static final String MODID = "trainbroadcast";
+    /**
+     * 手动广播的优先级基数：手动广播最终优先级 = 基数 + 0~3 档位，
+     * 因此任何手动广播都高于自动播报（自动播报只使用 0~3）。
+     */
+    public static final int MANUAL_PRIORITY_BASE = 100;
     
     // Create a singleton instance of the detector
     public static final AnnouncementDetector DETECTOR = new AnnouncementDetector();

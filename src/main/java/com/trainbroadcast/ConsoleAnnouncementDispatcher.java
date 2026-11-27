@@ -119,6 +119,7 @@ public final class ConsoleAnnouncementDispatcher {
             return 0;
         }
         // 正在播放相同或更高优先级内容时不打断它，只跳过该音箱；已停用的音箱同样跳过
+        int effectivePriority = com.trainbroadcast.TrainBroadcast.MANUAL_PRIORITY_BASE + Math.max(0, priority);
         List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
         int muted = 0;
         for (SpeakerBlockEntity speaker : speakers) {
@@ -126,7 +127,7 @@ public final class ConsoleAnnouncementDispatcher {
                 muted++;
                 continue;
             }
-            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= priority)
+            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= effectivePriority)
                 continue;
             allowed.add(speaker);
         }
@@ -137,7 +138,7 @@ public final class ConsoleAnnouncementDispatcher {
                     : "目标区域正在播放相同或更高优先级的广播，本次已跳过", true);
             return 0;
         }
-        return dispatch(operator, stations, tokens, title, audioSources, allowed, level, priority);
+        return dispatch(operator, stations, tokens, title, audioSources, allowed, level, effectivePriority);
     }
 
     private static int dispatch(ServerPlayer operator, List<String> stations, List<String> tokens,

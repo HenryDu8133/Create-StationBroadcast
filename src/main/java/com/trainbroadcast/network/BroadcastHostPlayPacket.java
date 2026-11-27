@@ -131,6 +131,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
         int blocked = 0;
         int muted = 0;
+        // 手动广播统一加基数，确保任何档位都高于自动播报
+        int effectivePriority = TrainBroadcast.MANUAL_PRIORITY_BASE + packet.priority();
         for (SpeakerBlockEntity speaker : resolvedSpeakers.values()) {
             // 已停用的音箱直接跳过
             if (speaker.isMuted()) {
@@ -138,7 +140,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 continue;
             }
             // 正在播放相同或更高优先级的广播时不打断它，只跳过这个音箱
-            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= packet.priority()) {
+            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= effectivePriority) {
                 blocked++;
                 continue;
             }
@@ -150,6 +152,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 : "目标区域正在播放相同或更高优先级的广播，本次已跳过", true);
             return;
         }
+        LOGGER.info("TrainBroadcast 手动广播 档位={} 实际优先级={} 目标音箱={} 跳过(高优先级)={} 跳过(已停用)={}",
+            packet.priority(), effectivePriority, speakers.size(), blocked, muted);
 
         List<String> tokens = new ArrayList<>(2);
         if (!promptToken.isEmpty())
@@ -185,7 +189,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
             speaker.setActivePlayback(session, tokens, title, stations.get(0), audioSources, startTime,
-                baseVolume * speaker.getVolume(), packet.priority());
+                baseVolume * speaker.getVolume(), effectivePriority);
         }
 
         int listeners = 0;
@@ -209,7 +213,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                 session, tokens, title, stations.get(0),
                 volume,
-                TrainBroadcastConfig.PITCH.get().floatValue(), packet.priority(),
+                TrainBroadcastConfig.PITCH.get().floatValue(), effectivePriority,
                 true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));
             listeners++;
         }

@@ -498,15 +498,22 @@ public class AnnouncementDetector implements RailwayBackendListener {
         // 正在播放相同或更高优先级内容时不打断它（例如手动紧急广播）
         int priority = priorityOf(type);
         List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
+        int blocked = 0;
         for (SpeakerBlockEntity speaker : speakers) {
             if (speaker.isMuted())
                 continue;
-            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= priority)
+            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= priority) {
+                blocked++;
                 continue;
+            }
             allowed.add(speaker);
         }
-        if (allowed.isEmpty())
+        if (allowed.isEmpty()) {
+            if (blocked > 0)
+                LOGGER.info("TrainBroadcast 跳过自动播报 {} @ {}：正在播放相同或更高优先级广播 blocked={}",
+                    type.displayName(), stationName, blocked);
             return;
+        }
         speakers = allowed;
         BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));
         // 总输出推子直接参与最终音量：取管理该站点的主机总音量
