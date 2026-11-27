@@ -70,11 +70,14 @@ public final class AnnouncementSequencer {
 
         // 兜底：正在播放相同或更高优先级的内容时，忽略低优先级的播报，避免被其它广播打断
         if (running != null && !running.isFinished() && priority <= running.priority) {
-            LOGGER.debug("TrainBroadcast 忽略优先级不足的播报 session={} priority={} <= playing={}",
-                session, priority, running.priority);
+            LOGGER.info("TrainBroadcast 忽略优先级不足的播报 session={} priority={} 当前 session={} priority={}",
+                session, priority, running.session, running.priority);
             return;
         }
 
+        if (running != null && !running.isFinished())
+            LOGGER.info("TrainBroadcast 播报被更高优先级抢占 旧 session={} priority={} 新 session={} priority={}",
+                running.session, running.priority, session, priority);
         stop(mc);
         Job fresh = new Job(mc, session, tokens, title, station, audioSources, volume, pitch, priority,
             positional, x, y, z);

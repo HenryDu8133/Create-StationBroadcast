@@ -39,6 +39,8 @@ public record AnnouncementFinishedPacket(long session) implements CustomPacketPa
                 if (speaker.getActiveSession() == packet.session())
                     speaker.clearActivePlayback();
             }
+            // 解除该玩家的收听/静音标记，便于重新接上其它仍在播放的播报
+            com.trainbroadcast.SpeakerEvents.onSessionFinished(player.getUUID(), packet.session());
         });
     }
 }

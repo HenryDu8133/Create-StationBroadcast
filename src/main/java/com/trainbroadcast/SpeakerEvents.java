@@ -32,6 +32,8 @@ import com.trainbroadcast.block.SpeakerBlockEntity;
  */
 public class SpeakerEvents {
 
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
     /** 记录玩家当前听的是哪场播报、通过哪个音箱收听。 */
     private record Listening(long session, BlockPos speakerPos) {}
 
@@ -133,14 +135,39 @@ public class SpeakerEvents {
                 PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(session, volume));
             }
             MUTED_SESSIONS.remove(player.getUUID());
-        } else if (listening != null
-                && !Long.valueOf(listening.session()).equals(MUTED_SESSIONS.get(player.getUUID()))) {
-            // 走出所有听觉范围：本机继续按原进度静音播放，重新进入范围时直接恢复音量，
-            // 因此既不会“离开后还在响”，也不会“回来后又从头播”或彻底听不到。
-            MUTED_SESSIONS.put(player.getUUID(), listening.session());
-            PacketDistributor.sendToPlayer(player,
-                new AnnouncementVolumePacket(listening.session(), 0.0F));
+        } else if (listening != null) {
+            SpeakerBlockEntity listened = player.level().getBlockEntity(listening.speakerPos())
+                instanceof SpeakerBlockEntity speaker ? speaker : null;
+            boolean inRange = listened != null && !listened.isMuted()
+                && listened.hearingFactor(player.getX(), player.getY(), player.getZ()) > 0.0F;
+            boolean alreadyMuted = Long.valueOf(listening.session())
+                .equals(MUTED_SESSIONS.get(player.getUUID()));
+            if (inRange) {
+                // 服务端可能已清理播放状态，但玩家仍站在音箱范围内：
+                // 此时不能把本机还在播的音频静音，否则会“播到一半突然没声音”。
+                if (alreadyMuted) {
+                    MUTED_SESSIONS.remove(player.getUUID());
+                    PacketDistributor.sendToPlayer(player,
+                        new AnnouncementVolumePacket(listening.session(), listened.getActiveVolume()));
+                }
+            } else if (!alreadyMuted) {
+                // 真正走出所有听觉范围：本机继续按原进度静音播放，重新进入范围时直接恢复音量，
+                // 因此既不会“离开后还在响”，也不会“回来后又从头播”或彻底听不到。
+                LOGGER.info("TrainBroadcast 玩家 {} 离开收听范围，静音播报 session={}",
+                    player.getGameProfile().getName(), listening.session());
+                MUTED_SESSIONS.put(player.getUUID(), listening.session());
+                PacketDistributor.sendToPlayer(player,
+                    new AnnouncementVolumePacket(listening.session(), 0.0F));
+            }
         }
+    }
+
+    /** 客户端报告某场播报播放完毕：解除该玩家的收听/静音标记，便于接上其它仍在播放的播报。 */
+    public static void onSessionFinished(UUID playerId, long session) {
+        Listening listening = PLAYER_SESSIONS.get(playerId);
+        if (listening != null && listening.session() == session)
+            PLAYER_SESSIONS.remove(playerId);
+        MUTED_SESSIONS.remove(playerId);
     }
 
     @SubscribeEvent
