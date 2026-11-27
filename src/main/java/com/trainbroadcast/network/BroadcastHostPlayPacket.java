@@ -209,7 +209,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                 session, tokens, title, stations.get(0),
                 volume,
-                TrainBroadcastConfig.PITCH.get().floatValue(),
+                TrainBroadcastConfig.PITCH.get().floatValue(), packet.priority(),
                 true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));
             listeners++;
         }

@@ -125,7 +125,7 @@ public class SpeakerEvents {
                     (System.currentTimeMillis() - best.getPlaybackStartTime()) / 1000.0f;
                 PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                     session, best.getActiveTokens(), best.getActiveTitle(), best.getActiveStation(), volume,
-                    TrainBroadcastConfig.PITCH.get().floatValue(),
+                    TrainBroadcastConfig.PITCH.get().floatValue(), best.getActivePriority(),
                     true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsedSeconds,
                     best.getActiveAudioSources()));
             } else {

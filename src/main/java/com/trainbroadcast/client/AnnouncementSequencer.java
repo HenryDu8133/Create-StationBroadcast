@@ -47,7 +47,7 @@ public final class AnnouncementSequencer {
      */
     public static synchronized void play(long session, List<String> tokens, String title, String station,
                                          Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
-                                         float volume, float pitch,
+                                         float volume, float pitch, int priority,
                                          boolean positional, double x, double y, double z,
                                          float elapsedSeconds) {
         Minecraft mc = Minecraft.getInstance();
@@ -68,8 +68,16 @@ public final class AnnouncementSequencer {
             return;
         }
 
+        // 兜底：正在播放相同或更高优先级的内容时，忽略低优先级的播报，避免被其它广播打断
+        if (running != null && !running.isFinished() && priority <= running.priority) {
+            LOGGER.debug("TrainBroadcast 忽略优先级不足的播报 session={} priority={} <= playing={}",
+                session, priority, running.priority);
+            return;
+        }
+
         stop(mc);
-        Job fresh = new Job(mc, session, tokens, title, station, audioSources, volume, pitch, positional, x, y, z);
+        Job fresh = new Job(mc, session, tokens, title, station, audioSources, volume, pitch, priority,
+            positional, x, y, z);
         fresh.start(elapsedSeconds);
         job = fresh;
     }
@@ -181,6 +189,8 @@ public final class AnnouncementSequencer {
         private String station;
         private float volume;
         private final float pitch;
+        /** 本场播报的优先级（0~3），客户端据此拒绝低优先级播报的打断。 */
+        private final int priority;
         private final boolean positional;
         private final double x;
         private final double y;
@@ -193,7 +203,7 @@ public final class AnnouncementSequencer {
         private AnnouncementSoundInstance instance;
 
         Job(Minecraft mc, long session, List<String> tokens, String title, String station,
-            Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch,
+            Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch, int priority,
             boolean positional, double x, double y, double z) {
             this.mc = mc;
             this.session = session;
@@ -203,6 +213,7 @@ public final class AnnouncementSequencer {
             this.audioSources = Map.copyOf(audioSources);
             this.volume = volume;
             this.pitch = pitch;
+            this.priority = priority;
             this.positional = positional;
             this.x = x;
             this.y = y;
