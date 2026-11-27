@@ -7,5 +7,9 @@
   "block.trainbroadcast.speaker": "Broadcast Speaker",
   "item.trainbroadcast.speaker": "Broadcast Speaker",
   "block.trainbroadcast.ceiling_speaker": "Ceiling Speaker",
-  "item.trainbroadcast.ceiling_speaker": "Ceiling Speaker"
+  "item.trainbroadcast.ceiling_speaker": "Ceiling Speaker",
+  "block.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
+  "item.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
+  "block.trainbroadcast.floor_speaker": "Floor Standing Speaker",
+  "item.trainbroadcast.floor_speaker": "Floor Standing Speaker"
 }

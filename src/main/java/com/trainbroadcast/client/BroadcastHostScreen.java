@@ -1232,10 +1232,7 @@ public class BroadcastHostScreen extends Screen {
                     speakerNode.name = (customName != null && !customName.isBlank()) ? customName : speaker.pos().toShortString();
                     net.minecraft.world.level.block.Block block = Minecraft.getInstance().level == null ? null
                         : Minecraft.getInstance().level.getBlockState(speaker.pos()).getBlock();
-                    speakerNode.icon = new net.minecraft.world.item.ItemStack(
-                        block == com.trainbroadcast.ModBlocks.CEILING_SPEAKER.get()
-                            ? com.trainbroadcast.ModBlocks.CEILING_SPEAKER_ITEM.get()
-                            : com.trainbroadcast.ModBlocks.SPEAKER.get());
+                    speakerNode.icon = new net.minecraft.world.item.ItemStack(speakerIcon(block));
                     speakerNode.speakerEntry = speaker;
                     stationNode.children.add(speakerNode);
                 }
@@ -1243,6 +1240,17 @@ public class BroadcastHostScreen extends Screen {
             root.children.add(stationNode);
         }
         return root;
+    }
+
+    /** 根据音箱方块类型取对应的物品图标。 */
+    private static net.minecraft.world.level.ItemLike speakerIcon(net.minecraft.world.level.block.Block block) {
+        if (block == com.trainbroadcast.ModBlocks.CEILING_SPEAKER.get())
+            return com.trainbroadcast.ModBlocks.CEILING_SPEAKER_ITEM.get();
+        if (block == com.trainbroadcast.ModBlocks.HORN_SPEAKER.get())
+            return com.trainbroadcast.ModBlocks.HORN_SPEAKER_ITEM.get();
+        if (block == com.trainbroadcast.ModBlocks.FLOOR_SPEAKER.get())
+            return com.trainbroadcast.ModBlocks.FLOOR_SPEAKER_ITEM.get();
+        return com.trainbroadcast.ModBlocks.SPEAKER_ITEM.get();
     }
 
     private void layoutTopology(TopologyNode node, int x, int[] currentY) {

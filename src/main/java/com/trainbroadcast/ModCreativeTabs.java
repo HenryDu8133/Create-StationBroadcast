@@ -19,6 +19,8 @@ public final class ModCreativeTabs {
             .displayItems((parameters, output) -> {
                 output.accept(ModBlocks.SPEAKER_ITEM.get());
                 output.accept(ModBlocks.CEILING_SPEAKER_ITEM.get());
+                output.accept(ModBlocks.HORN_SPEAKER_ITEM.get());
+                output.accept(ModBlocks.FLOOR_SPEAKER_ITEM.get());
                 output.accept(ModBlocks.BROADCAST_HOST_ITEM.get());
                 output.accept(ModBlocks.BROADCAST_CONSOLE_ITEM.get());
             })

@@ -7,5 +7,9 @@
   "block.trainbroadcast.speaker": "音柱",
   "item.trainbroadcast.speaker": "音柱",
   "block.trainbroadcast.ceiling_speaker": "吸顶扬声器",
-  "item.trainbroadcast.ceiling_speaker": "吸顶扬声器"
+  "item.trainbroadcast.ceiling_speaker": "吸顶扬声器",
+  "block.trainbroadcast.horn_speaker": "吊挂式号角喇叭",
+  "item.trainbroadcast.horn_speaker": "吊挂式号角喇叭",
+  "block.trainbroadcast.floor_speaker": "落地式音柱",
+  "item.trainbroadcast.floor_speaker": "落地式音柱"
 }
