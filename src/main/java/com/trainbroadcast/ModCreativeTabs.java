@@ -21,6 +21,7 @@ public final class ModCreativeTabs {
                 output.accept(ModBlocks.CEILING_SPEAKER_ITEM.get());
                 output.accept(ModBlocks.HORN_SPEAKER_ITEM.get());
                 output.accept(ModBlocks.WALL_HORN_SPEAKER_ITEM.get());
+                output.accept(ModBlocks.WALL_INTERCOM_SPEAKER_ITEM.get());
                 output.accept(ModBlocks.BROADCAST_HOST_ITEM.get());
                 output.accept(ModBlocks.BROADCAST_CONSOLE_ITEM.get());
             })

@@ -30,7 +30,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public class CeilingSpeakerBlock extends SpeakerBlock {
 
-    private static final VoxelShape SHAPE = Block.box(1.5, 14.2, 1.5, 14.5, 16, 14.5);
+    // 贴顶薄箱：10x10 面板 + 4 像素箱体，与 ceiling_speaker.json 保持一致。
+    private static final VoxelShape SHAPE = Block.box(2.7, 11.6, 2.7, 13.3, 16, 13.3);
 
     public CeilingSpeakerBlock(Properties properties) {
         super(properties);

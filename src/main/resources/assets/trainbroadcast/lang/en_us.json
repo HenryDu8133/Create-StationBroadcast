@@ -11,5 +11,7 @@
   "block.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
   "item.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
   "block.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker",
-  "item.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker"
+  "item.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker",
+  "block.trainbroadcast.wall_intercom_speaker": "Wall Intercom Speaker",
+  "item.trainbroadcast.wall_intercom_speaker": "Wall Intercom Speaker"
 }

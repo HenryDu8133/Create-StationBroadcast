@@ -4,6 +4,7 @@ import com.trainbroadcast.block.SpeakerBlock;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 import com.trainbroadcast.block.HornSpeakerBlock;
 import com.trainbroadcast.block.WallHornSpeakerBlock;
+import com.trainbroadcast.block.WallIntercomSpeakerBlock;
 import com.trainbroadcast.block.BroadcastHostBlock;
 import com.trainbroadcast.item.SpeakerItem;
 
@@ -65,6 +66,15 @@ public final class ModBlocks {
     public static final DeferredHolder<Item, SpeakerItem> WALL_HORN_SPEAKER_ITEM = ITEMS.register("wall_horn_speaker",
         () -> new SpeakerItem(WALL_HORN_SPEAKER.get(), new Item.Properties()));
 
+    public static final DeferredHolder<Block, WallIntercomSpeakerBlock> WALL_INTERCOM_SPEAKER =
+        BLOCKS.register("wall_intercom_speaker", () -> new WallIntercomSpeakerBlock(BlockBehaviour.Properties.of()
+            .sound(SoundType.METAL)
+            .strength(1.5F, 3.0F)
+            .noOcclusion()));
+
+    public static final DeferredHolder<Item, SpeakerItem> WALL_INTERCOM_SPEAKER_ITEM = ITEMS.register("wall_intercom_speaker",
+        () -> new SpeakerItem(WALL_INTERCOM_SPEAKER.get(), new Item.Properties()));
+
     public static final DeferredHolder<Block, BroadcastHostBlock> BROADCAST_HOST =
         BLOCKS.register("broadcast_host", () -> new BroadcastHostBlock(BlockBehaviour.Properties.of()
             .sound(SoundType.METAL)
@@ -78,7 +88,7 @@ public final class ModBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SpeakerBlockEntity>> SPEAKER_BE =
         BLOCK_ENTITIES.register("speaker",
             () -> BlockEntityType.Builder.of(SpeakerBlockEntity::new,
-                SPEAKER.get(), HORN_SPEAKER.get(), WALL_HORN_SPEAKER.get()).build(null));
+                SPEAKER.get(), HORN_SPEAKER.get(), WALL_HORN_SPEAKER.get(), WALL_INTERCOM_SPEAKER.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SpeakerBlockEntity>> CEILING_SPEAKER_BE =
         BLOCK_ENTITIES.register("ceiling_speaker",
