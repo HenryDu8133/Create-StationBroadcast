@@ -490,6 +490,9 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 if (!speakers.contains(hall))
                     speakers.add(hall);
             }
+        } else {
+            // 同时绑定了站点与大厅的音箱也要排除，否则大厅会收到关门等播报
+            speakers.removeIf(SpeakerBlockEntity::isHallSpeaker);
         }
         if (type == AnnouncementType.DOOR_CLOSE) {
             LOGGER.info("TrainBroadcast 关门提示 @ {} tokens={} audioSources={} speakers={}",

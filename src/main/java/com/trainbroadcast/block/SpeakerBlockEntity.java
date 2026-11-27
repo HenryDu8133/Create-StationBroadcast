@@ -118,6 +118,11 @@ public class SpeakerBlockEntity extends BlockEntity {
         return false;
     }
 
+    /** 是否绑定到「大厅」区域（大厅只播放进近提示）。 */
+    public boolean isHallSpeaker() {
+        return isBoundTo(com.trainbroadcast.StationDirectory.HALL_REGION);
+    }
+
     // --- 听觉范围 ---
 
     /** 以音箱为中心的球形可听半径（与 sounds.json 的 attenuation_distance 保持一致）。 */

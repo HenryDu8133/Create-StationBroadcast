@@ -105,8 +105,12 @@ public final class ConsoleAnnouncementDispatcher {
         List<String> regions = new ArrayList<>(stations);
         if (includeHall && !regions.contains(StationDirectory.HALL_REGION))
             regions.add(StationDirectory.HALL_REGION);
+        // 未点名大厅时，同时绑定站点与大厅的音箱也不参与（大厅只播进近提示）
+        boolean hallRequested = regions.contains(StationDirectory.HALL_REGION);
         for (String station : regions) {
             for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(station)) {
+                if (!hallRequested && speaker.isHallSpeaker())
+                    continue;
                 if (!speakers.contains(speaker))
                     speakers.add(speaker);
             }
