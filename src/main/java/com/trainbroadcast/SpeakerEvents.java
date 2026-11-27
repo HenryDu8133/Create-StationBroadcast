@@ -77,6 +77,9 @@ public class SpeakerEvents {
         double bestDistance = Double.MAX_VALUE;
         long bestSession = Long.MIN_VALUE;
         int bestPriority = -1;
+        // 正在收听的这场播报（仍在范围内时优先保持，避免被同优先级的其它播报顶掉）
+        SpeakerBlockEntity current = null;
+        int currentPriority = -1;
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(player.serverLevel())) {
             if (speaker.isMuted())
                 continue;
@@ -87,6 +90,10 @@ public class SpeakerEvents {
             double distance = speaker.distanceSq(player.getX(), player.getY(), player.getZ());
             long session = speaker.getActiveSession();
             int priority = speaker.getActivePriority();
+            if (listening != null && session == listening.session()) {
+                current = speaker;
+                currentPriority = priority;
+            }
             // 优先收听优先级最高的播报；同级时优先“最新开始”的播报，避免旧播报把新播报顶掉。
             boolean better = best == null
                 || priority > bestPriority
@@ -100,6 +107,9 @@ public class SpeakerEvents {
                 bestPriority = priority;
             }
         }
+        // 已经在收听某场播报时，只有严格更高优先级的播报才能打断它
+        if (current != null && (best == null || best.getActivePriority() <= currentPriority))
+            best = current;
 
         if (best != null) {
             long session = best.getActiveSession();

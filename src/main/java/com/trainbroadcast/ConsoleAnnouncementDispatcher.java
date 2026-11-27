@@ -118,7 +118,7 @@ public final class ConsoleAnnouncementDispatcher {
                 "当前站点没有在线音箱，无法播放", true);
             return 0;
         }
-        // 正在播放更高优先级内容时不打断它，只跳过该音箱；已停用的音箱同样跳过
+        // 正在播放相同或更高优先级内容时不打断它，只跳过该音箱；已停用的音箱同样跳过
         List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
         int muted = 0;
         for (SpeakerBlockEntity speaker : speakers) {
@@ -126,7 +126,7 @@ public final class ConsoleAnnouncementDispatcher {
                 muted++;
                 continue;
             }
-            if (speaker.isPlayingAudio() && speaker.getActivePriority() > priority)
+            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= priority)
                 continue;
             allowed.add(speaker);
         }
@@ -134,7 +134,7 @@ public final class ConsoleAnnouncementDispatcher {
             com.trainbroadcast.network.UiToastPacket.show(operator,
                 muted == speakers.size()
                     ? "目标区域的音箱均已停用，本次已跳过"
-                    : "目标区域正在播放更高优先级的广播，本次已跳过", true);
+                    : "目标区域正在播放相同或更高优先级的广播，本次已跳过", true);
             return 0;
         }
         return dispatch(operator, stations, tokens, title, audioSources, allowed, level, priority);

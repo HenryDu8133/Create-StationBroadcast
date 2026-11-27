@@ -495,13 +495,13 @@ public class AnnouncementDetector implements RailwayBackendListener {
             LOGGER.info("TrainBroadcast 关门提示 @ {} tokens={} audioSources={} speakers={}",
                 stationName, tokens, audioSources.size(), speakers.size());
         }
-        // 正在播放更高优先级内容时不打断它（例如手动紧急广播）
+        // 正在播放相同或更高优先级内容时不打断它（例如手动紧急广播）
         int priority = priorityOf(type);
         List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
         for (SpeakerBlockEntity speaker : speakers) {
             if (speaker.isMuted())
                 continue;
-            if (speaker.isPlayingAudio() && speaker.getActivePriority() > priority)
+            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= priority)
                 continue;
             allowed.add(speaker);
         }
