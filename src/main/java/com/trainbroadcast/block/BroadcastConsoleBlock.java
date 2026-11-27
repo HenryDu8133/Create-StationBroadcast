@@ -186,11 +186,32 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
     }
 
     private static List<String> beepTokens() {
-        for (Map.Entry<String, List<String>> entry : RemoteAudioIndexManager.categorizedTokens().entrySet()) {
-            if ("beep".equalsIgnoreCase(entry.getKey()))
-                return entry.getValue().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        Map<String, List<String>> categorized = RemoteAudioIndexManager.categorizedTokens();
+        List<String> beeps = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : categorized.entrySet()) {
+            if ("beep".equalsIgnoreCase(entry.getKey()) || "beeps".equalsIgnoreCase(entry.getKey()))
+                beeps.addAll(entry.getValue());
         }
-        return List.of();
+        // 服务端没有单独标 beep 分类时，从全部 token 里按音效命名自动识别
+        if (beeps.isEmpty()) {
+            for (List<String> tokens : categorized.values()) {
+                for (String token : tokens) {
+                    if (looksLikeBeepToken(token))
+                        beeps.add(token);
+                }
+            }
+        }
+        return beeps.stream().distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    }
+
+    /** 裸音效名（fc1 / ksts / doorwarn 等）视为提示音；带 ja-/ch- 前缀的属于人声。 */
+    private static boolean looksLikeBeepToken(String token) {
+        if (token == null)
+            return false;
+        String lower = token.trim().toLowerCase(Locale.ROOT);
+        if (lower.isEmpty() || lower.startsWith("ja-") || lower.startsWith("ch-"))
+            return false;
+        return lower.matches("^(fc\\d*|ksts|chime|bell|beep|ding|door)([-_].*)?$");
     }
 
     private static int speakerCount(ServerPlayer player, List<String> coveredStations) {
