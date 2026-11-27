@@ -10,6 +10,6 @@
   "item.trainbroadcast.ceiling_speaker": "Ceiling Speaker",
   "block.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
   "item.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
-  "block.trainbroadcast.floor_speaker": "Floor Standing Speaker",
-  "item.trainbroadcast.floor_speaker": "Floor Standing Speaker"
+  "block.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker",
+  "item.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker"
 }

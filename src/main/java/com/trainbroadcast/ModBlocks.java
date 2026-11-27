@@ -3,7 +3,7 @@ package com.trainbroadcast;
 import com.trainbroadcast.block.SpeakerBlock;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 import com.trainbroadcast.block.HornSpeakerBlock;
-import com.trainbroadcast.block.FloorSpeakerBlock;
+import com.trainbroadcast.block.WallHornSpeakerBlock;
 import com.trainbroadcast.block.BroadcastHostBlock;
 import com.trainbroadcast.item.SpeakerItem;
 
@@ -56,14 +56,14 @@ public final class ModBlocks {
     public static final DeferredHolder<Item, SpeakerItem> HORN_SPEAKER_ITEM = ITEMS.register("horn_speaker",
         () -> new SpeakerItem(HORN_SPEAKER.get(), new Item.Properties()));
 
-    public static final DeferredHolder<Block, FloorSpeakerBlock> FLOOR_SPEAKER =
-        BLOCKS.register("floor_speaker", () -> new FloorSpeakerBlock(BlockBehaviour.Properties.of()
+    public static final DeferredHolder<Block, WallHornSpeakerBlock> WALL_HORN_SPEAKER =
+        BLOCKS.register("wall_horn_speaker", () -> new WallHornSpeakerBlock(BlockBehaviour.Properties.of()
             .sound(SoundType.METAL)
             .strength(1.5F, 3.0F)
             .noOcclusion()));
 
-    public static final DeferredHolder<Item, SpeakerItem> FLOOR_SPEAKER_ITEM = ITEMS.register("floor_speaker",
-        () -> new SpeakerItem(FLOOR_SPEAKER.get(), new Item.Properties()));
+    public static final DeferredHolder<Item, SpeakerItem> WALL_HORN_SPEAKER_ITEM = ITEMS.register("wall_horn_speaker",
+        () -> new SpeakerItem(WALL_HORN_SPEAKER.get(), new Item.Properties()));
 
     public static final DeferredHolder<Block, BroadcastHostBlock> BROADCAST_HOST =
         BLOCKS.register("broadcast_host", () -> new BroadcastHostBlock(BlockBehaviour.Properties.of()
@@ -78,7 +78,7 @@ public final class ModBlocks {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SpeakerBlockEntity>> SPEAKER_BE =
         BLOCK_ENTITIES.register("speaker",
             () -> BlockEntityType.Builder.of(SpeakerBlockEntity::new,
-                SPEAKER.get(), HORN_SPEAKER.get(), FLOOR_SPEAKER.get()).build(null));
+                SPEAKER.get(), HORN_SPEAKER.get(), WALL_HORN_SPEAKER.get()).build(null));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SpeakerBlockEntity>> CEILING_SPEAKER_BE =
         BLOCK_ENTITIES.register("ceiling_speaker",

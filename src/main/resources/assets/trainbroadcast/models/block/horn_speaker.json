@@ -3,9 +3,8 @@
   "textures": {
     "particle": "#shell",
     "shell": "trainbroadcast:block/spk_shell",
-    "grille": "trainbroadcast:block/spk_panel",
-    "metal": "trainbroadcast:block/spk_bracket",
-    "badge": "trainbroadcast:block/spk_badge"
+    "grille": "trainbroadcast:block/speaker_front",
+    "metal": "trainbroadcast:block/spk_bracket"
   },
   "elements": [
     {
@@ -54,18 +53,6 @@
         "south": {"texture": "#shell", "uv": [0, 0, 16, 16]},
         "east": {"texture": "#shell", "uv": [0, 0, 16, 16]},
         "west": {"texture": "#shell", "uv": [0, 0, 16, 16]}
-      }
-    },
-    {
-      "from": [9.6, 10.4, 10.2],
-      "to": [9.8, 12, 11.8],
-      "faces": {
-        "down": {"texture": "#metal", "uv": [0, 0, 16, 16]},
-        "up": {"texture": "#metal", "uv": [0, 0, 16, 16]},
-        "north": {"texture": "#metal", "uv": [0, 0, 16, 16]},
-        "south": {"texture": "#metal", "uv": [0, 0, 16, 16]},
-        "east": {"texture": "#badge", "uv": [0, 0, 16, 16]},
-        "west": {"texture": "#metal", "uv": [0, 0, 16, 16]}
       }
     },
     {

@@ -1248,8 +1248,8 @@ public class BroadcastHostScreen extends Screen {
             return com.trainbroadcast.ModBlocks.CEILING_SPEAKER_ITEM.get();
         if (block == com.trainbroadcast.ModBlocks.HORN_SPEAKER.get())
             return com.trainbroadcast.ModBlocks.HORN_SPEAKER_ITEM.get();
-        if (block == com.trainbroadcast.ModBlocks.FLOOR_SPEAKER.get())
-            return com.trainbroadcast.ModBlocks.FLOOR_SPEAKER_ITEM.get();
+        if (block == com.trainbroadcast.ModBlocks.WALL_HORN_SPEAKER.get())
+            return com.trainbroadcast.ModBlocks.WALL_HORN_SPEAKER_ITEM.get();
         return com.trainbroadcast.ModBlocks.SPEAKER_ITEM.get();
     }
 
