@@ -200,37 +200,22 @@ public final class AudioDownloader {
             ? buildUri(token) : buildDirectUri(directUrl);
         if (uri == null) return null;
 
-        HttpRequest req = HttpRequest.newBuilder(uri)
-            .timeout(Duration.ofSeconds(TrainBroadcastConfig.DOWNLOAD_TIMEOUT_SEC.get()))
-            .header("User-Agent", "TrainBroadcast/" + com.trainbroadcast.TrainBroadcast.VERSION)
-            .GET()
-            .build();
-
-        HttpResponse<InputStream> resp;
+        ResumableBodyStream body;
         try {
-            resp = sendWithTlsFallback(req, HttpResponse.BodyHandlers.ofInputStream());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        }
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            if (resp.statusCode() == 404 || resp.statusCode() == 410) {
+            body = new ResumableBodyStream(uri);
+        } catch (HttpStatusException e) {
+            if (e.status == 404 || e.status == 410)
                 BLACKLIST.put(token, System.currentTimeMillis());
-            }
-            try {
-                resp.body().close();
-            } catch (IOException ignored) {
-            }
-            return null;
+            throw e;
         }
 
         Path out = cachedFileFor(token);
         try {
             Files.createDirectories(out.getParent());
         } catch (IOException e) {
-            return new PrefetchInputStream(resp.body());
+            return new PrefetchInputStream(body);
         }
-        return new PrefetchInputStream(new CachingInputStream(resp.body(), out, expectedHash));
+        return new PrefetchInputStream(new CachingInputStream(body, out, expectedHash));
     }
 
     static boolean isCachedFile(Path path, String token) {
@@ -357,6 +342,153 @@ public final class AudioDownloader {
                 } catch (IOException ignored) {
                 }
             }
+        }
+    }
+
+    /**
+     * HTTP 响应流在长音频播放时可能被服务端/代理中途关闭（边下边播会保持连接很久）。
+     * 这里在连接被关闭时用 {@code Range} 请求从已读位置续传，避免整段播报突然截断。
+     */
+    private static final class ResumableBodyStream extends InputStream {
+
+        private static final int MAX_RETRIES = 8;
+
+        private final URI uri;
+        private InputStream body;
+        private long delivered;
+        private long expectedTotal = -1;
+        private long skipAfterReconnect;
+        private int retries;
+        private boolean closed;
+
+        ResumableBodyStream(URI uri) throws IOException {
+            this.uri = uri;
+            open(0);
+        }
+
+        private void open(long from) throws IOException {
+            HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
+                .timeout(Duration.ofSeconds(TrainBroadcastConfig.DOWNLOAD_TIMEOUT_SEC.get()))
+                .header("User-Agent", "TrainBroadcast/" + com.trainbroadcast.TrainBroadcast.VERSION)
+                .GET();
+            if (from > 0)
+                builder.header("Range", "bytes=" + from + "-");
+            HttpResponse<InputStream> resp;
+            try {
+                resp = sendWithTlsFallback(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while resuming audio download", e);
+            }
+            int code = resp.statusCode();
+            if (code == 416) {
+                // 续传起点已到文件末尾：视为正常结束
+                closeQuietly(resp.body());
+                this.body = InputStream.nullInputStream();
+                this.expectedTotal = from;
+                this.skipAfterReconnect = 0;
+                return;
+            }
+            if (code < 200 || code >= 300) {
+                closeQuietly(resp.body());
+                throw new HttpStatusException(code);
+            }
+            long length = resp.headers().firstValueAsLong("Content-Length").orElse(-1L);
+            if (from == 0) {
+                this.expectedTotal = length;
+                this.skipAfterReconnect = 0;
+            } else if (code == 200) {
+                // 服务端忽略了 Range：重新从头读，并丢弃已消费的字节
+                this.skipAfterReconnect = from;
+                if (this.expectedTotal < 0)
+                    this.expectedTotal = length;
+            } else {
+                this.skipAfterReconnect = 0;
+                if (this.expectedTotal < 0 && length >= 0)
+                    this.expectedTotal = from + length;
+            }
+            this.body = resp.body();
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            int n = read(one, 0, 1);
+            return n < 0 ? -1 : (one[0] & 0xFF);
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (len == 0)
+                return 0;
+            if (this.closed)
+                throw new IOException("closed");
+            while (true) {
+                try {
+                    int n = this.body.read(b, off, len);
+                    if (n < 0) {
+                        if (this.expectedTotal >= 0 && this.delivered < this.expectedTotal
+                                && this.retries < MAX_RETRIES) {
+                            this.retries++;
+                            reconnect();
+                            continue;
+                        }
+                        return -1;
+                    }
+                    this.delivered += n;
+                    return n;
+                } catch (IOException e) {
+                    if (this.closed || this.retries >= MAX_RETRIES)
+                        throw e;
+                    this.retries++;
+                    reconnect();
+                }
+            }
+        }
+
+        private void reconnect() throws IOException {
+            closeQuietly(this.body);
+            LOGGER.info("TrainBroadcast 音频流提前中断，从 {} 字节处续传 ({})", this.delivered, this.uri);
+            open(this.delivered);
+            long skip = this.skipAfterReconnect;
+            this.skipAfterReconnect = 0;
+            if (skip > 0)
+                discard(skip);
+        }
+
+        private void discard(long count) throws IOException {
+            byte[] buf = new byte[16 * 1024];
+            long remaining = count;
+            while (remaining > 0) {
+                int n = this.body.read(buf, 0, (int) Math.min(buf.length, remaining));
+                if (n < 0)
+                    throw new java.io.EOFException("Resume skip reached EOF early");
+                remaining -= n;
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            this.closed = true;
+            closeQuietly(this.body);
+        }
+
+        private static void closeQuietly(InputStream stream) {
+            if (stream == null)
+                return;
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private static final class HttpStatusException extends IOException {
+        final int status;
+
+        HttpStatusException(int status) {
+            super("HTTP " + status);
+            this.status = status;
         }
     }
 
