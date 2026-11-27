@@ -88,7 +88,7 @@ public class BroadcastHostScreen extends Screen {
     private final Set<String> savedSelectedStations = new LinkedHashSet<>();
     private String savedSelectedPresetToken;
     private String status = "";
-    private Tab currentTab = Tab.ALLOCATION;
+    private Tab currentTab = Tab.MIXER;
     private int topologyScroll = 0;
     private int trainStatusScroll = 0;
     private int logPageScroll = 0;
