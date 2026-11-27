@@ -781,7 +781,48 @@ public class BroadcastConsoleScreen extends Screen {
             if (this.platforms.contains(row.platform()))
                 this.delayPlatformSel = Integer.parseInt(row.platform());
         }
+        // 选定车次时自动带出该车次的晚点类型与分钟数
+        applyDelayRowDefaults(this.delayTrainSel);
         refreshWidgets();
+    }
+
+    /** 根据选中的车次自动识别晚点原因与晚点时间；选“不指定”时恢复默认值。 */
+    private void applyDelayRowDefaults(int trainIndex) {
+        if (trainIndex < 1 || trainIndex > this.rows.size()) {
+            this.delayReason = this.delayReasons.isEmpty() ? "" : this.delayReasons.get(0);
+            if (this.delayMinutesBox != null)
+                this.delayMinutesBox.setValue("5");
+            return;
+        }
+        BroadcastHostTrainStatusPacket.TrainRow row = this.rows.get(trainIndex - 1);
+        if (this.delayReasons.isEmpty()) {
+            this.delayReason = "";
+        } else {
+            String reason = delayReasonToken(row.delayReason());
+            this.delayReason = this.delayReasons.contains(reason) ? reason : this.delayReasons.get(0);
+        }
+        if (this.delayMinutesBox != null)
+            this.delayMinutesBox.setValue(String.valueOf(
+                row.delaySeconds() > 0 ? Math.min(99, row.delaySeconds()) : 5));
+    }
+
+    /** CRN 晚点原因翻译键 → 晚点广播的音频原因 token。 */
+    private static String delayReasonToken(String key) {
+        if (key == null || key.isBlank())
+            return "default_delay";
+        return switch (key) {
+            case "gui.createrailwaysnavigator.delay_cause.previous_journey" -> "prev";
+            case "gui.createrailwaysnavigator.delay_cause.train_ahead" -> "delaytrain";
+            case "gui.createrailwaysnavigator.delay_cause.priority_other_train" -> "prio";
+            case "gui.createrailwaysnavigator.delay_cause.signal_malfunction" -> "signal";
+            case "gui.createrailwaysnavigator.delay_cause.broken_track" -> "track";
+            case "gui.createrailwaysnavigator.delay_cause.staff_shortage" -> "staff";
+            case "gui.createrailwaysnavigator.delay_cause.no_route",
+                 "gui.createrailwaysnavigator.delay_cause.platform_occupied" -> "ops";
+            case "gui.createrailwaysnavigator.delay_cause.cancelled",
+                 "gui.createrailwaysnavigator.delay_cause.schedule_paused" -> "oos";
+            default -> "default_delay";
+        };
     }
 
     private void closeDelayDialog() {
@@ -959,10 +1000,13 @@ public class BroadcastConsoleScreen extends Screen {
         int trainH = delayTrainListH();
         if (inside(mouseX, mouseY, trainX, trainY, trainW, trainH)) {
             int index = (int) ((mouseY - trainY + this.delayTrainScroll) / DELAY_ROW_H);
-            if (index == 0)
+            if (index == 0) {
                 this.delayTrainSel = 0;
-            else if (index >= 1 && index <= this.rows.size())
+                applyDelayRowDefaults(0);
+            } else if (index >= 1 && index <= this.rows.size()) {
                 this.delayTrainSel = index;
+                applyDelayRowDefaults(index);
+            }
             return true;
         }
         int listX = delayListX();
