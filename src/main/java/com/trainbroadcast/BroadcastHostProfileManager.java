@@ -212,6 +212,7 @@ public final class BroadcastHostProfileManager {
                 continue;
             AutoPlayEntry copy = new AutoPlayEntry();
             copy.token = token;
+            copy.promptToken = normalize(entry.promptToken);
             copy.enabled = entry.enabled;
             copy.regions = new ArrayList<>(normalizeStations(entry.regions));
             result.add(copy);
@@ -426,6 +427,8 @@ public final class BroadcastHostProfileManager {
     /** 自动播放列表中的一条音频及其目标区域。 */
     public static final class AutoPlayEntry {
         public String token = "";
+        /** 播放前先响的提示音 token，留空表示不设置。 */
+        public String promptToken = "";
         public List<String> regions = new ArrayList<>();
         public boolean enabled = true;
     }

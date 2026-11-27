@@ -32,10 +32,11 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
     private static final int MAX_AUTO_PLAY_ENTRIES = 128;
     private static final int MAX_AUTO_PLAY_REGIONS = 64;
 
-    /** 自动播放列表中的一条音频及其目标区域。 */
-    public record AutoPlayEntry(String token, List<String> regions, boolean enabled) {
+    /** 自动播放列表中的一条音频及其目标区域、提示音。 */
+    public record AutoPlayEntry(String token, String promptToken, List<String> regions, boolean enabled) {
         public AutoPlayEntry {
             token = token == null ? "" : token;
+            promptToken = promptToken == null ? "" : promptToken;
             regions = regions == null ? List.of() : List.copyOf(regions);
         }
     }
@@ -84,6 +85,7 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
         buf.writeVarInt(packet.autoPlayEntries().size());
         for (AutoPlayEntry entry : packet.autoPlayEntries()) {
             buf.writeUtf(safe(entry.token(), 256), 256);
+            buf.writeUtf(safe(entry.promptToken(), 256), 256);
             buf.writeBoolean(entry.enabled());
             buf.writeVarInt(entry.regions().size());
             for (String region : entry.regions())
@@ -132,12 +134,13 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
         List<AutoPlayEntry> autoPlayEntries = new ArrayList<>(autoPlayCount);
         for (int i = 0; i < autoPlayCount; i++) {
             String token = buf.readUtf(256);
+            String promptToken = buf.readUtf(256);
             boolean enabled = buf.readBoolean();
             int regionCount = readCount(buf, MAX_AUTO_PLAY_REGIONS, "auto-play region");
             List<String> regions = new ArrayList<>(regionCount);
             for (int j = 0; j < regionCount; j++)
                 regions.add(buf.readUtf(128));
-            autoPlayEntries.add(new AutoPlayEntry(token, regions, enabled));
+            autoPlayEntries.add(new AutoPlayEntry(token, promptToken, regions, enabled));
         }
         return new BroadcastConsoleOpenPacket(pos, stationId, chineseName, stations, lines, presets,
             beeps, reasons, platforms, speakerCount, autoPlayEnabled, autoPlayInterval, autoPlayEntries);

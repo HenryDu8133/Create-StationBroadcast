@@ -201,6 +201,7 @@ public class BroadcastConsoleScreen extends Screen {
     private int apPresetScroll;
     private int apEntryScroll;
     private int apRegionScroll;
+    private int apBeepScroll;
     private EditBox apIntervalBox;
     private Button apPageBtn;
     private Button apToggleBtn;
@@ -1218,8 +1219,12 @@ public class BroadcastConsoleScreen extends Screen {
                 this.apPresetScroll = clamp(this.apPresetScroll + step, 0, apPresetMaxScroll());
             } else if (inside(mouseX, mouseY, apRightX(), apEntryListY(), apRightW(), apEntryListH())) {
                 this.apEntryScroll = clamp(this.apEntryScroll + step, 0, apEntryMaxScroll());
-            } else if (inside(mouseX, mouseY, apRightX(), apRegionY() + 16, apRightW(), apRegionPanelH() - 17)) {
+            } else if (inside(mouseX, mouseY, apRightX(), apRegionY() + 16,
+                    apRegionPanelW(), apRegionPanelH() - 17)) {
                 this.apRegionScroll = clamp(this.apRegionScroll + step, 0, apRegionMaxScroll());
+            } else if (inside(mouseX, mouseY, apBeepX(), apRegionY() + 16,
+                    apBeepPanelW(), apRegionPanelH() - 17)) {
+                this.apBeepScroll = clamp(this.apBeepScroll + step, 0, apBeepMaxScroll());
             }
             return true;
         }
@@ -1669,6 +1674,18 @@ public class BroadcastConsoleScreen extends Screen {
         return apX() + apW() - 8 - apRightX();
     }
 
+    private int apBeepPanelW() {
+        return Math.min(150, Math.max(88, apRightW() / 3));
+    }
+
+    private int apRegionPanelW() {
+        return Math.max(60, apRightW() - apBeepPanelW() - 6);
+    }
+
+    private int apBeepX() {
+        return apRightX() + apRegionPanelW() + 6;
+    }
+
     private int apControlsY() {
         return apContentTop() + 12;
     }
@@ -1704,6 +1721,31 @@ public class BroadcastConsoleScreen extends Screen {
         return Math.max(0, (this.playRegions.size() + 1) / 2 - visible);
     }
 
+    private int apBeepMaxScroll() {
+        int visible = Math.max(1, (apRegionPanelH() - 18) / AP_ROW_H);
+        return Math.max(0, this.beepTokens.size() + 1 - visible);
+    }
+
+    /** 新条目的默认提示音：优先 fc1，音频库里没有时留空。 */
+    private String defaultBeepToken() {
+        for (String token : this.beepTokens) {
+            if ("fc1".equalsIgnoreCase(token.trim()))
+                return token;
+        }
+        return "";
+    }
+
+    /** 设置当前选中条目的提示音；空串表示不设置。 */
+    private void setSelectedAutoPlayPrompt(String promptToken) {
+        AutoPlayEntry entry = selectedAutoPlayEntry();
+        if (entry == null)
+            return;
+        String prompt = promptToken == null ? "" : promptToken.trim();
+        this.apEntries.set(this.apSelectedEntry,
+            new AutoPlayEntry(entry.token(), prompt, entry.regions(), entry.enabled()));
+        this.status = prompt.isEmpty() ? "已取消提示音" : "提示音已设为：" + prompt;
+    }
+
     private AutoPlayEntry selectedAutoPlayEntry() {
         if (this.apSelectedEntry < 0 || this.apSelectedEntry >= this.apEntries.size())
             return null;
@@ -1725,9 +1767,10 @@ public class BroadcastConsoleScreen extends Screen {
         List<String> regions = new ArrayList<>(this.coveredStations);
         if (regions.isEmpty())
             regions.add(StationDirectory.HALL_REGION);
-        this.apEntries.add(new AutoPlayEntry(token, regions, true));
+        this.apEntries.add(new AutoPlayEntry(token, defaultBeepToken(), regions, true));
         this.apSelectedEntry = this.apEntries.size() - 1;
         this.apRegionScroll = 0;
+        this.apBeepScroll = 0;
         int visible = Math.max(1, apEntryListH() / AP_ENTRY_ROW_H);
         this.apEntryScroll = Math.max(0, this.apEntries.size() - visible);
         this.status = "已加入：" + token + "，请确认播放区域后保存";
@@ -1770,7 +1813,8 @@ public class BroadcastConsoleScreen extends Screen {
         if (index < 0 || index >= this.apEntries.size())
             return;
         AutoPlayEntry entry = this.apEntries.get(index);
-        this.apEntries.set(index, new AutoPlayEntry(entry.token(), entry.regions(), !entry.enabled()));
+        this.apEntries.set(index, new AutoPlayEntry(entry.token(), entry.promptToken(),
+            entry.regions(), !entry.enabled()));
         this.status = this.apEntries.get(index).enabled() ? "已启用该条" : "已停用该条";
     }
 
@@ -1781,7 +1825,8 @@ public class BroadcastConsoleScreen extends Screen {
         List<String> regions = new ArrayList<>(entry.regions());
         if (!regions.remove(region))
             regions.add(region);
-        this.apEntries.set(this.apSelectedEntry, new AutoPlayEntry(entry.token(), regions, entry.enabled()));
+        this.apEntries.set(this.apSelectedEntry,
+            new AutoPlayEntry(entry.token(), entry.promptToken(), regions, entry.enabled()));
         this.status = "已更新：" + entry.token() + " 的播放区域";
     }
 
@@ -1796,7 +1841,7 @@ public class BroadcastConsoleScreen extends Screen {
             return;
         }
         PacketDistributor.sendToServer(new BroadcastConsoleAutoPlayTestPacket(
-            this.consolePos, entry.token(), entry.regions()));
+            this.consolePos, entry.token(), entry.promptToken(), entry.regions()));
         this.status = "已请求试播：" + entry.token();
     }
 
@@ -1820,7 +1865,8 @@ public class BroadcastConsoleScreen extends Screen {
 
         List<BroadcastConsoleAutoPlayPacket.Entry> entries = new ArrayList<>(this.apEntries.size());
         for (AutoPlayEntry entry : this.apEntries)
-            entries.add(new BroadcastConsoleAutoPlayPacket.Entry(entry.token(), entry.regions(), entry.enabled()));
+            entries.add(new BroadcastConsoleAutoPlayPacket.Entry(entry.token(), entry.promptToken(),
+                entry.regions(), entry.enabled()));
         PacketDistributor.sendToServer(new BroadcastConsoleAutoPlayPacket(
             this.consolePos, this.apEnabled, interval, entries));
         this.status = "自动播放设置已保存";
@@ -1838,8 +1884,8 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(x, bottom - 1, x + w, bottom, WIN_BORDER);
 
         gui.drawString(this.font, "自动播放列表", x + 8, top + 5, TEXT, false);
-        gui.drawString(this.font, "空闲时按顺序循环播放；真实播报优先，被打断的条目下轮重播",
-            x + 8, top + 27, TEXT_DIM, false);
+        gui.drawString(this.font, fit("空闲时按顺序循环播放；每条可单独设置区域与提示音；被打断的条目下轮重播",
+            w - 16), x + 8, top + 27, TEXT_DIM, false);
         gui.drawString(this.font, "空闲间隔", x + 216, top + 9, TEXT, false);
         gui.drawString(this.font, "秒", x + 300, top + 9, TEXT, false);
         gui.fill(x + 8, top + 42, x + w - 8, top + 43, GRID);
@@ -1901,8 +1947,8 @@ public class BroadcastConsoleScreen extends Screen {
                     gui.fill(rx + 1, rowY, rx + rw - 1, rowY + AP_ENTRY_ROW_H, ROW_HOVER);
                 drawCheckBox(gui, rx + 4, rowY + 3, entry.enabled());
                 gui.drawString(this.font, (i + 1) + ".", rx + 17, rowY + 4, TEXT_DIM, false);
-                String summary = entry.regions().isEmpty()
-                    ? "未选区域" : entry.regions().size() + " 个区域";
+                String summary = (entry.promptToken().isEmpty() ? "" : "♪ ")
+                    + (entry.regions().isEmpty() ? "未选区域" : entry.regions().size() + " 个区域");
                 int summaryWidth = this.font.width(summary);
                 int summaryColor = entry.regions().isEmpty() ? TEXT_RED : TEXT_DIM;
                 gui.drawString(this.font, summary, rx + rw - 8 - summaryWidth, rowY + 4, summaryColor, false);
@@ -1916,17 +1962,18 @@ public class BroadcastConsoleScreen extends Screen {
 
         int ry = apRegionY();
         int rh = apRegionPanelH();
-        drawListFrame(gui, rx, ry, rw, rh);
+        int regionW = apRegionPanelW();
+        drawListFrame(gui, rx, ry, regionW, rh);
         AutoPlayEntry selected = selectedAutoPlayEntry();
         String regionTitle = selected == null
             ? "播放区域（请先选中一条）"
             : "播放区域（已选 " + selected.regions().size() + "）";
-        gui.drawString(this.font, regionTitle, rx + 4, ry + 4, TEXT, false);
+        gui.drawString(this.font, fit(regionTitle, regionW - 8), rx + 4, ry + 4, TEXT, false);
         if (selected != null) {
             this.apRegionScroll = clamp(this.apRegionScroll, 0, apRegionMaxScroll());
             int listTop = ry + 16;
-            gui.enableScissor(rx + 1, listTop, rx + rw - 1, ry + rh - 1);
-            int columnWidth = Math.max(1, rw / 2);
+            gui.enableScissor(rx + 1, listTop, rx + regionW - 1, ry + rh - 1);
+            int columnWidth = Math.max(1, regionW / 2);
             for (int i = 0; i < this.playRegions.size(); i++) {
                 int column = i % 2;
                 int row = i / 2;
@@ -1940,8 +1987,34 @@ public class BroadcastConsoleScreen extends Screen {
                 gui.drawString(this.font, fit(region, columnWidth - 20), boxX + 14, rowY + 3, TEXT, false);
             }
             gui.disableScissor();
-            drawListScrollbar(gui, rx + rw - 5, listTop + 2, rh - 18,
+            drawListScrollbar(gui, rx + regionW - 5, listTop + 2, rh - 18,
                 this.apRegionScroll, apRegionMaxScroll());
+        }
+
+        // 右下：当前条目的提示音
+        int bx = apBeepX();
+        int bw = apBeepPanelW();
+        drawListFrame(gui, bx, ry, bw, rh);
+        gui.drawString(this.font, "提示音", bx + 4, ry + 4, TEXT, false);
+        if (selected != null) {
+            this.apBeepScroll = clamp(this.apBeepScroll, 0, apBeepMaxScroll());
+            int listTop = ry + 16;
+            gui.enableScissor(bx + 1, listTop, bx + bw - 1, ry + rh - 1);
+            for (int i = 0; i <= this.beepTokens.size(); i++) {
+                int rowY = listTop + 2 + i * AP_ROW_H - this.apBeepScroll * AP_ROW_H;
+                if (rowY + AP_ROW_H <= listTop || rowY >= ry + rh - 1)
+                    continue;
+                boolean selectedRow = i == 0
+                    ? selected.promptToken().isEmpty() : selected.promptToken().equals(this.beepTokens.get(i - 1));
+                String label = i == 0 ? "不设置" : this.beepTokens.get(i - 1);
+                if (selectedRow)
+                    gui.fill(bx + 1, rowY, bx + bw - 1, rowY + AP_ROW_H, ROW_SELECT);
+                gui.drawString(this.font, fit((selectedRow ? "▶ " : "   ") + label, bw - 12),
+                    bx + 4, rowY + 3, selectedRow ? TEXT_BLUE : TEXT, false);
+            }
+            gui.disableScissor();
+            drawListScrollbar(gui, bx + bw - 5, listTop + 2, rh - 18,
+                this.apBeepScroll, apBeepMaxScroll());
         }
     }
 
@@ -1966,6 +2039,7 @@ public class BroadcastConsoleScreen extends Screen {
                 } else {
                     this.apSelectedEntry = index;
                     this.apRegionScroll = 0;
+                    this.apBeepScroll = 0;
                 }
             }
             return true;
@@ -1974,13 +2048,21 @@ public class BroadcastConsoleScreen extends Screen {
         if (selected == null)
             return false;
         int listTop = apRegionY() + 16;
-        if (inside(mouseX, mouseY, rx, listTop, rw, apRegionPanelH() - 17)) {
-            int columnWidth = Math.max(1, rw / 2);
+        if (inside(mouseX, mouseY, rx, listTop, apRegionPanelW(), apRegionPanelH() - 17)) {
+            int columnWidth = Math.max(1, apRegionPanelW() / 2);
             int column = (int) ((mouseX - rx) / columnWidth);
             int row = (int) ((mouseY - listTop - 2) / AP_ROW_H) + this.apRegionScroll;
             int index = row * 2 + column;
             if (index >= 0 && index < this.playRegions.size())
                 toggleAutoPlayRegion(this.playRegions.get(index));
+            return true;
+        }
+        if (inside(mouseX, mouseY, apBeepX(), listTop, apBeepPanelW(), apRegionPanelH() - 17)) {
+            int row = (int) ((mouseY - listTop - 2) / AP_ROW_H) + this.apBeepScroll;
+            if (row == 0)
+                setSelectedAutoPlayPrompt("");
+            else if (row >= 1 && row <= this.beepTokens.size())
+                setSelectedAutoPlayPrompt(this.beepTokens.get(row - 1));
             return true;
         }
         return false;

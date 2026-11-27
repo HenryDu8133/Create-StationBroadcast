@@ -22,7 +22,8 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /**
  * 客户端 -> 服务端：立即试播自动播放列表中的某一条（使用最低优先级，目标区域忙碌时跳过）。
  */
-public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String token, List<String> regions)
+public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String token, String promptToken,
+                                                 List<String> regions)
         implements CustomPacketPayload {
 
     private static final int MAX_REGIONS = 64;
@@ -35,12 +36,14 @@ public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String tok
 
     public BroadcastConsoleAutoPlayTestPacket {
         token = token == null ? "" : token;
+        promptToken = promptToken == null ? "" : promptToken;
         regions = regions == null ? List.of() : List.copyOf(regions);
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, BroadcastConsoleAutoPlayTestPacket packet) {
         buf.writeBlockPos(packet.consolePos());
         buf.writeUtf(safe(packet.token(), 256), 256);
+        buf.writeUtf(safe(packet.promptToken(), 256), 256);
         buf.writeVarInt(packet.regions().size());
         for (String region : packet.regions())
             buf.writeUtf(safe(region, 128), 128);
@@ -49,13 +52,14 @@ public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String tok
     private static BroadcastConsoleAutoPlayTestPacket decode(RegistryFriendlyByteBuf buf) {
         BlockPos pos = buf.readBlockPos();
         String token = buf.readUtf(256);
+        String promptToken = buf.readUtf(256);
         int count = buf.readVarInt();
         if (count < 0 || count > MAX_REGIONS)
             throw new DecoderException("Invalid auto-play test region count: " + count);
         List<String> regions = new ArrayList<>(count);
         for (int i = 0; i < count; i++)
             regions.add(buf.readUtf(128));
-        return new BroadcastConsoleAutoPlayTestPacket(pos, token, regions);
+        return new BroadcastConsoleAutoPlayTestPacket(pos, token, promptToken, regions);
     }
 
     private static String safe(String value, int max) {
@@ -99,8 +103,13 @@ public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String tok
                 return;
             }
 
+            List<String> tokens = new ArrayList<>(2);
+            String prompt = packet.promptToken().trim();
+            if (!prompt.isEmpty())
+                tokens.add(prompt);
+            tokens.add(token);
             ConsoleAnnouncementDispatcher.DispatchResult result = ConsoleAnnouncementDispatcher.autoPlay(
-                player.server, regions, List.of(token), "试播 · " + token);
+                player.server, regions, tokens, "试播 · " + token);
             if (result.speakers() > 0)
                 UiToastPacket.show(player, "已试播到 " + result.speakers() + " 个音箱", false);
             else

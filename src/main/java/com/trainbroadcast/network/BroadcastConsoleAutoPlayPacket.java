@@ -41,10 +41,11 @@ public record BroadcastConsoleAutoPlayPacket(BlockPos consolePos, boolean enable
         entries = entries == null ? List.of() : List.copyOf(entries);
     }
 
-    /** 一条自动播放内容：音频 token、目标区域、是否启用。 */
-    public record Entry(String token, List<String> regions, boolean enabled) {
+    /** 一条自动播放内容：音频 token、提示音、目标区域、是否启用。 */
+    public record Entry(String token, String promptToken, List<String> regions, boolean enabled) {
         public Entry {
             token = token == null ? "" : token;
+            promptToken = promptToken == null ? "" : promptToken;
             regions = regions == null ? List.of() : List.copyOf(regions);
         }
     }
@@ -56,6 +57,7 @@ public record BroadcastConsoleAutoPlayPacket(BlockPos consolePos, boolean enable
         buf.writeVarInt(packet.entries().size());
         for (Entry entry : packet.entries()) {
             buf.writeUtf(safe(entry.token(), 256), 256);
+            buf.writeUtf(safe(entry.promptToken(), 256), 256);
             buf.writeBoolean(entry.enabled());
             buf.writeVarInt(entry.regions().size());
             for (String region : entry.regions())
@@ -71,12 +73,13 @@ public record BroadcastConsoleAutoPlayPacket(BlockPos consolePos, boolean enable
         List<Entry> entries = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             String token = buf.readUtf(256);
+            String promptToken = buf.readUtf(256);
             boolean entryEnabled = buf.readBoolean();
             int regionCount = readCount(buf, MAX_REGIONS);
             List<String> regions = new ArrayList<>(regionCount);
             for (int j = 0; j < regionCount; j++)
                 regions.add(buf.readUtf(128));
-            entries.add(new Entry(token, regions, entryEnabled));
+            entries.add(new Entry(token, promptToken, regions, entryEnabled));
         }
         return new BroadcastConsoleAutoPlayPacket(pos, enabled, interval, entries);
     }
@@ -135,6 +138,7 @@ public record BroadcastConsoleAutoPlayPacket(BlockPos consolePos, boolean enable
                     continue;
                 BroadcastHostProfileManager.AutoPlayEntry copy = new BroadcastHostProfileManager.AutoPlayEntry();
                 copy.token = token;
+                copy.promptToken = entry.promptToken() == null ? "" : entry.promptToken().trim();
                 copy.regions = regions;
                 copy.enabled = entry.enabled();
                 sanitized.add(copy);

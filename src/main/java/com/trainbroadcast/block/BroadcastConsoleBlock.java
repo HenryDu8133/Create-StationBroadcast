@@ -127,7 +127,7 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
                 if (entry == null || entry.token == null || entry.token.isBlank())
                     continue;
                 autoPlayEntries.add(new BroadcastConsoleOpenPacket.AutoPlayEntry(
-                    entry.token, entry.regions, entry.enabled));
+                    entry.token, entry.promptToken, entry.regions, entry.enabled));
             }
         }
 

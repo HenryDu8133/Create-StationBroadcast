@@ -130,8 +130,12 @@ public final class AutoPlayManager {
         if (state.idleTicks < intervalTicks)
             return;
 
+        List<String> tokens = new ArrayList<>(2);
+        if (!entry.promptToken().isEmpty())
+            tokens.add(entry.promptToken());
+        tokens.add(entry.token());
         ConsoleAnnouncementDispatcher.DispatchResult result = ConsoleAnnouncementDispatcher.autoPlay(
-            server, entry.regions(), List.of(entry.token()), "空闲播放 · " + entry.token());
+            server, entry.regions(), tokens, "空闲播放 · " + entry.token());
         state.idleTicks = 0;
         if (result.speakers() > 0) {
             state.phase = Phase.PLAYING;
@@ -153,6 +157,7 @@ public final class AutoPlayManager {
     private static HostProfileEntry entryAt(List<BroadcastHostProfileManager.AutoPlayEntry> entries, int index) {
         BroadcastHostProfileManager.AutoPlayEntry entry = entries.get(index);
         return new HostProfileEntry(entry.token,
+            entry.promptToken == null ? "" : entry.promptToken.trim(),
             List.copyOf(entry.regions == null ? List.of() : entry.regions));
     }
 
@@ -199,7 +204,7 @@ public final class AutoPlayManager {
     }
 
     /** 只取调度需要的字段，避免整份配置在每 tick 中被反复引用。 */
-    private record HostProfileEntry(String token, List<String> regions) {
+    private record HostProfileEntry(String token, String promptToken, List<String> regions) {
     }
 
     private AutoPlayManager() {
