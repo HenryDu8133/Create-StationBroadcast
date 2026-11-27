@@ -88,7 +88,8 @@ public class BroadcastHostScreen extends Screen {
     private final Set<String> savedSelectedStations = new LinkedHashSet<>();
     private String savedSelectedPresetToken;
     private String status = "";
-    private Tab currentTab = Tab.MIXER;
+    private Tab currentTab = Tab.ALLOCATION;
+    private boolean defaultTabResolved;
     private int topologyScroll = 0;
     private int trainStatusScroll = 0;
     private int logPageScroll = 0;
@@ -359,6 +360,12 @@ public class BroadcastHostScreen extends Screen {
             this.mixerPage = 0;
             refreshWidgets();
         }).bounds(0, 0, 68, 18).build(TerminalButton::new));
+
+        // 首次打开时选择默认页：已配置受管音箱进调音台，否则先引导到音箱分配页
+        if (!this.defaultTabResolved) {
+            this.defaultTabResolved = true;
+            this.currentTab = managedSpeakers().isEmpty() ? Tab.ALLOCATION : Tab.MIXER;
+        }
 
         refreshWidgets();
 
