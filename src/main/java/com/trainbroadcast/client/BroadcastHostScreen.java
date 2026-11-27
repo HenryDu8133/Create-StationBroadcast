@@ -1732,6 +1732,7 @@ public class BroadcastHostScreen extends Screen {
             List.copyOf(this.selectedStationsPage2),
             preset,
             "",
+            0,
             targets));
 
         this.status = targets.isEmpty()

@@ -41,6 +41,8 @@ public class SpeakerBlockEntity extends BlockEntity {
     private long playbackStartTime = -1;
     private long activeExpireMs = -1;
     private float activeVolume = 1.0F;
+    /** 当前播报优先级：高优先级可以打断低优先级。 */
+    private int activePriority;
     /** 兜底上限：即使客户端没有上报结束，也不会永远显示为播放中。 */
     private static final long ACTIVE_SAFETY_MS = 10 * 60 * 1000L;
 
@@ -156,7 +158,7 @@ public class SpeakerBlockEntity extends BlockEntity {
      */
     public void setActivePlayback(long session, List<String> tokens, String title, String station,
                                   Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
-                                  long startTime, float volume) {
+                                  long startTime, float volume, int priority) {
         this.activeSession = session;
         this.activeTokens = List.copyOf(tokens);
         this.activeTitle = title == null ? "" : title;
@@ -165,6 +167,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         this.playbackStartTime = startTime;
         this.activeExpireMs = startTime + estimatedDurationMs(tokens);
         this.activeVolume = Math.max(0.0F, Math.min(2.0F, volume));
+        this.activePriority = Math.max(0, priority);
         setChanged();
     }
 
@@ -185,6 +188,11 @@ public class SpeakerBlockEntity extends BlockEntity {
         return activeVolume;
     }
 
+    /** 当前播报的优先级，0 最低。 */
+    public int getActivePriority() {
+        return activePriority;
+    }
+
     /** 播放中调整音量时刷新当前播报的有效音量。 */
     public void setActiveVolume(float volume) {
         this.activeVolume = Math.max(0.0F, Math.min(2.0F, volume));
@@ -200,6 +208,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         this.activeAudioSources = Map.of();
         this.playbackStartTime = -1;
         this.activeExpireMs = -1;
+        this.activePriority = 0;
         setChanged();
     }
 
@@ -281,6 +290,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         activeAudioSources = Map.of();
         playbackStartTime = -1;
         activeExpireMs = -1;
+        activePriority = 0;
     }
 
     @Override

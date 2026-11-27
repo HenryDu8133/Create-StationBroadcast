@@ -31,12 +31,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, String audioToken,
-                                      String promptToken, List<SpeakerTarget> targets)
+                                      String promptToken, int priority, List<SpeakerTarget> targets)
         implements CustomPacketPayload {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAX_STATIONS = 32;
     private static final int MAX_TARGETS = 128;
+    private static final int MAX_PRIORITY = 3;
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1_000_000_000L);
 
     public static final Type<BroadcastHostPlayPacket> TYPE =
@@ -51,6 +52,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                     buf.writeUtf(station, 128);
                 buf.writeUtf(packet.audioToken(), 256);
                 buf.writeUtf(packet.promptToken() == null ? "" : packet.promptToken(), 256);
+                buf.writeVarInt(packet.priority());
                 buf.writeVarInt(packet.targets().size());
                 for (SpeakerTarget target : packet.targets()) {
                     buf.writeUtf(target.dimension().toString(), 256);
@@ -67,6 +69,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                     stations.add(buf.readUtf(128));
                 String audioToken = buf.readUtf(256);
                 String promptToken = buf.readUtf(256);
+                int priority = buf.readVarInt();
                 int count = buf.readVarInt();
                 if (count < 0 || count > MAX_TARGETS)
                     throw new DecoderException("Invalid broadcast target count: " + count);
@@ -74,11 +77,12 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 for (int i = 0; i < count; i++)
                     targets.add(new SpeakerTarget(
                         ResourceLocation.parse(buf.readUtf(256)), buf.readBlockPos()));
-                return new BroadcastHostPlayPacket(hostPos, stations, audioToken, promptToken, targets);
+                return new BroadcastHostPlayPacket(hostPos, stations, audioToken, promptToken, priority, targets);
             });
 
     public BroadcastHostPlayPacket {
         stations = List.copyOf(stations);
+        priority = Math.max(0, Math.min(MAX_PRIORITY, priority));
         targets = List.copyOf(targets);
     }
 
@@ -124,7 +128,20 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 resolvedSpeakers.putIfAbsent(key, speaker);
             }
         }
-        List<SpeakerBlockEntity> speakers = new ArrayList<>(resolvedSpeakers.values());
+        List<SpeakerBlockEntity> speakers = new ArrayList<>();
+        int blocked = 0;
+        for (SpeakerBlockEntity speaker : resolvedSpeakers.values()) {
+            // 正在播放更高优先级的广播时不打断它，只跳过这个音箱
+            if (speaker.isPlayingAudio() && speaker.getActivePriority() > packet.priority()) {
+                blocked++;
+                continue;
+            }
+            speakers.add(speaker);
+        }
+        if (speakers.isEmpty() && blocked > 0) {
+            UiToastPacket.show(operator, "目标区域正在播放更高优先级的广播，本次已跳过", true);
+            return;
+        }
 
         List<String> tokens = new ArrayList<>(2);
         if (!promptToken.isEmpty())
@@ -141,8 +158,10 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
 
         long session = NEXT_SESSION.incrementAndGet();
         long startTime = System.currentTimeMillis();
+        String title = "手动播报" + priorityLabel(packet.priority());
         for (String station : stations)
-            com.trainbroadcast.BroadcastLog.add(station, "手动播放 " + audioToken);
+            com.trainbroadcast.BroadcastLog.add(station, "手动播放" + priorityLabel(packet.priority())
+                + " " + audioToken);
 
         // 主机总音量（控制台没有推子时按站点编号从主机读取）
         float masterVolume = 1.0F;
@@ -157,8 +176,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         // 记录播放状态到音箱中，方便后续同步
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
-            speaker.setActivePlayback(session, tokens, "手动播报", stations.get(0), audioSources, startTime,
-                baseVolume * speaker.getVolume());
+            speaker.setActivePlayback(session, tokens, title, stations.get(0), audioSources, startTime,
+                baseVolume * speaker.getVolume(), packet.priority());
         }
 
         int listeners = 0;
@@ -180,25 +199,32 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             BlockPos pos = nearest.getBlockPos();
             float volume = baseVolume * nearest.getVolume() * nearestFactor;
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
-                session, tokens, "手动播报", stations.get(0),
+                session, tokens, title, stations.get(0),
                 volume,
                 TrainBroadcastConfig.PITCH.get().floatValue(),
                 true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));
             listeners++;
         }
 
-        LOGGER.debug("TrainBroadcast host preview session={} stations={} token={} speakers={} listeners={}",
-            session, stations, audioToken, speakers.size(), listeners);
-        if (speakers.isEmpty()) {
-            LOGGER.info("TrainBroadcast 手动广播失败: 无在线音箱 stations={} targets={}",
-                stations, packet.targets());
-        }
+        LOGGER.debug("TrainBroadcast host preview session={} stations={} token={} priority={} speakers={} listeners={}",
+            session, stations, audioToken, packet.priority(), speakers.size(), listeners);
         boolean failed = speakers.isEmpty();
-        UiToastPacket.show(operator,
-            failed ? "当前选区没有在线音箱，无法播放"
-                : "已向 " + speakers.size() + " 个音箱覆盖区域广播，当前在线听众：" + listeners,
-            failed);
+        String result = failed ? "当前选区没有在线音箱，无法播放"
+            : "已向 " + speakers.size() + " 个音箱覆盖区域广播，当前在线听众：" + listeners
+                + (blocked > 0 ? "（" + blocked + " 个音箱正在播更高优先级内容，已跳过）" : "");
+        UiToastPacket.show(operator, result, failed);
     }
+
+    /** 优先级的中文后缀，用于标题与日志；0 级不显示。 */
+    public static String priorityLabel(int priority) {
+        return switch (priority) {
+            case 1 -> "·重要";
+            case 2 -> "·优先";
+            case 3 -> "·紧急";
+            default -> "";
+        };
+    }
+
     public record SpeakerTarget(ResourceLocation dimension, BlockPos pos) {
     }
 }

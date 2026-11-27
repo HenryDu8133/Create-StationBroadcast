@@ -102,7 +102,7 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                 + (ctx.get("line").isEmpty() ? "" : ctx.get("line") + " ")
                 + (ctx.get("platform").isEmpty() ? "" : ctx.get("platform") + " 站台 ")
                 + minutes + " 分";
-            int speakers = ConsoleAnnouncementDispatcher.play(operator, covered, tokens, title);
+            int speakers = ConsoleAnnouncementDispatcher.play(operator, covered, tokens, title, 1, false);
             UiToastPacket.show(operator,
                 speakers > 0 ? "已向 " + speakers + " 个音箱发送晚点广播" : "没有可用音箱", speakers <= 0);
         });

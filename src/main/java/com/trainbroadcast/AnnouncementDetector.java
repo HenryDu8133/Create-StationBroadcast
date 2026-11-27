@@ -477,7 +477,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
             tokens = TemplateManager.INSTANCE.buildTokens(stationName, type, withAudioCodes(ctx));
         }
         if (tokens == null || tokens.isEmpty()) return;
-        BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));
 
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
@@ -496,6 +495,18 @@ public class AnnouncementDetector implements RailwayBackendListener {
             LOGGER.info("TrainBroadcast 关门提示 @ {} tokens={} audioSources={} speakers={}",
                 stationName, tokens, audioSources.size(), speakers.size());
         }
+        // 正在播放更高优先级内容时不打断它（例如手动紧急广播）
+        int priority = priorityOf(type);
+        List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
+        for (SpeakerBlockEntity speaker : speakers) {
+            if (speaker.isPlayingAudio() && speaker.getActivePriority() > priority)
+                continue;
+            allowed.add(speaker);
+        }
+        if (allowed.isEmpty())
+            return;
+        speakers = allowed;
+        BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));
         // 总输出推子直接参与最终音量：取管理该站点的主机总音量
         float master = 1.0F;
         if (!speakers.isEmpty()
@@ -506,7 +517,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
             speaker.setActivePlayback(session, tokens, type.displayName(), stationName, audioSources, startMs,
-                baseVolume * speaker.getVolume());
+                baseVolume * speaker.getVolume(), priority);
         }
 
         long now = server.getTickCount();
@@ -517,6 +528,16 @@ public class AnnouncementDetector implements RailwayBackendListener {
             speakers, now,
             Math.max(200L, 200L + (long) tokens.size() * ASSUMED_CLIP_TICKS));
         broadcasts.put(broadcast.session, broadcast);
+    }
+
+    /** 播报优先级：3 = 到发/关门等强提醒，2 = 进站预告，1 = 延误与运行状态。 */
+    private static int priorityOf(AnnouncementType type) {
+        return switch (type) {
+            case ARRIVAL, ARRIVAL_TERMINAL, DEPARTURE, DOOR_CLOSE, DERAILMENT -> 3;
+            case APPROACHING -> 2;
+            case DELAY_SIGNAL, SIGNAL_WAIT, SCHEDULE_WAIT, SCHEDULE_COMPLETE, SCHEDULE_MESSAGE,
+                 TRANSIT_STATUS, END_OF_TRACKS, TRACK_OBSERVER, WAYPOINT -> 1;
+        };
     }
 
     // ------------------------------------------------------------------

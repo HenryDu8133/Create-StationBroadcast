@@ -124,6 +124,9 @@ public class BroadcastConsoleScreen extends Screen {
     private int beepScroll;
     private int selectedPreset = -1;
     private int selectedBeep = -1;
+    /** 手动广播优先级：0 普通 / 1 重要 / 2 优先 / 3 紧急，高优先级可打断低优先级。 */
+    private int manualPriority;
+    private static final String[] PRIORITY_LABELS = {"普通", "重要", "优先", "紧急"};
     private final Set<String> chosenStations = new LinkedHashSet<>();
 
     private boolean contextMenuOpen;
@@ -647,7 +650,7 @@ public class BroadcastConsoleScreen extends Screen {
         String prompt = this.selectedBeep >= 0 && this.selectedBeep < this.beepTokens.size()
             ? this.beepTokens.get(this.selectedBeep) : "";
         PacketDistributor.sendToServer(new BroadcastHostPlayPacket(
-            this.consolePos, List.copyOf(this.chosenStations), token, prompt, List.of()));
+            this.consolePos, List.copyOf(this.chosenStations), token, prompt, this.manualPriority, List.of()));
         this.broadcastDialogOpen = false;
         this.status = "已请求广播: " + token;
         refreshWidgets();
@@ -979,6 +982,26 @@ public class BroadcastConsoleScreen extends Screen {
         return 42;
     }
 
+    private int bcPriorityX() {
+        return this.bcDlgX + this.bcDlgW / 2 + 8;
+    }
+
+    private int bcPriorityY() {
+        return bcBeepY();
+    }
+
+    private int bcPriorityW() {
+        return this.bcDlgW / 2 - 20;
+    }
+
+    private static final int PRIORITY_GAP = 4;
+    private static final int PRIORITY_H = 16;
+
+    /** 第 i 个优先级按钮的宽度（4 个按钮等分右栏）。 */
+    private int bcPriorityBtnW() {
+        return (bcPriorityW() - PRIORITY_GAP * (PRIORITY_LABELS.length - 1)) / PRIORITY_LABELS.length;
+    }
+
     private int beepMaxScroll() {
         int visible = Math.max(1, bcBeepH() / PRESET_ROW_H);
         return Math.max(0, this.beepTokens.size() + 1 - visible);
@@ -1030,6 +1053,15 @@ public class BroadcastConsoleScreen extends Screen {
                 if (!this.chosenStations.add(station))
                     this.chosenStations.remove(station);
             }
+            return true;
+        }
+        int prioX = bcPriorityX();
+        int prioY = bcPriorityY();
+        if (inside(mouseX, mouseY, prioX, prioY, bcPriorityW(), PRIORITY_H)) {
+            int btnW = Math.max(1, bcPriorityBtnW());
+            int index = (int) ((mouseX - prioX) / (btnW + PRIORITY_GAP));
+            if (index >= 0 && index < PRIORITY_LABELS.length)
+                this.manualPriority = index;
             return true;
         }
         return false;
@@ -1618,6 +1650,29 @@ public class BroadcastConsoleScreen extends Screen {
                 beepX + 4, rowY + 3, selected ? TEXT_BLUE : TEXT, false);
         }
         gui.disableScissor();
+
+        int prioX = bcPriorityX();
+        int prioY = bcPriorityY();
+        int prioW = bcPriorityW();
+        int prioBtnW = Math.max(1, bcPriorityBtnW());
+        gui.drawString(this.font, "广播优先级", prioX, prioY - 13, TEXT, false);
+        for (int i = 0; i < PRIORITY_LABELS.length; i++) {
+            int x = prioX + i * (prioBtnW + PRIORITY_GAP);
+            boolean selected = i == this.manualPriority;
+            boolean hovered = mouseX >= x && mouseX < x + prioBtnW
+                && mouseY >= prioY && mouseY < prioY + PRIORITY_H;
+            gui.fill(x, prioY, x + prioBtnW, prioY + PRIORITY_H,
+                selected ? ROW_SELECT : (hovered ? ROW_HOVER : 0xFFFFFFFF));
+            gui.fill(x, prioY, x + prioBtnW, prioY + 1, BTN_BORDER);
+            gui.fill(x, prioY + PRIORITY_H - 1, x + prioBtnW, prioY + PRIORITY_H, BTN_BORDER);
+            gui.fill(x, prioY, x + 1, prioY + PRIORITY_H, BTN_BORDER);
+            gui.fill(x + prioBtnW - 1, prioY, x + prioBtnW, prioY + PRIORITY_H, BTN_BORDER);
+            gui.drawString(this.font, PRIORITY_LABELS[i],
+                x + (prioBtnW - this.font.width(PRIORITY_LABELS[i])) / 2, prioY + 4,
+                selected ? TEXT_BLUE : TEXT, false);
+        }
+        gui.drawString(this.font, fit("高优先级可打断正在播放的低优先级广播", prioW),
+            prioX, prioY + PRIORITY_H + 6, TEXT_DIM, false);
 
         gui.drawString(this.font, this.presets.isEmpty() ? "音频库为空" : "已选音频: " + this.presets.get(
                 Math.max(0, Math.min(this.selectedPreset, this.presets.size() - 1))),

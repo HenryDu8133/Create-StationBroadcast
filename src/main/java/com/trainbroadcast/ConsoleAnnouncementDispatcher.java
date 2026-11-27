@@ -29,7 +29,7 @@ public final class ConsoleAnnouncementDispatcher {
 
     /** @return 实际触发的音箱数量；0 表示没有可用音箱或音频缺失。 */
     public static int play(ServerPlayer operator, List<String> stations, List<String> tokens, String title) {
-        return play(operator, stations, tokens, title, false);
+        return play(operator, stations, tokens, title, 0, false);
     }
 
     /**
@@ -38,6 +38,16 @@ public final class ConsoleAnnouncementDispatcher {
      */
     public static int play(ServerPlayer operator, List<String> stations, List<String> tokens, String title,
                            boolean includeHall) {
+        return play(operator, stations, tokens, title, 0, includeHall);
+    }
+
+    /**
+     * @param priority    播报优先级（0~3），更高优先级可以打断正在播放的低优先级播报
+     * @param includeHall 是否包含大厅音箱（大厅音箱只播放进近提示）
+     * @return 实际触发的音箱数量；0 表示没有可用音箱或音频缺失。
+     */
+    public static int play(ServerPlayer operator, List<String> stations, List<String> tokens, String title,
+                           int priority, boolean includeHall) {
         if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty())
             return 0;
 
@@ -50,7 +60,7 @@ public final class ConsoleAnnouncementDispatcher {
                 "远端音频索引里没有找到对应音频，请先同步音频库", true);
             return 0;
         }
-        return playWithSources(operator, stations, tokens, title, audioSources, includeHall);
+        return playWithSources(operator, stations, tokens, title, audioSources, priority, includeHall);
     }
 
     /**
@@ -59,7 +69,7 @@ public final class ConsoleAnnouncementDispatcher {
     public static int playWithSources(ServerPlayer operator, List<String> stations, List<String> tokens,
                                       String title,
                                       Map<String, PlayAnnouncementPacket.AudioSource> audioSources) {
-        return playWithSources(operator, stations, tokens, title, audioSources, false);
+        return playWithSources(operator, stations, tokens, title, audioSources, 0, false);
     }
 
     /**
@@ -71,6 +81,19 @@ public final class ConsoleAnnouncementDispatcher {
                                       String title,
                                       Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                                       boolean includeHall) {
+        return playWithSources(operator, stations, tokens, title, audioSources, 0, includeHall);
+    }
+
+    /**
+     * 用已经解析好的音频地址派发。
+     *
+     * @param priority    播报优先级（0~3），更高优先级可以打断正在播放的低优先级播报
+     * @param includeHall 是否包含大厅音箱（大厅音箱只播放进近提示）
+     */
+    public static int playWithSources(ServerPlayer operator, List<String> stations, List<String> tokens,
+                                      String title,
+                                      Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                      int priority, boolean includeHall) {
         if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty()
                 || audioSources == null || audioSources.isEmpty())
             return 0;
@@ -95,13 +118,25 @@ public final class ConsoleAnnouncementDispatcher {
                 "当前站点没有在线音箱，无法播放", true);
             return 0;
         }
-        return dispatch(operator, stations, tokens, title, audioSources, speakers, level);
+        // 正在播放更高优先级内容时不打断它，只跳过该音箱
+        List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
+        for (SpeakerBlockEntity speaker : speakers) {
+            if (speaker.isPlayingAudio() && speaker.getActivePriority() > priority)
+                continue;
+            allowed.add(speaker);
+        }
+        if (allowed.isEmpty()) {
+            com.trainbroadcast.network.UiToastPacket.show(operator,
+                "目标区域正在播放更高优先级的广播，本次已跳过", true);
+            return 0;
+        }
+        return dispatch(operator, stations, tokens, title, audioSources, allowed, level, priority);
     }
 
     private static int dispatch(ServerPlayer operator, List<String> stations, List<String> tokens,
                                 String title,
                                 Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
-                                List<SpeakerBlockEntity> speakers, ServerLevel level) {
+                                List<SpeakerBlockEntity> speakers, ServerLevel level, int priority) {
         float master = BroadcastHostRegistry.masterVolumeFor(level, stations.get(0));
         float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
         long session = NEXT_SESSION.incrementAndGet();
@@ -109,7 +144,7 @@ public final class ConsoleAnnouncementDispatcher {
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
             speaker.setActivePlayback(session, tokens, title, stations.get(0), audioSources, startTime,
-                baseVolume * speaker.getVolume());
+                baseVolume * speaker.getVolume(), priority);
         }
 
         int listeners = 0;
