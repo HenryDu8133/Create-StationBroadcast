@@ -1,8 +1,4 @@
-# =============================================================================
-# NeoForge 模组元数据
-# ${...} 占位符由 build.gradle 的 processResources 在构建时展开，
-# 实际取值见 gradle.properties 的「Mod 元数据」一节。
-# =============================================================================
+
 modLoader="javafml"
 loaderVersion="${loader_version_range}"
 license="${mod_license}"
@@ -12,12 +8,12 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="${mod_authors}"
+displayURL="https://github.com/HenryDu8133/Create-StationBroadcast"
+issueTrackerURL="https://github.com/HenryDu8133/Create-StationBroadcast/issues"
 logoFile="icon.png"
 description='''${mod_description}'''
 
-# ========== 依赖 ==========
-# 直接用到了 Create 的列车 / 车站 / 时刻表 API，所以必须是硬依赖；
-# ordering="AFTER" 让 Create 先完成注册，我们再读取它的列车数据。
+
 
 [[dependencies.${mod_id}]]
     modId="neoforge"

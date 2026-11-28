@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "Create: StationBroadcast 资源与数据包",
+    "pack_format": 34,
+    "supported_formats": [34, 48]
+  }
+}
