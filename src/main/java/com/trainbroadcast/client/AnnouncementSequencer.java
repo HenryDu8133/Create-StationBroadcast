@@ -78,7 +78,7 @@ public final class AnnouncementSequencer {
         if (running != null && !running.isFinished())
             LOGGER.info("TrainBroadcast 播报被更高优先级抢占 旧 session={} priority={} 新 session={} priority={}",
                 running.session, running.priority, session, priority);
-        stop(mc);
+        stop(mc, "replaced");
         Job fresh = new Job(mc, session, tokens, title, station, audioSources, volume, pitch, priority,
             positional, x, y, z);
         fresh.start(elapsedSeconds);
@@ -91,7 +91,7 @@ public final class AnnouncementSequencer {
         if (current == null) return;
         if (current.isFinished()) {
             // 播完主动释放音频流与网络连接，避免挂机久了一个个残留
-            current.stopClip();
+            current.stopClip("finished");
             net.neoforged.neoforge.network.PacketDistributor.sendToServer(
                 new com.trainbroadcast.network.AnnouncementFinishedPacket(current.session));
             job = null;
@@ -103,7 +103,7 @@ public final class AnnouncementSequencer {
     /** 取消当前播报（断开连接 / 卸载世界时）。 */
     public static synchronized void stop() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc != null) stop(mc);
+        if (mc != null) stop(mc, "disconnect");
         job = null;
     }
 
@@ -146,7 +146,7 @@ public final class AnnouncementSequencer {
         Job current = job;
         if (current == null || current.session != session)
             return;
-        current.stopClip();
+        current.stopClip("session-stop");
         job = null;
     }
 
@@ -176,8 +176,8 @@ public final class AnnouncementSequencer {
         return job.station;
     }
 
-    private static void stop(Minecraft mc) {
-        if (job != null) job.stopClip();
+    private static void stop(Minecraft mc, String reason) {
+        if (job != null) job.stopClip(reason);
     }
 
     // ------------------------------------------------------------------
@@ -296,6 +296,14 @@ public final class AnnouncementSequencer {
                 return;
             }
             if (current.isDone()) {
+                LOGGER.info("TrainBroadcast 音源提前结束 session={} 已播段={}/{} 流结尾={}",
+                    this.session, current.currentSegment() + 1, current.segmentCount(), current.isStreamEof());
+                this.finished = true;
+                return;
+            }
+            if (current.isStreamClosed() && !current.isStreamEof()) {
+                LOGGER.info("TrainBroadcast 音频流被外部关闭 session={} 已播段={}/{}",
+                    this.session, current.currentSegment() + 1, current.segmentCount());
                 this.finished = true;
                 return;
             }
@@ -312,13 +320,16 @@ public final class AnnouncementSequencer {
             }
         }
 
-        void stopClip() {
+        void stopClip(String reason) {
             AnnouncementSoundInstance current = this.instance;
             this.instance = null;
-            if (current != null) {
-                this.mc.getSoundManager().stop(current);
-                current.closeStream();
-            }
+            if (current == null)
+                return;
+            LOGGER.info("TrainBroadcast 停止播报 session={} 原因={} 已播段={}/{} 流结尾={}",
+                this.session, reason, current.currentSegment() + 1, current.segmentCount(),
+                current.isStreamEof());
+            this.mc.getSoundManager().stop(current);
+            current.closeStream();
         }
 
         private AnnouncementSoundInstance.ClipSource openerFor(String token) {

@@ -153,6 +153,18 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         return s == null ? 0 : s.currentSegment();
     }
 
+    /** 本场播报一共有多少段（含没有音频的段）。 */
+    int segmentCount() {
+        ConcatAudioStream s = this.stream;
+        return s == null ? 0 : s.segmentCount();
+    }
+
+    /** 底层拼接流是否已被关闭（用于诊断“播到一半被掐掉”）。 */
+    boolean isStreamClosed() {
+        ConcatAudioStream s = this.stream;
+        return s != null && s.isClosed();
+    }
+
     /** 实时电平（0~1）；{@code lagSeconds} 用来抵消声音缓冲造成的超前。 */
     float level(float lagSeconds) {
         ConcatAudioStream s = this.stream;

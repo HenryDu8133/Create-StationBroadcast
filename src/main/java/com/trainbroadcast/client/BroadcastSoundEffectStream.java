@@ -28,6 +28,8 @@ import net.neoforged.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 final class BroadcastSoundEffectStream implements FloatSampleSource {
 
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
     private static final float WET = 0.16F;
     private static final float DRY = 0.88F;
     private static final float COMB_FEEDBACK = 0.78F;
@@ -120,6 +122,9 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
 
     @Override
     public void close() throws IOException {
+        if (!this.finished) {
+            LOGGER.info("TrainBroadcast 音效流在播完前被关闭（声道被释放/停止）");
+        }
         this.upstream.close();
     }
 

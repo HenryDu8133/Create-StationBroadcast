@@ -35,9 +35,13 @@ final class PrefetchInputStream extends InputStream {
     private static final long PREBUFFER_TIMEOUT_MS = 4_000L;
     /**
      * 声音线程上单次读取最多等这么久。
-     * 只有网络彻底断掉才会触发；宁可让这一段报错跳过，也不要把 SoundEngine 线程卡死。
+     *
+     * <p>原版声音引擎的流式声道只有 4 秒缓冲（4 × 1 秒 buffer），一次读取阻塞超过 4 秒，
+     * OpenAL 声源就会被判为“播放结束”，引擎随即释放声道并关闭音频流——表现为整段播报
+     * 突然没了。这里必须明显小于 4 秒：宁可跳过这一段（由上层继续播后面的 token），
+     * 也不要把整场播报拖死。
      */
-    private static final long READ_STALL_TIMEOUT_MS = 5_000L;
+    private static final long READ_STALL_TIMEOUT_MS = 1_500L;
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 

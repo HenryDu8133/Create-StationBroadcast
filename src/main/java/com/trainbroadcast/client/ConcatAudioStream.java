@@ -298,6 +298,11 @@ final class ConcatAudioStream implements FloatSampleSource {
         return this.eof;
     }
 
+    /** 是否已被主动关闭（抢占/停止/声道释放）。 */
+    boolean isClosed() {
+        return this.closed;
+    }
+
     int segmentCount() {
         return this.openers.size();
     }
@@ -305,6 +310,10 @@ final class ConcatAudioStream implements FloatSampleSource {
     @Override
     public void close() throws IOException {
         this.closed = true;
+        if (!this.eof) {
+            LOGGER.info("TrainBroadcast 拼接流在播完前被关闭：已播段={}/{}",
+                Math.min(this.segment + 1, this.openers.size()), this.openers.size());
+        }
         EofTrackingStream stream = this.current;
         this.current = null;
         if (stream != null)
