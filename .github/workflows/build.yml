@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # gradle.properties 里带有本机代理配置，CI 上必须移除，否则所有依赖解析都会走 127.0.0.1:7890
+      - name: Strip local proxy settings
+        run: sed -i '/^systemProp\.\(http\|https\)\.proxy/d' gradle.properties
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx4G -XX:MaxMetaspaceSize=1G -Dfile.encoding=UTF-8"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: create-stationbroadcast
+          path: build/libs/*.jar
+          if-no-files-found: error

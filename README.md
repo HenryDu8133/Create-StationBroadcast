@@ -276,6 +276,6 @@ src/main/resources/
 
 ## 许可证
 
-All Rights Reserved。详见仓库中的许可证说明。
+本项目以 [MIT License](LICENSE) 开源，允许自由使用、修改与再分发，但需保留原始版权与许可声明。
 
 仓库：<https://github.com/HenryDu8133/Create-StationBroadcast>
