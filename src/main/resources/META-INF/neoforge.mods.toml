@@ -33,7 +33,7 @@ description='''A StationBroadcast System for FSE Minecraft Server.'''
     modId="create"
     type="required"
 
-    versionRange="[6.0.10,)"
+    versionRange="${create_version_range}"
     ordering="AFTER"
     side="BOTH"
 
