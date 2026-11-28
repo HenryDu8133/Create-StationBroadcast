@@ -240,7 +240,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-产物位于 `build/libs/create_stationbroadcast-2.3.2.jar`。开发环境可直接运行：
+产物位于 `build/libs/create_stationbroadcast-neoforge-1.21.1-<版本>.jar`。开发环境可直接运行：
 
 ```bash
 gradlew.bat runClient
@@ -266,16 +266,6 @@ src/main/resources/
 
 ***
 
-## 已知限制
-
-- 依赖 CRN 的时刻表数据；未安装 CRN 时依赖时刻表的播报（进站 ETA、关门倒计时等）会退化为距离/速度判断或跳过。
-- 信号等待类播报因上游 API 变更暂时停用，保留配置项。
-- 音频需自行准备并遵守相应版权；模组不内置任何语音素材。
-
-***
-
 ## 许可证
 
-本项目以 [MIT License](LICENSE) 开源，允许自由使用、修改与再分发，但需保留原始版权与许可声明。
-
-仓库：<https://github.com/HenryDu8133/Create-StationBroadcast>
+本项目以 [MIT License](LICENSE) 开源，允许自由使用、修改与再分发，但需保留原始版权与许可声明

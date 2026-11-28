@@ -1,7 +1,20 @@
-name: Build
+name: Build & Release
 
 on:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: '版本号递增方式'
+        type: choice
+        options: [ none, patch, minor, major ]
+        default: patch
+      release:
+        description: '构建成功后创建 GitHub Release（含打标签与推送版本提交）'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -28,19 +41,38 @@ jobs:
 
       # NeoGradle 反编译/重编译 Minecraft 的产物在 build/neoForm，执行历史在 .gradle。
       # 两者一起缓存才能真正跳过这部分（冷缓存时要额外花几分钟）。
+      # key 不要包含 gradle.properties：它每次发版都会被改版本号，会把缓存冲掉。
       - name: Restore NeoForm cache
         uses: actions/cache@v4
         with:
           path: |
             build/neoForm
             .gradle
-          key: neoform-${{ runner.os }}-jdk21-${{ hashFiles('gradle.properties', 'build.gradle', 'settings.gradle') }}
+          key: neoform-${{ runner.os }}-jdk21-${{ hashFiles('build.gradle', 'settings.gradle') }}
           restore-keys: |
             neoform-${{ runner.os }}-jdk21-
 
       # gradle.properties 里带有本机代理配置，CI 上必须移除，否则依赖解析会走 127.0.0.1:7890
       - name: Strip local proxy settings
         run: sed -i '/^systemProp\.\(http\|https\)\.proxy/d' gradle.properties
+
+      - name: Bump version
+        id: version
+        run: |
+          current=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          IFS=. read -r major minor patch <<< "$current"
+          case "${{ inputs.bump }}" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+            none) ;;
+          esac
+          new="$major.$minor.$patch"
+          if [ "$new" != "$current" ]; then
+            sed -i "s/^mod_version=.*/mod_version=$new/" gradle.properties
+          fi
+          echo "version=$new" >> "$GITHUB_OUTPUT"
+          echo "版本号：$current -> $new"
 
       # -x check：仓库没有单元测试，跳过 check 直接打包
       - name: Build
@@ -52,7 +84,32 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: create-stationbroadcast
+          name: create_stationbroadcast-neoforge-1.21.1-${{ steps.version.outputs.version }}
           path: build/libs/*.jar
           if-no-files-found: error
           compression-level: 0
+
+      - name: Commit version bump
+        if: inputs.bump != 'none' && inputs.release
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle.properties
+          git commit -m "chore(release): v${{ steps.version.outputs.version }}"
+          git push
+
+      - name: Create GitHub Release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v${{ steps.version.outputs.version }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "标签 $tag 已存在，改用 build-$tag-$(date +%Y%m%d%H%M%S)"
+            tag="build-$tag-$(date +%Y%m%d%H%M%S)"
+          fi
+          gh release create "$tag" \
+            "build/libs/create_stationbroadcast-neoforge-1.21.1-${{ steps.version.outputs.version }}.jar" \
+            --title "v${{ steps.version.outputs.version }}" \
+            --generate-notes \
+            --target "$(git rev-parse HEAD)"

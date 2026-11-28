@@ -39,7 +39,8 @@ configurations.all {
 }
 
 base {
-    archivesName = mod_id
+    // 产物文件名形如 create_stationbroadcast-neoforge-1.21.1-2.3.2.jar
+    archivesName = "${mod_id}-neoforge-${minecraft_version}"
 }
 
 
