@@ -2,19 +2,19 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    " C ",
-    "TNC",
-    " C "
+    " I ",
+    "INI",
+    " T "
   ],
   "key": {
-    "C": {
-      "tag": "c:ingots/copper"
-    },
-    "T": {
-      "item": "create:electron_tube"
+    "I": {
+      "item": "minecraft:iron_ingot"
     },
     "N": {
       "item": "minecraft:note_block"
+    },
+    "T": {
+      "item": "minecraft:redstone_torch"
     }
   },
   "result": {

@@ -4,11 +4,11 @@
   "pattern": [
     "IRI",
     " N ",
-    " B "
+    " T "
   ],
   "key": {
     "I": {
-      "tag": "c:ingots/iron"
+      "item": "minecraft:iron_ingot"
     },
     "R": {
       "item": "minecraft:redstone"
@@ -16,8 +16,8 @@
     "N": {
       "item": "minecraft:note_block"
     },
-    "B": {
-      "item": "create:brass_casing"
+    "T": {
+      "item": "minecraft:redstone_torch"
     }
   },
   "result": {

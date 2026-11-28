@@ -2,25 +2,19 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "IEI",
-    "BNB",
-    " R "
+    "IRI",
+    "RNR",
+    " I "
   ],
   "key": {
     "I": {
-      "tag": "c:ingots/iron"
-    },
-    "E": {
-      "item": "create:electron_tube"
-    },
-    "B": {
-      "item": "create:brass_casing"
-    },
-    "N": {
-      "item": "minecraft:note_block"
+      "item": "minecraft:iron_ingot"
     },
     "R": {
       "item": "minecraft:redstone"
+    },
+    "N": {
+      "item": "minecraft:note_block"
     }
   },
   "result": {
