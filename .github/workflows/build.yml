@@ -12,6 +12,11 @@ on:
         description: '构建成功后创建 GitHub Release（含打标签与推送版本提交）'
         type: boolean
         default: true
+      notes:
+        description: 'Release 说明（可留空：优先用 docs/release-notes/v<版本>.md，否则按提交自动生成）'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -102,14 +107,29 @@ jobs:
         if: inputs.release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES_INPUT: ${{ inputs.notes }}
         run: |
-          tag="v${{ steps.version.outputs.version }}"
+          version="${{ steps.version.outputs.version }}"
+          tag="v$version"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
             echo "标签 $tag 已存在，改用 build-$tag-$(date +%Y%m%d%H%M%S)"
             tag="build-$tag-$(date +%Y%m%d%H%M%S)"
           fi
+
+          # 说明优先级：docs/release-notes/v<版本>.md > 手动填写的 notes > 按提交自动生成
+          notes_args=()
+          notes_file="docs/release-notes/v$version.md"
+          if [ -f "$notes_file" ]; then
+            echo "使用 $notes_file 作为 Release 说明"
+            notes_args+=(--notes-file "$notes_file")
+          elif [ -n "$NOTES_INPUT" ]; then
+            notes_args+=(--notes "$NOTES_INPUT")
+          else
+            notes_args+=(--generate-notes)
+          fi
+
           gh release create "$tag" \
-            "build/libs/create_stationbroadcast-neoforge-1.21.1-${{ steps.version.outputs.version }}.jar" \
-            --title "v${{ steps.version.outputs.version }}" \
-            --generate-notes \
-            --target "$(git rev-parse HEAD)"
+            "build/libs/create_stationbroadcast-neoforge-1.21.1-$version.jar" \
+            --title "v$version" \
+            --target "$(git rev-parse HEAD)" \
+            "${notes_args[@]}"
