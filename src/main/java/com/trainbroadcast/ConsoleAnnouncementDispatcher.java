@@ -241,25 +241,29 @@ public final class ConsoleAnnouncementDispatcher {
                 baseVolume * speaker.getVolume(), priority);
         }
 
-        // 按音箱下发：每只音箱对它覆盖范围内的玩家各开一个定位声源，
-        // 玩家在重叠区域能同时听到多只音箱（与参考模组的多声源模型一致）。
+        // 按音箱下发：每只音箱对它覆盖范围内的玩家各开一个定位声源。
+        // 覆盖区域重叠（相距不超过合并距离）的音箱会被合并，只从其中一只出声。
         java.util.Set<java.util.UUID> listeners = new java.util.HashSet<>();
-        for (SpeakerBlockEntity speaker : speakers) {
-            if (!(speaker.getLevel() instanceof ServerLevel speakerLevel))
-                continue;
-            BlockPos pos = speaker.getBlockPos();
-            float volume = baseVolume * speaker.getVolume();
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (player.level() != speakerLevel)
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            List<SpeakerBlockEntity> audible = new ArrayList<>();
+            for (SpeakerBlockEntity speaker : speakers) {
+                if (speaker.getLevel() != player.level())
                     continue;
                 if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
                     continue;
+                audible.add(speaker);
+            }
+            if (audible.isEmpty())
+                continue;
+            for (SpeakerBlockEntity speaker : SpeakerZones.representatives(player, audible, java.util.Set.of())) {
+                BlockPos pos = speaker.getBlockPos();
+                float volume = baseVolume * speaker.getVolume();
                 PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                     session, tokens, title, stations.get(0), volume,
                     TrainBroadcastConfig.PITCH.get().floatValue(), priority,
                     true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources, pos));
-                listeners.add(player.getUUID());
             }
+            listeners.add(player.getUUID());
         }
 
         String summary = title + "（" + speakers.size() + " 个音箱 / " + listeners.size() + " 位听众）";

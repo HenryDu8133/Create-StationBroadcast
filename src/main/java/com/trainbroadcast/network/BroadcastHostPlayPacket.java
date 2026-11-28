@@ -194,24 +194,30 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 baseVolume * speaker.getVolume(), effectivePriority);
         }
 
-        // 按音箱下发：每只音箱对它覆盖范围内的玩家各开一个定位声源
+        // 按音箱下发：每只音箱对它覆盖范围内的玩家各开一个定位声源。
+        // 覆盖区域重叠（相距不超过合并距离）的音箱会被合并，只从其中一只出声。
         java.util.Set<java.util.UUID> listeners = new java.util.HashSet<>();
-        for (SpeakerBlockEntity speaker : speakers) {
-            if (!(speaker.getLevel() instanceof net.minecraft.server.level.ServerLevel speakerLevel))
-                continue;
-            BlockPos pos = speaker.getBlockPos();
-            float volume = baseVolume * speaker.getVolume();
-            for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
-                if (player.level() != speakerLevel)
+        for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
+            List<SpeakerBlockEntity> audible = new ArrayList<>();
+            for (SpeakerBlockEntity speaker : speakers) {
+                if (speaker.getLevel() != player.level())
                     continue;
                 if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
                     continue;
+                audible.add(speaker);
+            }
+            if (audible.isEmpty())
+                continue;
+            for (SpeakerBlockEntity speaker : com.trainbroadcast.SpeakerZones.representatives(
+                    player, audible, java.util.Set.of())) {
+                BlockPos pos = speaker.getBlockPos();
+                float volume = baseVolume * speaker.getVolume();
                 PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                     session, tokens, title, stations.get(0), volume,
                     TrainBroadcastConfig.PITCH.get().floatValue(), effectivePriority,
                     true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources, pos));
-                listeners.add(player.getUUID());
             }
+            listeners.add(player.getUUID());
         }
 
         LOGGER.debug("TrainBroadcast host preview session={} stations={} token={} priority={} speakers={} listeners={}",

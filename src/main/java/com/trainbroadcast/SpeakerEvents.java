@@ -19,9 +19,11 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -66,11 +68,10 @@ public class SpeakerEvents {
                 continue;
             Map<BlockPos, Listening> tracked = PLAYER_SOURCES.get(player.getUUID());
             Listening listening = tracked == null ? null : tracked.get(pos);
-            boolean inRange = speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) > 0.0F;
-            if (!inRange && listening == null)
+            // 只有真正在听这只音箱的玩家才需要同步音量（重叠区域合并后可能已换用别的音箱）
+            if (listening == null || listening.session != session)
                 continue;
-            if (listening != null && listening.session == session)
-                listening.lastVolume = activeVolume;
+            listening.lastVolume = activeVolume;
             PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(session, pos, activeVolume));
         }
     }
@@ -92,14 +93,24 @@ public class SpeakerEvents {
 
         Map<BlockPos, Listening> tracked =
             PLAYER_SOURCES.computeIfAbsent(player.getUUID(), key -> new HashMap<>());
-        Set<BlockPos> seen = new HashSet<>();
 
+        List<SpeakerBlockEntity> audible = new ArrayList<>();
+        Set<BlockPos> keep = new HashSet<>();
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(player.serverLevel())) {
             if (speaker.isMuted())
                 continue;
             if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
                 continue;
+            audible.add(speaker);
+            // 已经在收听这只音箱、且还是同一场播报：合并时优先保留，避免边界处反复重开音频
+            Listening known = tracked.get(speaker.getBlockPos());
+            if (known != null && known.session == speaker.getActiveSession())
+                keep.add(speaker.getBlockPos());
+        }
 
+        // 重叠区域的音箱合并成一只出声，避免同一份音频从多只音箱叠出
+        Set<BlockPos> seen = new HashSet<>();
+        for (SpeakerBlockEntity speaker : SpeakerZones.representatives(player, audible, keep)) {
             BlockPos pos = speaker.getBlockPos();
             long session = speaker.getActiveSession();
             float volume = speaker.getActiveVolume();
