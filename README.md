@@ -1,4 +1,4 @@
-# Create:StationBroadcast 车站广播系统
+# Create: StationBroadcast 车站广播系统
 
 *vibe-coding
 
@@ -7,9 +7,21 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 摆放在世界里的音箱播放由「音频 token」拼装而成的播报；同时提供广播主机与控制台，用于手动
 广播、文本转语音、空闲自动播放和音箱管理。
 
+![Create: StationBroadcast](docs/images/banner.png)
+
+- 显示名称：`Create: StationBroadcast`
 - 模组 ID：`trainbroadcast`
+- 作者：`Henry_Du`
 - 版本：`0.2.1`
 - 运行环境：NeoForge 21.1.219+ / Minecraft 1.21.1 / Java 21
+
+***
+
+## 演示视频
+
+[![点击观看演示视频](docs/images/demo.gif)](docs/media/demo.mp4)
+
+- [▶ 观看完整演示视频（MP4，约 3 分 30 秒）](docs/media/demo.mp4)
 
 ***
 
@@ -66,6 +78,10 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 - 整场播报的所有片段在客户端拼成一条连续 PCM 流交给声音引擎，段间无停顿
 - 走进/走出音箱范围只移动声源与静音，不重播；中途进入的玩家按服务端进度接上
 - 服务器没有音频文件也能播：服务端只下发 token 与远端 URL
+
+![音频链路](docs/images/audio-flow.png)
+
+![核心功能](docs/images/features.png)
 
 ***
 

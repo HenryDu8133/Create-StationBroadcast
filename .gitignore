@@ -71,3 +71,6 @@ station_broadcast.lua
 /red.png
 /speaker_front.png
 /gen_textures.py
+
+# 原始录屏（体积过大，README 使用 docs/media/demo.mp4）
+/*.mov
