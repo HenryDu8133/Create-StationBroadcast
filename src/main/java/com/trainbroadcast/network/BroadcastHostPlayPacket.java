@@ -159,6 +159,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         if (!promptToken.isEmpty())
             tokens.add(promptToken);
         tokens.add(audioToken);
+        // 对齐到音频索引里的实际文件名
+        tokens = RemoteAudioIndexManager.canonicalTokens(tokens);
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));

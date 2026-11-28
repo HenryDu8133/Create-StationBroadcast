@@ -51,6 +51,8 @@ public final class ConsoleAnnouncementDispatcher {
                            int priority, boolean includeHall) {
         if (operator == null || tokens == null || tokens.isEmpty() || stations.isEmpty())
             return 0;
+        // 对齐到音频索引里的实际文件名（车次名带空格/引号等也能命中）
+        tokens = RemoteAudioIndexManager.canonicalTokens(tokens);
 
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
@@ -166,6 +168,7 @@ public final class ConsoleAnnouncementDispatcher {
         if (server == null || stations == null || stations.isEmpty()
                 || tokens == null || tokens.isEmpty())
             return DispatchResult.NONE;
+        tokens = RemoteAudioIndexManager.canonicalTokens(tokens);
 
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->

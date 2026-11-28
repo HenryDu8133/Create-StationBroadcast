@@ -121,6 +121,33 @@ public final class RemoteAudioIndexManager {
         return Map.copyOf(result);
     }
 
+    /**
+     * 把模板生成的 token 换成音频索引里的实际文件名（模糊匹配命中时）。
+     *
+     * <p>这样客户端后续的本地查找、缓存命名、直连 URL 兜底都用正确名字，
+     * 不会因为车次名带空格/引号而一直播不出来。
+     */
+    public static List<String> canonicalTokens(List<String> tokens) {
+        if (tokens == null || tokens.isEmpty())
+            return tokens;
+        Cache snapshot = cache;
+        List<String> out = new ArrayList<>(tokens.size());
+        for (String token : tokens) {
+            if (token == null || token.isBlank()) {
+                out.add(token);
+                continue;
+            }
+            AudioFile exact = findFile(snapshot, token);
+            if (exact != null) {
+                out.add(exact.token());
+                continue;
+            }
+            AudioFile loose = findLooseFile(snapshot, token);
+            out.add(loose != null ? loose.token() : token);
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------
     // 模糊匹配：车次名/站名带空格、全角、括号等特殊字符时，音频文件名通常已被清洗过
     // ------------------------------------------------------------------
@@ -138,6 +165,9 @@ public final class RemoteAudioIndexManager {
     private static final Pattern ILLEGAL_CHARS =
         Pattern.compile("[^\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}A-Za-z0-9\\-_]");
     private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u3000]+");
+    /** 开头的车次号（1210-Q1L奔腾 → 1210；GMN-350 → GMN-350）。 */
+    private static final Pattern LEADING_CODE =
+        Pattern.compile("(?i)^[a-z]{0,4}[-_]?\\d{1,6}");
 
     /** 精确匹配失败时按常见清洗规则生成候选，逐个尝试。 */
     private static AudioFile findLooseFile(Cache snapshot, String token) {
@@ -168,9 +198,11 @@ public final class RemoteAudioIndexManager {
             if (plain.matches())
                 addVariant(out, prefix, plain.group(1) + "-" + plain.group(2));
             addVariant(out, prefix, half.replace("-", "").replace("_", ""));
+            addLeadingCodeVariants(out, prefix, half);
             return out;
         }
 
+        addVariant(out, prefix, half);
         String noSpace = WHITESPACE.matcher(half).replaceAll("");
         addVariant(out, prefix, noSpace);
         addVariant(out, prefix, WHITESPACE.matcher(half).replaceAll("-"));
@@ -178,6 +210,8 @@ public final class RemoteAudioIndexManager {
         String stripped = ILLEGAL_CHARS.matcher(half).replaceAll("");
         addVariant(out, prefix, stripped);
         addVariant(out, prefix, stripped.replaceAll("[-_]+", ""));
+        // 有些音频库会保留显示名里的空格（ja-1210 Q1L奔腾）
+        addVariant(out, prefix, stripped.replace('-', ' '));
 
         Matcher code = TRAIN_CODE.matcher(noSpace);
         if (code.find()) {
@@ -186,7 +220,55 @@ public final class RemoteAudioIndexManager {
             if (!digits.isEmpty() && !digits.equals(code.group()))
                 addVariant(out, prefix, digits);
         }
+        addLeadingCodeVariants(out, prefix, noSpace);
         return out;
+    }
+
+    /**
+     * 车次显示名常带附加说明（{@code 1210-Q1L奔腾}），而音频库通常只按车次号命名
+     * （{@code ja-1210}）。这里补一个“开头车次号”的候选。
+     */
+    private static void addLeadingCodeVariants(List<String> out, String prefix, String body) {
+        if (body == null || body.isBlank())
+            return;
+        Matcher lead = LEADING_CODE.matcher(body);
+        if (!lead.find())
+            return;
+        String code = lead.group();
+        if (code.length() >= body.length())
+            return;
+        addVariant(out, prefix, code);
+        String digits = code.replaceAll("\\D+", "");
+        if (!digits.isEmpty() && !digits.equals(code))
+            addVariant(out, prefix, digits);
+    }
+
+    /**
+     * 索引里与给定 token 相近的已存在音频（用于诊断“车次音频为何没匹配上”）。
+     * 只按前缀扫一遍，缺失日志触发时才调用。
+     */
+    public static List<String> similarTokens(String token, int limit) {
+        List<String> result = new ArrayList<>();
+        if (token == null || token.isBlank() || limit <= 0)
+            return result;
+        String key = token.trim().toLowerCase(Locale.ROOT);
+        int dash = key.indexOf('-');
+        String prefix = dash > 0 ? key.substring(0, dash + 1) : "";
+        String body = dash > 0 ? key.substring(dash + 1) : key;
+        Matcher lead = LEADING_CODE.matcher(body);
+        String probe = prefix + (lead.find() ? lead.group() : body);
+        for (AudioFile file : cache.files().values()) {
+            String name = file.token();
+            if (name == null)
+                continue;
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (lower.startsWith(probe)) {
+                result.add(name);
+                if (result.size() >= limit)
+                    break;
+            }
+        }
+        return result;
     }
 
     private static void addVariant(List<String> out, String prefix, String body) {

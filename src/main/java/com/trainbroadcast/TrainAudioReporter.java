@@ -157,9 +157,11 @@ public final class TrainAudioReporter {
                 JsonObject row = element.getAsJsonObject();
                 String trainName = stringValue(row, "trainName");
                 String trainNo = stringValue(row, "trainNo");
-                String canonical = !trainNo.isBlank() ? trainNo : stripLangPrefix(tokenValue(row, "tokens"));
-                if (canonical.isBlank())
-                    canonical = trainName;
+                // 优先用服务端实际生成的 token 反推（那是音频文件名本身）；
+                // 其次才用 trainNo / trainName。
+                String fromToken = stripLangPrefix(tokenValue(row, "tokens"));
+                String canonical = !fromToken.isBlank() ? fromToken
+                    : !trainNo.isBlank() ? trainNo : trainName;
                 if (canonical.isBlank())
                     continue;
                 TrainNameTokens.register(trainName, canonical);

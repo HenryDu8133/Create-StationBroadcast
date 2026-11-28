@@ -518,19 +518,23 @@ public class AnnouncementDetector implements RailwayBackendListener {
             tokens = TemplateManager.INSTANCE.buildTokens(stationName, type, withAudioCodes(ctx));
         }
         if (tokens == null || tokens.isEmpty()) return;
+        // 对齐到音频索引里的实际文件名（车次名带空格/引号等也能命中）
+        tokens = RemoteAudioIndexManager.canonicalTokens(tokens);
 
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
-        // 缺少音频的 token 会被客户端静默跳过；日志里点名，方便确认是不是车次名对不上
+        // 缺少音频的 token 会被客户端静默跳过；日志里点名并列出索引里的相近音频，
+        // 方便确认到底是“车次名对不上”还是“音频库确实没有”。
         if (audioSources.size() < tokens.size()) {
-            List<String> missing = new ArrayList<>();
-            for (String token : tokens)
-                if (!audioSources.containsKey(token))
-                    missing.add(token);
-            LOGGER.info("TrainBroadcast 缺少音频 {} @ {} 车次={} 缺失tokens={}",
-                type.displayName(), stationName,
-                ctx.has("train_name_raw") ? ctx.get("train_name_raw") : ctx.get("train_name"), missing);
+            java.util.Set<String> missing = new java.util.LinkedHashSet<>(tokens);
+            missing.removeAll(audioSources.keySet());
+            String rawTrain = ctx.has("train_name_raw") ? ctx.get("train_name_raw") : ctx.get("train_name");
+            for (String token : missing) {
+                LOGGER.info("TrainBroadcast 缺少音频 {} @ {} 车次={} token={} 相近音频={}",
+                    type.displayName(), stationName, rawTrain, token,
+                    RemoteAudioIndexManager.similarTokens(token, 8));
+            }
         }
 
         long startMs = System.currentTimeMillis();

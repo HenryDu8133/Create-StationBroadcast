@@ -251,7 +251,13 @@ public final class AnnouncementSequencer {
             int start = 0;
             while (start < this.tokens.size()) {
                 float d = this.durations[start];
-                if (d <= 0.0F || remaining < d) break;
+                if (d <= 0.0F) {
+                    // 时长还没探测出来（后台探测中）：无法精确对齐，
+                    // 从该 token 开头播，避免把这一段截掉一截。
+                    remaining = 0.0F;
+                    break;
+                }
+                if (remaining < d) break;
                 remaining -= d;
                 start++;
             }
