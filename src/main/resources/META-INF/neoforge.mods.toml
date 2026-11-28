@@ -1,8 +1,10 @@
-# This is an example neoforge.mods.toml file. It contains the data relating to the loading mods.
+# =============================================================================
+# NeoForge 模组元数据
+# ${...} 占位符由 build.gradle 的 processResources 在构建时展开，
+# 实际取值见 gradle.properties 的「Mod 元数据」一节。
+# =============================================================================
 modLoader="javafml"
-
 loaderVersion="${loader_version_range}"
-
 license="${mod_license}"
 
 [[mods]]
@@ -12,6 +14,10 @@ displayName="${mod_name}"
 authors="${mod_authors}"
 logoFile="icon.png"
 description='''${mod_description}'''
+
+# ========== 依赖 ==========
+# 直接用到了 Create 的列车 / 车站 / 时刻表 API，所以必须是硬依赖；
+# ordering="AFTER" 让 Create 先完成注册，我们再读取它的列车数据。
 
 [[dependencies.${mod_id}]]
     modId="neoforge"
@@ -30,6 +36,8 @@ description='''${mod_description}'''
 [[dependencies.${mod_id}]]
     modId="create"
     type="required"
-    versionRange="[6.0.10]"
-    ordering="NONE"
+    # 只锁 6.x 大版本：6.0.x 的小版本之间向下兼容。
+    # 原来的 "[6.0.10]" 是精确匹配，6.0.11+ 的玩家会直接被判定为版本不符而进不了游戏。
+    versionRange="[6.0.10,)"
+    ordering="AFTER"
     side="BOTH"
