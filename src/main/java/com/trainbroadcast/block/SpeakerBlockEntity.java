@@ -2,6 +2,7 @@ package com.trainbroadcast.block;
 
 import com.trainbroadcast.DeferredAnnouncements;
 import com.trainbroadcast.ModBlocks;
+import com.trainbroadcast.SpeakerEvents;
 import com.trainbroadcast.SpeakerRegistry;
 import com.trainbroadcast.TrainBroadcastConfig;
 
@@ -50,6 +51,10 @@ public class SpeakerBlockEntity extends BlockEntity {
     private int activePriority;
     /** 兜底上限：即使客户端没有上报结束，也不会永远显示为播放中。 */
     private static final long ACTIVE_SAFETY_MS = 10 * 60 * 1000L;
+    /** 估算时长到达前多久开始续期（提前续期，避免过期瞬间被判为“已结束”）。 */
+    private static final long ACTIVE_RENEW_LEAD_MS = 15_000L;
+    /** 每次按“仍在收听”续期延长的时间。 */
+    private static final long ACTIVE_RENEW_WINDOW_MS = 60_000L;
 
     public SpeakerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.SPEAKER_BE.get(), pos, state);
@@ -168,13 +173,36 @@ public class SpeakerBlockEntity extends BlockEntity {
             DeferredAnnouncements.adopt(this);
         }
         // 客户端没有上报结束时的兜底：到期立即清理，避免“正在播放”索引长期挂着死条目。
-        if (activeSession != -1 && System.currentTimeMillis() >= activeExpireMs)
-            clearActivePlayback();
+        refreshActiveWindow();
         if (playingTicks <= 0)
             return;
         playingTicks--;
         if (playingTicks == 0 && getBlockState().getValue(SpeakerBlock.ENABLED))
             level.setBlock(worldPosition, getBlockState().setValue(SpeakerBlock.ENABLED, false), 3);
+    }
+
+    /**
+     * 估算时长只是兜底，不是播放截止时间。
+     *
+     * <p>只要还有客户端在跟播这场播报（长录音、整段 preset、音乐等都比估算长得多），
+     * 就在到期前续期；客户端真正播完后会主动上报结束，届时立即清理。
+     * 提前续期而不是过期后补救，是为了避免过期的那一瞬被收听检测判定为“已结束”，
+     * 从而下发音量 0 把还在播的音频掐断。
+     */
+    private void refreshActiveWindow() {
+        if (activeSession == -1)
+            return;
+        long now = System.currentTimeMillis();
+        long hardLimit = playbackStartTime + ACTIVE_SAFETY_MS;
+        if (now >= hardLimit) {
+            clearActivePlayback();
+            return;
+        }
+        if (activeExpireMs - now > ACTIVE_RENEW_LEAD_MS)
+            return;
+        if (!SpeakerEvents.anyTracking(activeSession))
+            return;
+        activeExpireMs = Math.min(hardLimit, now + ACTIVE_RENEW_WINDOW_MS);
     }
 
     /**

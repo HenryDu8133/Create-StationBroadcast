@@ -54,6 +54,12 @@ public class AnnouncementDetector implements RailwayBackendListener {
 
     /** Upper bound (ticks) assumed for one clip when the server cannot probe its real length. */
     private static final long ASSUMED_CLIP_TICKS = 15L * 20L;
+    /** 估算时长到点后，仍有客户端在跟播时每次续期延长的时间。 */
+    private static final long BROADCAST_RENEW_WINDOW_MS = 60_000L;
+    /** 续期硬上限：再长也不会把“正在播放”状态无限挂下去。 */
+    private static final long BROADCAST_HARD_LIMIT_MS = 10 * 60 * 1000L;
+    /** 估算时长到期前多久开始续期。 */
+    private static final long BROADCAST_RENEW_LEAD_MS = 15_000L;
     /** Monotonic broadcast id shared by every packet of one announcement. */
     private static final AtomicLong NEXT_SESSION = new AtomicLong(1L);
     /** 有发车倒计时时，提前多少 tick（1 tick = 1/20 秒）播关门提示。13 秒 = 260 tick。 */
@@ -637,6 +643,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         Iterator<Map.Entry<Long, ActiveBroadcast>> it = broadcasts.entrySet().iterator();
         while (it.hasNext()) {
             ActiveBroadcast broadcast = it.next().getValue();
+            broadcast.refresh(now);
             if (broadcast.expired(now)) {
                 it.remove();
                 for (SpeakerBlockEntity speaker : broadcast.speakers) {
@@ -658,7 +665,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         /** Speakers relaying this announcement; empty means the global fallback. */
         final List<SpeakerBlockEntity> speakers;
         final long startMs;
-        final long maxMs;
+        long maxMs;
 
         ActiveBroadcast(long session, List<String> tokens, Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch,
                         List<SpeakerBlockEntity> speakers, long startMs, long maxMs) {
@@ -670,6 +677,21 @@ public class AnnouncementDetector implements RailwayBackendListener {
             this.speakers = speakers;
             this.startMs = startMs;
             this.maxMs = maxMs;
+        }
+
+        /**
+         * 估算时长只是兜底：只要还有客户端在跟播（长录音/整段 preset/音乐都比估算长），
+         * 就在到期前续期，避免把还在播的音频提前清掉。
+         */
+        void refresh(long now) {
+            long elapsed = now - this.startMs;
+            if (elapsed >= BROADCAST_HARD_LIMIT_MS)
+                return;
+            if (this.maxMs - elapsed > BROADCAST_RENEW_LEAD_MS)
+                return;
+            if (!SpeakerEvents.anyTracking(this.session))
+                return;
+            this.maxMs = Math.min(BROADCAST_HARD_LIMIT_MS, elapsed + BROADCAST_RENEW_WINDOW_MS);
         }
 
         boolean expired(long now) {
