@@ -52,6 +52,8 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 - 内置音频库面板、模板编辑器、列车状态与广播日志
 - 面板指示灯随本主机管辖区内的音箱播放状态自动点亮
 
+<img src="docs/images/broadcast-host.png" width="480" alt="广播主机">
+
 ### 广播控制台（Broadcast Console）
 
 - 监控本站列车列表（车次、状态、ETA、晚点、站台、时刻）
