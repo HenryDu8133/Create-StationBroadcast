@@ -1,4 +1,6 @@
-# Train Broadcast（列车广播系统）
+# Create:StationBroadcast 车站广播系统
+
+*vibe-coding
 
 面向 Minecraft **NeoForge 1.21.1** 与 **Create 6** 的车站/列车广播模组。它监听 Create 列车与
 Create Railways Navigator（CRN）的运行状态，在进站、到站、发车、关门、晚点等时机，通过
@@ -9,7 +11,7 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 - 版本：`0.2.1`
 - 运行环境：NeoForge 21.1.219+ / Minecraft 1.21.1 / Java 21
 
----
+***
 
 ## 功能概览
 
@@ -17,24 +19,24 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 
 服务端每 2 tick 扫描一次 Create 列车，结合 CRN 的时刻表、到站 ETA、发车倒计时与运行状态触发播报：
 
-| 类型 | 说明 |
-| --- | --- |
-| 进站预告 | 按 CRN 预计到站秒数触发，可回退到剩余距离判断 |
-| 到站 / 终到 | 到站时记录状态并驱动后续发车与关门逻辑 |
-| 发车 | 列车离站时播报下一站 |
-| 关门提示 | 优先按时刻表发车倒计时播报，其次按列车起步速度兜底 |
-| 晚点信息 | 与 CRN 延误联动，带防刷屏冷却 |
-| 信号等待 / 时刻表等待 / 时刻表完成 | 运行状态类播报 |
-| 运行状态 | 失去路径 / 恢复运行 |
-| 线路受阻 / 脱轨告警 | 异常状态提示 |
-| 其他 | 观测点、途经点等扩展类型 |
+| 类型                   | 说明                        |
+| -------------------- | ------------------------- |
+| 进站预告                 | 按 CRN 预计到站秒数触发，可回退到剩余距离判断 |
+| 到站 / 终到              | 到站时记录状态并驱动后续发车与关门逻辑       |
+| 发车                   | 列车离站时播报下一站                |
+| 关门提示                 | 优先按时刻表发车倒计时播报，其次按列车起步速度兜底 |
+| 晚点信息                 | 与 CRN 延误联动，带防刷屏冷却         |
+| 信号等待 / 时刻表等待 / 时刻表完成 | 运行状态类播报                   |
+| 运行状态                 | 失去路径 / 恢复运行               |
+| 线路受阻 / 脱轨告警          | 异常状态提示                    |
+| 其他                   | 观测点、途经点等扩展类型              |
 
 播报优先级：自动播报 `1~3`，手动广播在基数 `100` 之上叠加档位，因此手动广播永远可以打断自动播报。
 
 ### 广播主机（Broadcast Host）
 
 - 绑定站点编号（如 `CK`、`CK-01`），按编号自动关联 Create 车站
-- 音箱绑定、总输出推子（0~2）、预设音频、站点音频映射
+- 音箱绑定、总输出推子（0\~2）、预设音频、站点音频映射
 - 内置音频库面板、模板编辑器、列车状态与广播日志
 - 面板指示灯随本主机管辖区内的音箱播放状态自动点亮
 
@@ -65,21 +67,21 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 - 走进/走出音箱范围只移动声源与静音，不重播；中途进入的玩家按服务端进度接上
 - 服务器没有音频文件也能播：服务端只下发 token 与远端 URL
 
----
+***
 
 ## 环境要求
 
-| 依赖 | 版本 |
-| --- | --- |
-| Minecraft | 1.21.1 |
-| NeoForge | 21.1.219 及以上 |
-| Create | 6.0.10 及以上 |
+| 依赖                             | 版本                                  |
+| ------------------------------ | ----------------------------------- |
+| Minecraft                      | 1.21.1                              |
+| NeoForge                       | 21.1.219 及以上                        |
+| Create                         | 6.0.10 及以上                          |
 | Create Railways Navigator（CRN） | 1.21.1-beta-0.10.0-C6（必需，提供时刻表 API） |
-| Java | 21 |
+| Java                           | 21                                  |
 
 > 客户端与服务端都需要安装本模组；音频下载发生在客户端。
 
----
+***
 
 ## 快速上手
 
@@ -90,19 +92,19 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
    `config/trainbroadcast-common.toml` 的 `audioRepo` 段填写远端地址。没有远端也可以把音频直接放进
    `config/trainbroadcast/audio/` 下的分类目录。
 
----
+***
 
 ## 音频库约定
 
 ### token 命名
 
-| 前缀 / 名称 | 用途 |
-| --- | --- |
+| 前缀 / 名称                   | 用途       |
+| ------------------------- | -------- |
 | `ksts`、`fc1`、`doorwarn` 等 | 提示音 / 门铃 |
-| `ch-<站码或车次>` | 中文语音 |
-| `ja-<站码或车次>` | 日文语音 |
-| `music-*`、`bgm*`、`ost-*` | 背景音乐 |
-| 含 CJK 字符的 token | 车站名录音 |
+| `ch-<站码或车次>`              | 中文语音     |
+| `ja-<站码或车次>`              | 日文语音     |
+| `music-*`、`bgm*`、`ost-*`  | 背景音乐     |
+| 含 CJK 字符的 token           | 车站名录音    |
 
 ### 本地目录结构
 
@@ -118,17 +120,17 @@ HTTP 缓存位于 `config/trainbroadcast/cache/audio/<类别>/`，与远端目�
 
 模组可对接一套静态音频托管 / 管理服务（不配置时相关功能自动禁用）：
 
-| 接口 | 用途 |
-| --- | --- |
-| `GET /api/mod/audio-index` | 音频清单（token、URL、hash、分类、版本） |
-| `GET /api/mod/name-map` | 站点 / 线路中英文名称映射 |
-| `POST /api/mod/train-report` | 上报车次名，触发缺失车次语音生成 |
-| `POST /api/mod/tts` | 文本转语音 |
-| `POST /api/mod/station-report/batch`、`/api/mod/station-offline`、`/api/mod/event` | 站点心跳与事件上报（可选） |
+| 接口                                                                               | 用途                         |
+| -------------------------------------------------------------------------------- | -------------------------- |
+| `GET /api/mod/audio-index`                                                       | 音频清单（token、URL、hash、分类、版本） |
+| `GET /api/mod/name-map`                                                          | 站点 / 线路中英文名称映射             |
+| `POST /api/mod/train-report`                                                     | 上报车次名，触发缺失车次语音生成           |
+| `POST /api/mod/tts`                                                              | 文本转语音                      |
+| `POST /api/mod/station-report/batch`、`/api/mod/station-offline`、`/api/mod/event` | 站点心跳与事件上报（可选）              |
 
 如服务端要求鉴权，可设置环境变量 `MOD_API_TOKEN`。
 
----
+***
 
 ## 模板系统
 
@@ -150,25 +152,25 @@ HTTP 缓存位于 `config/trainbroadcast/cache/audio/<类别>/`，与远端目�
 可用占位符包括 `{train_name}`、`{current_station}`、`{next_station}`、`{terminal}`、`{line}`、
 `{platform}`、`{delay_minutes}`、`{delay_reason}` 等；渲染后为空的片段会被自动丢弃。
 
----
+***
 
 ## 配置文件与数据目录
 
-| 路径 | 说明 |
-| --- | --- |
-| `config/trainbroadcast-common.toml` | 探测阈值、音量、音高、音频仓库、事件开关等 |
-| `config/trainbroadcast/host_profiles.json` | 广播主机/控制台配置：站点、预设、音箱绑定、自动播放列表 |
-| `config/trainbroadcast/overrides.json` | 通过命令持久化的音频仓库设置 |
-| `config/trainbroadcast/stations/*.json` | 站点级模板与开关覆盖 |
-| `config/trainbroadcast/audio-index-cache.json` | 音频清单缓存 |
-| `config/trainbroadcast/name-map-cache.json` | 站名映射缓存 |
-| `config/trainbroadcast/list.txt`、`line.txt` | 站码 → 中文名、站码前缀 → 线路名 |
-| `config/trainbroadcast/cache/audio/` | 下载的音频缓存 |
+| 路径                                             | 说明                           |
+| ---------------------------------------------- | ---------------------------- |
+| `config/trainbroadcast-common.toml`            | 探测阈值、音量、音高、音频仓库、事件开关等        |
+| `config/trainbroadcast/host_profiles.json`     | 广播主机/控制台配置：站点、预设、音箱绑定、自动播放列表 |
+| `config/trainbroadcast/overrides.json`         | 通过命令持久化的音频仓库设置               |
+| `config/trainbroadcast/stations/*.json`        | 站点级模板与开关覆盖                   |
+| `config/trainbroadcast/audio-index-cache.json` | 音频清单缓存                       |
+| `config/trainbroadcast/name-map-cache.json`    | 站名映射缓存                       |
+| `config/trainbroadcast/list.txt`、`line.txt`    | 站码 → 中文名、站码前缀 → 线路名          |
+| `config/trainbroadcast/cache/audio/`           | 下载的音频缓存                      |
 
 主要配置段：`detection`（探测阈值与冷却）、`announcement`（语言、音量、音高）、`audioRepo`（远端音频）、
 `speaker`（指示灯时长）、`audio`（本地音频目录、线路名）、`events`（各播报类型总开关）。
 
----
+***
 
 ## 客户端命令
 
@@ -184,7 +186,7 @@ HTTP 缓存位于 `config/trainbroadcast/cache/audio/<类别>/`，与远端目�
 /trainbroadcast audio repo save <URL> [分支]   写入 overrides.json 永久保存
 ```
 
----
+***
 
 ## 多人游戏说明
 
@@ -195,7 +197,7 @@ HTTP 缓存位于 `config/trainbroadcast/cache/audio/<类别>/`，与远端目�
 - 站点心跳上报在服务端主线程收集数据、后台线程发送 HTTP，避免跨线程访问方块实体。
 - 服务器停止时会清空音箱、主机、控制台索引与收听状态，换存档不会残留旧状态。
 
----
+***
 
 ## 从源码构建
 
@@ -216,7 +218,7 @@ gradlew.bat runClient
 gradlew.bat runServer
 ```
 
----
+***
 
 ## 目录结构
 
@@ -233,7 +235,7 @@ src/main/resources/
 └── data/trainbroadcast/     战利品表、内置模板
 ```
 
----
+***
 
 ## 已知限制
 
@@ -241,7 +243,7 @@ src/main/resources/
 - 信号等待类播报因上游 API 变更暂时停用，保留配置项。
 - 音频需自行准备并遵守相应版权；模组不内置任何语音素材。
 
----
+***
 
 ## 许可证
 

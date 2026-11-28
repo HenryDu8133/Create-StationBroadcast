@@ -61,3 +61,13 @@ libs/crn.zip
 
 # Reference source copied in for comparison only
 station_broadcast.lua
+
+# 根目录建模 / 贴图散件（正式资源在 src/main/resources 下）
+/Speaker.bbmodel
+/Speaker-on.bbmodel
+/Speaker.json
+/Speaker-on.json
+/green.png
+/red.png
+/speaker_front.png
+/gen_textures.py
