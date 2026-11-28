@@ -6,6 +6,10 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 import javax.sound.sampled.AudioInputStream;
@@ -81,24 +85,35 @@ public class AudioManager {
         return "Voice";
     }
 
-    /** Unified token → Path index covering all three lookup layers. */
-    private static final Map<String, Path> TOKEN_INDEX = new HashMap<>();
+    /** Unified token → Path index covering all three lookup layers. 后台扫描，读侧只取快照。 */
+    private static volatile Map<String, Path> TOKEN_INDEX = Map.of();
     /** token → clip length in seconds, or -1 when it cannot be probed (e.g. Ogg). */
     private static final Map<String, Float> DURATION_CACHE = new HashMap<>();
+    /** 正在后台探测时长的 token，避免重复排队。 */
+    private static final Set<String> PROBING = ConcurrentHashMap.newKeySet();
 
+    /** 目录扫描/时长探测统一放到这条低优先级线程，客户端主线程只读快照。 */
+    private static final ExecutorService SCAN_WORKER = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TrainBroadcastAudioScan");
+        t.setDaemon(true);
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        return t;
+    });
+
+    private static final long RESCAN_INTERVAL_MS = 30_000L;
+    private static volatile boolean scanning;
     private static volatile long lastRescanMs;
 
     private AudioManager() {}
 
-    /** Rebuilds the token → file index across all three lookup layers. */
+    /** Rebuilds the token → file index across all three lookup layers (blocking; only for explicit reload). */
     public static synchronized void rescan() {
-        TOKEN_INDEX.clear();
-        DURATION_CACHE.clear();
-        Path root = Path.of(TrainBroadcastConfig.AUDIO_DIR.get());
+        Map<String, Path> index = new HashMap<>();
 
         // Layer 3 (lowest priority): pack defaults Music → Voice → Beep → Station
+        Path root = Path.of(TrainBroadcastConfig.AUDIO_DIR.get());
         if (Files.isDirectory(root)) {
-            for (String sub : CATEGORY_DIRS) scanDir(root.resolve(sub));
+            for (String sub : CATEGORY_DIRS) scanDir(root.resolve(sub), index);
         }
 
         // Layer 2: HTTP cache (downloaded files), organized by category just like
@@ -106,7 +121,7 @@ public class AudioManager {
         Path cacheRoot = Path.of(TrainBroadcastConfig.AUDIO_CACHE_DIR.get());
         if (Files.isDirectory(cacheRoot)) {
             try (Stream<Path> dirs = Files.list(cacheRoot)) {
-                dirs.filter(Files::isDirectory).forEach(AudioManager::scanDir);
+                dirs.filter(Files::isDirectory).forEach(dir -> scanDir(dir, index));
             } catch (IOException e) {
                 LOGGER.debug("HTTP cache scan failed", e);
             }
@@ -114,15 +129,41 @@ public class AudioManager {
 
         // Layer 1 (highest priority): user custom override directory.
         if (Files.isDirectory(root)) {
-            scanDir(root.resolve("custom"));
+            scanDir(root.resolve("custom"), index);
         }
 
+        TOKEN_INDEX = Map.copyOf(index);
         lastRescanMs = System.currentTimeMillis();
         LOGGER.info("TrainBroadcast audio index: {} files (custom/cache/Music/Voice/Beep/Station)",
             TOKEN_INDEX.size());
     }
 
-    private static void scanDir(Path dir) {
+    /** 启动/定时触发的后台扫描；已有扫描在跑时直接忽略。 */
+    public static void warmUpAsync() {
+        synchronized (AudioManager.class) {
+            if (scanning)
+                return;
+            scanning = true;
+        }
+        SCAN_WORKER.submit(() -> {
+            try {
+                rescan();
+            } finally {
+                scanning = false;
+            }
+        });
+    }
+
+    /** 客户端每 tick 调用：索引为空或过期时在后台补一次扫描，不阻塞主线程。 */
+    public static void maintain() {
+        if (scanning)
+            return;
+        long now = System.currentTimeMillis();
+        if (TOKEN_INDEX.isEmpty() || now - lastRescanMs > RESCAN_INTERVAL_MS)
+            warmUpAsync();
+    }
+
+    private static void scanDir(Path dir, Map<String, Path> index) {
         if (dir == null || !Files.isDirectory(dir)) return;
         try (Stream<Path> files = Files.list(dir)) {
             files.filter(f -> {
@@ -133,7 +174,7 @@ public class AudioManager {
                 int dot = name.lastIndexOf('.');
                 String token = (dot < 0 ? name : name.substring(0, dot));
                 // Later scans overwrite earlier hits so priority ordering is correct.
-                TOKEN_INDEX.put(token.toLowerCase(Locale.ROOT), f);
+                index.put(token.toLowerCase(Locale.ROOT), f);
             });
         } catch (IOException e) {
             LOGGER.warn("Failed to scan audio directory {}", dir, e);
@@ -143,7 +184,6 @@ public class AudioManager {
     /** Resolves a token to its WAV/OGG file across all three layers. Returns null when missing. */
     public static Path resolveToken(String token) {
         if (token == null || token.isBlank()) return null;
-        rescanIfNeeded();
         String key = token.toLowerCase(Locale.ROOT);
 
         // 只用完全同名匹配，避免把相近片段的音频错配到别的 token 上。
@@ -153,24 +193,71 @@ public class AudioManager {
         // Last-ditch: check the HTTP cache directory directly (in case a file
         // landed on disk between two rescan() calls from a parallel download).
         Path fromCache = AudioDownloader.cachedFileFor(token);
-        if (fromCache != null && Files.isRegularFile(fromCache)) {
-            TOKEN_INDEX.putIfAbsent(key, fromCache);
-            return fromCache;
+        if (fromCache != null && Files.isRegularFile(fromCache)) return fromCache;
+
+        // 首次启动索引还没建好时，按优先级精确探测一次，保证 custom/资源包不丢优先级。
+        if (TOKEN_INDEX.isEmpty())
+            return directLookup(token);
+        return null;
+    }
+
+    /** 不依赖目录扫描的精确路径探测（只做几次 stat）：custom > 缓存 > Station..Music。 */
+    private static Path directLookup(String token) {
+        Path root = Path.of(TrainBroadcastConfig.AUDIO_DIR.get());
+        Path custom = findFile(root.resolve("custom"), token);
+        if (custom != null) return custom;
+        for (int i = CATEGORY_DIRS.length - 1; i >= 0; i--) {
+            Path hit = findFile(root.resolve(CATEGORY_DIRS[i]), token);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    private static Path findFile(Path dir, String token) {
+        if (dir == null || !Files.isDirectory(dir)) return null;
+        for (String ext : new String[]{".wav", ".ogg"}) {
+            Path candidate = dir.resolve(token + ext);
+            if (Files.isRegularFile(candidate)) return candidate;
         }
         return null;
     }
 
     /**
-     * Clip length in seconds for a locally resolvable token, or {@code -1} when it
-     * is unknown (not downloaded yet, or a format {@code javax.sound} cannot probe).
-     * Used by the sequencer to align late-joining clients with the server timeline.
+     * 已缓存的片段时长（秒）；未探测过时返回 {@code -1} 并在后台排队探测。
+     *
+     * <p>播放指令是在客户端主线程处理的，这里绝不能同步打开文件解析音频头，
+     * 否则一次多 token 的播报会明显卡一下。
      */
-    public static float durationSeconds(String token) {
+    public static float cachedDurationSeconds(String token) {
         if (token == null || token.isBlank()) return -1.0F;
         String key = token.toLowerCase(Locale.ROOT);
-        Float cached = DURATION_CACHE.get(key);
-        if (cached != null) return cached;
+        synchronized (DURATION_CACHE) {
+            Float cached = DURATION_CACHE.get(key);
+            if (cached != null) return cached;
+        }
+        probeDurationAsync(token, key);
+        return -1.0F;
+    }
 
+    private static void probeDurationAsync(String token, String key) {
+        if (!PROBING.add(key))
+            return;
+        SCAN_WORKER.submit(() -> {
+            try {
+                float value = probeDuration(token);
+                // 只缓存探测成功的值：文件晚些才下载完成时，下次播放还能重新探测
+                if (value > 0.0F) {
+                    synchronized (DURATION_CACHE) {
+                        DURATION_CACHE.put(key, value);
+                    }
+                }
+            } finally {
+                PROBING.remove(key);
+            }
+        });
+    }
+
+    private static float probeDuration(String token) {
         float value = -1.0F;
         Path path = resolveToken(token);
         if (path != null) {
@@ -182,12 +269,6 @@ public class AudioManager {
                 // Ogg (and anything else javax.sound cannot read) stays unknown.
             }
         }
-        DURATION_CACHE.put(key, value);
         return value;
-    }
-
-    private static void rescanIfNeeded() {
-        long now = System.currentTimeMillis();
-        if (TOKEN_INDEX.isEmpty() || now - lastRescanMs > 30_000L) rescan();
     }
 }

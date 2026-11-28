@@ -73,6 +73,8 @@ public final class AudioDownloader {
 
     /** Tokens currently being downloaded. Skip duplicated concurrent requests. */
     private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
+    /** Tokens currently streamed-and-cached by playback; a full download would duplicate that work. */
+    private static final Set<String> STREAMING = ConcurrentHashMap.newKeySet();
     /** Tokens that 404'd recently. Don't hammer the server for known misses. */
     private static final Map<String, Long> BLACKLIST = new ConcurrentHashMap<>();
     private static final long BLACKLIST_MS = TimeUnit.MINUTES.toMillis(30L);
@@ -210,12 +212,44 @@ public final class AudioDownloader {
         }
 
         Path out = cachedFileFor(token);
+        STREAMING.add(token);
         try {
             Files.createDirectories(out.getParent());
         } catch (IOException e) {
-            return new PrefetchInputStream(body);
+            // 缓存目录不可写时仍然允许直接播放，只是不回写缓存
+            return new StreamTracking(new PrefetchInputStream(body), token);
         }
-        return new PrefetchInputStream(new CachingInputStream(body, out, expectedHash));
+        try {
+            return new StreamTracking(new PrefetchInputStream(
+                new CachingInputStream(body, out, expectedHash)), token);
+        } catch (IOException | RuntimeException e) {
+            STREAMING.remove(token);
+            throw e instanceof IOException io ? io : new IOException(e);
+        }
+    }
+
+    /** 关闭时解除“边下边播中”标记，让后续缺失下载能正常进行。 */
+    private static final class StreamTracking extends java.io.FilterInputStream {
+
+        private final String token;
+        private boolean closed;
+
+        StreamTracking(InputStream in, String token) {
+            super(in);
+            this.token = token;
+        }
+
+        @Override
+        public void close() throws IOException {
+            try {
+                super.close();
+            } finally {
+                if (!this.closed) {
+                    this.closed = true;
+                    STREAMING.remove(this.token);
+                }
+            }
+        }
     }
 
     static boolean isCachedFile(Path path, String token) {
@@ -504,6 +538,8 @@ public final class AudioDownloader {
     /** Returns a future that completes with the local cached Path on success
      *  or null on failure. Returns null immediately if no download is needed. */
     static CompletableFuture<Path> schedule(String token) {
+        // 已经在边下边播并且会写入缓存：不要再开一条整段下载连接
+        if (STREAMING.contains(token)) return null;
         if (!IN_FLIGHT.add(token)) return null; // already in progress
         long now = System.currentTimeMillis();
         Long blacklistedAt = BLACKLIST.get(token);

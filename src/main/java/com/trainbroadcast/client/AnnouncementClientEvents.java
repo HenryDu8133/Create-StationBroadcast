@@ -16,6 +16,8 @@ public class AnnouncementClientEvents {
 
     @SubscribeEvent
     public void onClientTick(ClientTickEvent.Post event) {
+        // 音频目录扫描/过期刷新放到后台线程，主线程只读快照
+        AudioManager.maintain();
         AnnouncementSequencer.tick();
     }
 

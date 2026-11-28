@@ -34,6 +34,10 @@ final class ConcatAudioStream implements FloatSampleSource {
 
     /** 电平历史长度（每次 readChunk 记一条，够回查约 1 秒）。 */
     private static final int LEVEL_HISTORY = 256;
+    /** 下一段还没预打开好时，先输出这么多帧静音，避免在声音线程上等待网络。 */
+    private static final int SILENCE_FRAMES = 512;
+    /** 等待下一段的最长时间（约 10 秒 @44.1kHz），超时按播放结束处理，避免永远挂着。 */
+    private static final long MAX_PENDING_SILENCE_FRAMES = 441_000L;
 
     private final List<AnnouncementSoundInstance.ClipSource> openers;
     private final float firstSkipSeconds;
@@ -46,6 +50,8 @@ final class ConcatAudioStream implements FloatSampleSource {
 
     private CompletableFuture<EofTrackingStream> prefetch;
     private int prefetchIndex = -1;
+    /** 等待下一段预打开期间累计输出的静音帧数。 */
+    private long pendingSilenceFrames;
 
     private volatile boolean eof;
 
@@ -71,6 +77,12 @@ final class ConcatAudioStream implements FloatSampleSource {
     }
 
     private record Opened(int index, EofTrackingStream stream) {}
+
+    /** 取下一段的结果：pending 表示预打开还没完成，先输出静音。 */
+    private record NextSegment(boolean pending, EofTrackingStream stream) {
+        static final NextSegment WAIT = new NextSegment(true, null);
+        static final NextSegment END = new NextSegment(false, null);
+    }
 
     /** 从 {@code from} 开始找到第一个能打开的片段；目标格式为 null 时使用片段自身格式。 */
     private Opened openFrom(int from, AudioFormat target) {
@@ -109,9 +121,12 @@ final class ConcatAudioStream implements FloatSampleSource {
         }, Util.ioPool());
     }
 
-    /** 取下一段：优先用预打开结果，失败时退回同步打开。 */
-    private EofTrackingStream takeNext() {
+    /** 取下一段：优先用预打开结果；预打开还没完成时返回 WAIT，绝不阻塞声音线程。 */
+    private NextSegment takeNext() {
         CompletableFuture<EofTrackingStream> future = this.prefetch;
+        if (future != null && !future.isDone())
+            return NextSegment.WAIT;
+
         int index = this.prefetchIndex;
         this.prefetch = null;
         this.prefetchIndex = -1;
@@ -119,22 +134,37 @@ final class ConcatAudioStream implements FloatSampleSource {
         if (future != null) {
             EofTrackingStream stream = null;
             try {
+                // isDone() 已确认完成，join() 不会阻塞
                 stream = future.join();
             } catch (RuntimeException ignored) {
-                // 预打开失败，走同步兜底
+                // 预打开失败
             }
-            if (stream != null && index >= 0) {
+            if (index >= 0) {
                 this.segment = index;
                 this.nextIndex = index + 1;
-                return stream;
+                if (stream != null)
+                    return new NextSegment(false, stream);
+                // 该段打不开：跳过它并把下一条重新排入预打开队列，
+                // 期间只出静音，绝不在声音线程上同步重试网络。
+                schedulePrefetch();
+                return NextSegment.WAIT;
             }
         }
 
         Opened opened = openFrom(this.nextIndex, this.format);
-        if (opened == null) return null;
+        if (opened == null) return NextSegment.END;
         this.segment = opened.index();
         this.nextIndex = opened.index() + 1;
-        return opened.stream();
+        return new NextSegment(false, opened.stream());
+    }
+
+    /** 预打开尚未就绪时补一段静音，保持时间轴前进。 */
+    private void emitSilence(FloatConsumer out) {
+        int channels = Math.max(1, this.format.getChannels());
+        int samples = SILENCE_FRAMES * channels;
+        for (int i = 0; i < samples; i++)
+            out.accept(0.0F);
+        this.framesRead += SILENCE_FRAMES;
     }
 
     @Override
@@ -146,18 +176,36 @@ final class ConcatAudioStream implements FloatSampleSource {
     public boolean readChunk(FloatConsumer out) throws IOException {
         while (true) {
             EofTrackingStream stream = this.current;
-            if (stream == null) {
+            if (stream != null) {
+                LevelMeter meter = new LevelMeter(out);
+                if (stream.readChunk(meter)) {
+                    recordLevel(meter);
+                    return true;
+                }
+                // 当前段读完：关闭并清空引用，避免下一轮重复读已关闭的流
+                recordLevel(meter);
+                stream.close();
+                this.current = null;
+            }
+
+            NextSegment next = takeNext();
+            if (next.pending()) {
+                // 下一段还在打开中：先出声静音，等下个 chunk 再试，避免卡住 SoundEngine 线程。
+                // 等太久（网络彻底不可用）就按播放结束处理，避免永远挂着。
+                if (this.pendingSilenceFrames >= MAX_PENDING_SILENCE_FRAMES) {
+                    this.eof = true;
+                    return false;
+                }
+                this.pendingSilenceFrames += SILENCE_FRAMES;
+                emitSilence(out);
+                return true;
+            }
+            this.pendingSilenceFrames = 0;
+            this.current = next.stream();
+            if (this.current == null) {
                 this.eof = true;
                 return false;
             }
-            LevelMeter meter = new LevelMeter(out);
-            if (stream.readChunk(meter)) {
-                recordLevel(meter);
-                return true;
-            }
-            recordLevel(meter);
-            stream.close();
-            this.current = takeNext();
             schedulePrefetch();
         }
     }

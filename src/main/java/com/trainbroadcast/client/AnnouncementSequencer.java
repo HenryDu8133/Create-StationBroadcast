@@ -90,6 +90,8 @@ public final class AnnouncementSequencer {
         Job current = job;
         if (current == null) return;
         if (current.isFinished()) {
+            // 播完主动释放音频流与网络连接，避免挂机久了一个个残留
+            current.stopClip();
             net.neoforged.neoforge.network.PacketDistributor.sendToServer(
                 new com.trainbroadcast.network.AnnouncementFinishedPacket(current.session));
             job = null;
@@ -223,7 +225,7 @@ public final class AnnouncementSequencer {
             this.z = z;
             this.durations = new float[tokens.size()];
             for (int i = 0; i < tokens.size(); i++)
-                this.durations[i] = AudioManager.durationSeconds(tokens.get(i));
+                this.durations[i] = AudioManager.cachedDurationSeconds(tokens.get(i));
         }
 
         boolean isFinished() {
@@ -305,9 +307,11 @@ public final class AnnouncementSequencer {
         }
 
         void stopClip() {
-            if (this.instance != null) {
-                this.mc.getSoundManager().stop(this.instance);
-                this.instance = null;
+            AnnouncementSoundInstance current = this.instance;
+            this.instance = null;
+            if (current != null) {
+                this.mc.getSoundManager().stop(current);
+                current.closeStream();
             }
         }
 

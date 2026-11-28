@@ -26,6 +26,13 @@ final class PrefetchInputStream extends InputStream {
      *  normally holds the whole clip and playback never underruns. */
     private static final int MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
     private static final int CHUNK = 16 * 1024;
+    /** 打开流时最多等这么久把首段缓冲填满（在 IO 线程上，不能无限等）。 */
+    private static final long PREBUFFER_TIMEOUT_MS = 5_000L;
+    /**
+     * 声音线程上单次读取最多等这么久。
+     * 超时宁可让这一段报错跳过，也不要把 SoundEngine 线程卡死（会拖停全场声音）。
+     */
+    private static final long READ_STALL_TIMEOUT_MS = 500L;
 
     private final InputStream source;
     private final Deque<byte[]> chunks = new ArrayDeque<>();
@@ -47,10 +54,14 @@ final class PrefetchInputStream extends InputStream {
         
         // Block the async loader thread until we have a healthy buffer (e.g. 128KB)
         // or the stream ends/fails. This prevents SoundEngine thread stalls later.
+        long deadline = System.currentTimeMillis() + PREBUFFER_TIMEOUT_MS;
         synchronized (this.lock) {
             while (!this.eof && this.failure == null && this.bufferedBytes < 128 * 1024) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0L)
+                    break;
                 try {
-                    this.lock.wait(50L);
+                    this.lock.wait(Math.min(50L, remaining));
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     break;
@@ -109,10 +120,14 @@ final class PrefetchInputStream extends InputStream {
     @Override
     public int read(byte[] b, int off, int len) throws IOException {
         if (len == 0) return 0;
+        long deadline = System.currentTimeMillis() + READ_STALL_TIMEOUT_MS;
         synchronized (this.lock) {
             while (this.chunks.isEmpty() && !this.eof && this.failure == null) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0L)
+                    throw new IOException("音频缓冲欠载超过 " + READ_STALL_TIMEOUT_MS + "ms，已中止本段以保护声音线程");
                 try {
-                    this.lock.wait(1000L);
+                    this.lock.wait(Math.min(100L, remaining));
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     break;

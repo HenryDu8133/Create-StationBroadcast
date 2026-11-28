@@ -102,6 +102,11 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
                 LOGGER.debug("TrainBroadcast open concatenated clip stream segments={} positional={} skip={}s volume={} pitch={}",
                     this.openers.size(), this.positional, this.skipSeconds, this.volume, this.pitch);
                 ConcatAudioStream s = new ConcatAudioStream(this.openers, this.skipSeconds);
+                if (this.stopped) {
+                    // 打开期间已经被抢占/停止：直接关掉，避免留下网络流
+                    s.close();
+                    throw new IOException("announcement stream was stopped while opening");
+                }
                 this.stream = s;
                 this.opened = true;
                 return new BroadcastSoundEffectStream(s);
@@ -111,6 +116,20 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
                 throw e instanceof CompletionException ce ? ce : new CompletionException(e);
             }
         }, Util.ioPool());
+    }
+
+    /** 主动释放音频流（HTTP 连接 / 预读线程），可重复调用。 */
+    void closeStream() {
+        this.stopped = true;
+        ConcatAudioStream s = this.stream;
+        this.stream = null;
+        if (s != null) {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+                // 关闭失败无需处理
+            }
+        }
     }
 
     /** True once the stream was successfully handed to the sound engine. */
