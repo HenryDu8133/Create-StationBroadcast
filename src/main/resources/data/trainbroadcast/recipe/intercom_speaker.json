@@ -2,16 +2,13 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "IBI",
-    "TNT",
-    " I "
+    " C ",
+    "TNC",
+    " C "
   ],
   "key": {
-    "I": {
-      "tag": "c:plates/iron"
-    },
-    "B": {
-      "item": "create:brass_casing"
+    "C": {
+      "tag": "c:ingots/copper"
     },
     "T": {
       "item": "create:electron_tube"

@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "CCC",
+    " C ",
     "CNC",
     " I "
   ],
@@ -14,7 +14,7 @@
       "item": "minecraft:note_block"
     },
     "I": {
-      "tag": "c:plates/iron"
+      "tag": "c:ingots/iron"
     }
   },
   "result": {

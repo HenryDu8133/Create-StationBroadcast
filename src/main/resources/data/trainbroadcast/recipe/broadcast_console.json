@@ -2,13 +2,13 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "PEP",
+    "IEI",
     "BNB",
-    "IRI"
+    " R "
   ],
   "key": {
-    "P": {
-      "item": "create:precision_mechanism"
+    "I": {
+      "tag": "c:ingots/iron"
     },
     "E": {
       "item": "create:electron_tube"
@@ -18,9 +18,6 @@
     },
     "N": {
       "item": "minecraft:note_block"
-    },
-    "I": {
-      "tag": "c:plates/iron"
     },
     "R": {
       "item": "minecraft:redstone"

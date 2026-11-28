@@ -3,12 +3,12 @@
   "category": "misc",
   "pattern": [
     " I ",
-    "INI",
+    " N ",
     " I "
   ],
   "key": {
     "I": {
-      "tag": "c:plates/iron"
+      "tag": "c:ingots/iron"
     },
     "N": {
       "item": "minecraft:note_block"

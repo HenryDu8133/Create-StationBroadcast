@@ -2,25 +2,22 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "BPB",
-    "INI",
-    "IRI"
+    "IRI",
+    " N ",
+    " B "
   ],
   "key": {
-    "B": {
-      "item": "create:brass_casing"
-    },
-    "P": {
-      "item": "create:precision_mechanism"
-    },
     "I": {
-      "tag": "c:plates/iron"
+      "tag": "c:ingots/iron"
+    },
+    "R": {
+      "item": "minecraft:redstone"
     },
     "N": {
       "item": "minecraft:note_block"
     },
-    "R": {
-      "item": "minecraft:redstone"
+    "B": {
+      "item": "create:brass_casing"
     }
   },
   "result": {
