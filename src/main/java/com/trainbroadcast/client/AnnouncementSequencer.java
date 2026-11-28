@@ -34,6 +34,11 @@ public final class AnnouncementSequencer {
 
     /** 流读到结尾后留给 OpenAL 播放队列的缓冲时间。 */
     private static final int EOF_TAIL_GRACE_TICKS = 30;
+    /**
+     * 读到流结尾后最长等待声音引擎排空的时长（tick）。
+     * 原版流式声道最多会提前排队 4 秒音频，必须等它真正播完才能结束播报。
+     */
+    private static final int MAX_EOF_WAIT_TICKS = 20 * 10;
 
     private static Job job;
 
@@ -204,6 +209,8 @@ public final class AnnouncementSequencer {
 
         private int startIndex;
         private int eofTailTicks = -1;
+        /** 读到流结尾后，等待声音引擎把排队缓冲播完的 tick 数。 */
+        private int eofWaitTicks;
         private boolean finished;
         private AnnouncementSoundInstance instance;
 
@@ -310,13 +317,20 @@ public final class AnnouncementSequencer {
             if (!current.isOpened())
                 return;
             if (current.isStreamEof()) {
-                if (this.eofTailTicks < 0) {
-                    this.eofTailTicks = EOF_TAIL_GRACE_TICKS;
-                } else if (--this.eofTailTicks <= 0) {
+                // 读到流结尾 ≠ 已经播完：原版流式声道会提前排队最多 4 秒音频。
+                // 必须等声音引擎真正释放这个声音（不再活跃）后再等一小段余量，
+                // 否则 stopClip 会把还没播的结尾直接切掉。
+                if (this.mc.getSoundManager().isActive(current)) {
+                    if (++this.eofWaitTicks > MAX_EOF_WAIT_TICKS) {
+                        LOGGER.info("TrainBroadcast 等待声音引擎排空超时，结束本场播报 session={}", this.session);
+                        this.finished = true;
+                    }
+                } else if (++this.eofTailTicks >= EOF_TAIL_GRACE_TICKS) {
                     this.finished = true;
                 }
             } else {
                 this.eofTailTicks = -1;
+                this.eofWaitTicks = 0;
             }
         }
 
