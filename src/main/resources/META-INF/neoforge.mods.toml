@@ -4,9 +4,9 @@ loaderVersion="${loader_version_range}"
 license="${mod_license}"
 
 [[mods]]
-modId="${mod_id}"
-version="${mod_version}"
-displayName="${mod_name}"
+modId="$create_stationbroadcast"
+version="2.3.2"
+displayName="Create: StationBroadcast"
 authors="${mod_authors}"
 displayURL="https://github.com/HenryDu8133/Create-StationBroadcast"
 issueTrackerURL="https://github.com/HenryDu8133/Create-StationBroadcast/issues"
@@ -32,8 +32,14 @@ description='''${mod_description}'''
 [[dependencies.${mod_id}]]
     modId="create"
     type="required"
-    # 只锁 6.x 大版本：6.0.x 的小版本之间向下兼容。
-    # 原来的 "[6.0.10]" 是精确匹配，6.0.11+ 的玩家会直接被判定为版本不符而进不了游戏。
+
     versionRange="[6.0.10,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="createrailwaysnavigator"
+    type="required"
+    versionRange="[1.21.1-beta-0.10.0-C6,)"
     ordering="AFTER"
     side="BOTH"
