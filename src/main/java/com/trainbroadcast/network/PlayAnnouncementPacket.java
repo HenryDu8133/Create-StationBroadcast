@@ -10,6 +10,7 @@ import java.util.Map;
 import io.netty.buffer.ByteBuf;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -33,7 +34,8 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 public record PlayAnnouncementPacket(long session, List<String> tokens, String title, String station,
                                      float volume, float pitch, int priority,
                                      boolean positional, double x, double y, double z,
-                                     float elapsedSeconds, Map<String, AudioSource> audioSources)
+                                     float elapsedSeconds, Map<String, AudioSource> audioSources,
+                                     BlockPos speakerPos)
         implements CustomPacketPayload {
 
     private static final int MAX_AUDIO_SOURCES = 512;
@@ -65,6 +67,7 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
                     buf.writeUtf(source.url(), 2048);
                     buf.writeUtf(source.hash(), 64);
                 });
+                buf.writeBlockPos(payload.speakerPos());
             },
             buf -> {
                 long session = buf.readVarLong();
@@ -87,15 +90,18 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
                 for (int i = 0; i < count; i++)
                     sources.put(buf.readUtf(256),
                         new AudioSource(buf.readUtf(2048), buf.readUtf(64)));
+                BlockPos speakerPos = buf.readBlockPos();
                 return new PlayAnnouncementPacket(
-                    session, tokens, title, station, volume, pitch, priority, positional, x, y, z, elapsed, sources);
+                    session, tokens, title, station, volume, pitch, priority, positional, x, y, z, elapsed, sources,
+                    speakerPos);
             });
 
     public PlayAnnouncementPacket(long session, List<String> tokens, String title, String station,
                                   float volume, float pitch, int priority,
                                   boolean positional, double x, double y, double z,
-                                  float elapsedSeconds) {
-        this(session, tokens, title, station, volume, pitch, priority, positional, x, y, z, elapsedSeconds, Map.of());
+                                  float elapsedSeconds, BlockPos speakerPos) {
+        this(session, tokens, title, station, volume, pitch, priority, positional, x, y, z,
+            elapsedSeconds, Map.of(), speakerPos);
     }
 
     public PlayAnnouncementPacket {
@@ -114,8 +120,8 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
 
     public static void handle(final PlayAnnouncementPacket payload, final IPayloadContext context) {
         context.enqueueWork(() -> AnnouncementSoundPlayer.play(
-            payload.session(), payload.tokens(), payload.title(), payload.station(), payload.audioSources(),
-            payload.volume(), payload.pitch(), payload.priority(),
+            payload.session(), payload.speakerPos(), payload.tokens(), payload.title(), payload.station(),
+            payload.audioSources(), payload.volume(), payload.pitch(), payload.priority(),
             payload.positional(), payload.x(), payload.y(), payload.z(), payload.elapsedSeconds()));
     }
 

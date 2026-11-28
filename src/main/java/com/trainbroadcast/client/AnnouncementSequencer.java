@@ -3,6 +3,8 @@ package com.trainbroadcast.client;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -12,17 +14,22 @@ import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 import com.trainbroadcast.network.PlayAnnouncementPacket;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 /**
- * 客户端播报播放器。
+ * 客户端播报播放器（按音箱多声源）。
  *
  * <p>一场播报由一串 token 组成（例如 {@code ksts ja-1 ja-zt ja-CE ...}）。
- * 所有 token 的音频在客户端被拼成**一条连续的 PCM 流**后交给声音引擎播放，
- * 与参考实现（服务端用 FFmpeg concat 成整段 WAV）一致：段与段之间不会重建
- * 声音实例，因此不会出现逐句切换造成的停顿、重复起音。
+ * 一只音箱 = 一个定位声源：所有 token 的音频在客户端被拼成**一条连续的 PCM 流**
+ * 交给声音引擎，段与段之间不重建声音实例，因此没有逐句停顿/重复起音。
+ *
+ * <p>同一场播报（session 相同）会在多只音箱上各开一个声源，玩家在重叠区域能同时
+ * 听到多只音箱，走出某只音箱的范围就停掉那一只。这样“从一个音箱区域走到另一个”
+ * 完全由距离衰减自然完成，不需要任何“切换音箱”的逻辑——与《讲解石与颂美铃》
+ * 的“多台音响按公共时间轴同步播放”模型一致。
  *
  * <p>没有音频来源的 token 直接跳过（不会中断整场播报）；服务端仍会异步补下载，
  * 下次播放即可命中本地缓存。
@@ -40,135 +47,186 @@ public final class AnnouncementSequencer {
      */
     private static final int MAX_EOF_WAIT_TICKS = 20 * 10;
 
-    private static Job job;
+    /** 同一玩家最多同时播放几只音箱，避免极端情况下同时解码过多音频流。 */
+    private static final int MAX_SOURCES = 8;
+
+    /** 当前这一组播报的音箱声源：key = 音箱坐标。 */
+    private static final Map<BlockPos, Job> JOBS = new LinkedHashMap<>();
+    /** 当前这一组播报的 session / 优先级；-1 表示没有在播。 */
+    private static long groupSession = -1L;
+    private static int groupPriority = -1;
 
     private AnnouncementSequencer() {}
 
     /**
-     * 开始（或对齐）一场播报。
+     * 在指定音箱上开始（或对齐）一场播报。
      *
-     * @param session        服务端播报 id；相同 id 视为同一场，只更新音量
-     * @param elapsedSeconds 服务端已经播到的位置（中途进入范围时用于续播）
+     * @param session        服务端播报 id；相同 id 视为同一场
+     * @param speakerPos     音箱坐标，作为该声源的唯一标识
+     * @param elapsedSeconds 服务端已经播到的位置（中途进入范围时用于对齐）
      */
-    public static synchronized void play(long session, List<String> tokens, String title, String station,
+    public static synchronized void play(long session, BlockPos speakerPos, List<String> tokens, String title,
+                                         String station,
                                          Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                                          float volume, float pitch, int priority,
                                          boolean positional, double x, double y, double z,
                                          float elapsedSeconds) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null) return;
-        if (tokens == null || tokens.isEmpty()) return;
+        if (tokens == null || tokens.isEmpty() || speakerPos == null) return;
 
-        Job running = job;
-        if (running != null && running.session == session) {
-            // 本机已经在放同一场播报：只更新音量/声源，绝不重新定位到开头重播
-            running.volume = volume;
-            running.title = title == null ? "" : title;
-            running.station = station == null ? "" : station;
-            if (running.instance != null) {
-                running.instance.setVolume(volume);
-                // 走进另一只音箱的范围时，声源跟着挪过去，否则仍按旧音箱的距离衰减
-                running.instance.moveTo(x, y, z);
-            } else {
-                // 音源还在打开（预缓冲/下载）时换音箱：记住最新位置，
-                // 否则打开后仍按最初那只音箱定位，整场听起来都在旧音箱处。
-                running.x = x;
-                running.y = y;
-                running.z = z;
+        if (groupSession != -1 && session != groupSession) {
+            if (priority <= groupPriority) {
+                LOGGER.info("TrainBroadcast 忽略优先级不足的播报 session={} priority={} 当前 session={} priority={}",
+                    session, priority, groupSession, groupPriority);
+                return;
             }
-            return;
-        }
-
-        // 兜底：正在播放相同或更高优先级的内容时，忽略低优先级的播报，避免被其它广播打断
-        if (running != null && !running.isFinished() && priority <= running.priority) {
-            LOGGER.info("TrainBroadcast 忽略优先级不足的播报 session={} priority={} 当前 session={} priority={}",
-                session, priority, running.session, running.priority);
-            return;
-        }
-
-        if (running != null && !running.isFinished())
             LOGGER.info("TrainBroadcast 播报被更高优先级抢占 旧 session={} priority={} 新 session={} priority={}",
-                running.session, running.priority, session, priority);
-        stop(mc, "replaced");
-        Job fresh = new Job(mc, session, tokens, title, station, audioSources, volume, pitch, priority,
-            positional, x, y, z);
+                groupSession, groupPriority, session, priority);
+            stopAll(mc, "replaced");
+        }
+        if (groupSession == -1) {
+            groupSession = session;
+            groupPriority = priority;
+        }
+
+        Job existing = JOBS.get(speakerPos);
+        if (existing != null && !existing.isFinished()) {
+            // 同一只音箱的同场播报：只更新音量/标题，不重播
+            existing.volume = volume;
+            existing.title = title == null ? "" : title;
+            existing.station = station == null ? "" : station;
+            if (existing.instance != null)
+                existing.instance.setVolume(volume);
+            return;
+        }
+        if (JOBS.size() >= MAX_SOURCES) {
+            LOGGER.info("TrainBroadcast 同时播放的音箱已达上限 {}，忽略音箱 {}", MAX_SOURCES, speakerPos);
+            return;
+        }
+
+        Job fresh = new Job(mc, session, speakerPos, tokens, title, station, audioSources,
+            volume, pitch, priority, positional, x, y, z);
         fresh.start(elapsedSeconds);
-        job = fresh;
+        JOBS.put(speakerPos, fresh);
+        LOGGER.info("TrainBroadcast 开始播报 session={} 音箱={} 声源数={}", session, speakerPos, JOBS.size());
     }
 
     /** 由客户端 tick 事件驱动。 */
     public static synchronized void tick() {
-        Job current = job;
-        if (current == null) return;
-        if (current.isFinished()) {
-            // 播完主动释放音频流与网络连接，避免挂机久了一个个残留
-            current.stopClip("finished");
-            net.neoforged.neoforge.network.PacketDistributor.sendToServer(
-                new com.trainbroadcast.network.AnnouncementFinishedPacket(current.session));
-            job = null;
-            return;
+        if (JOBS.isEmpty()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
+
+        boolean removed = false;
+        Iterator<Map.Entry<BlockPos, Job>> it = JOBS.entrySet().iterator();
+        while (it.hasNext()) {
+            Job job = it.next().getValue();
+            if (job.isFinished()) {
+                job.stopClip("finished");
+                it.remove();
+                removed = true;
+            } else {
+                job.tick();
+            }
         }
-        current.tick();
+        if (removed && JOBS.isEmpty() && groupSession != -1) {
+            // 整组播报结束：通知一次服务端
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                new com.trainbroadcast.network.AnnouncementFinishedPacket(groupSession));
+            groupSession = -1L;
+            groupPriority = -1;
+        }
     }
 
     /** 取消当前播报（断开连接 / 卸载世界时）。 */
     public static synchronized void stop() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc != null) stop(mc, "disconnect");
-        job = null;
+        if (mc != null) stopAll(mc, "disconnect");
+        else {
+            JOBS.clear();
+            groupSession = -1L;
+            groupPriority = -1;
+        }
     }
 
     public static synchronized boolean isPlaying() {
-        return job != null && !job.isFinished();
+        for (Job job : JOBS.values())
+            if (!job.isFinished())
+                return true;
+        return false;
     }
 
-    /** 客户端是否已经真正开始出声（音频流已打开，而不是刚收到播放指令）。 */
+    /** 客户端是否已经真正开始出声（任意一只音箱的音频流已打开）。 */
     public static synchronized boolean isAudible() {
-        Job current = job;
-        return current != null && !current.isFinished() && current.isAudible();
+        for (Job job : JOBS.values())
+            if (!job.isFinished() && job.isAudible())
+                return true;
+        return false;
     }
 
     /** 当前播报的实时电平（0~1）；没有播放时返回 0。 */
     public static synchronized float currentLevel(float lagSeconds) {
-        Job current = job;
-        if (current == null || current.isFinished())
-            return 0.0F;
-        AnnouncementSoundInstance instance = current.instance;
-        return instance == null ? 0.0F : instance.level(lagSeconds);
+        float level = 0.0F;
+        for (Job job : JOBS.values()) {
+            if (job.isFinished() || job.instance == null)
+                continue;
+            level = Math.max(level, job.instance.level(lagSeconds));
+        }
+        return level;
     }
 
     /** 当前播报 id，没有播放时返回 -1。 */
     public static synchronized long currentSession() {
-        return job == null ? -1L : job.session;
+        return groupSession;
     }
 
-    /** 播放中收到音量调整：同步到当前音频流，下一 tick 立即生效。 */
-    public static synchronized void updateVolume(long session, float volume) {
-        Job current = job;
-        if (current == null || current.session != session)
+    /** 播放中收到某只音箱的音量调整。 */
+    public static synchronized void updateVolume(long session, BlockPos speakerPos, float volume) {
+        if (groupSession != session || speakerPos == null)
             return;
-        current.volume = volume;
-        if (current.instance != null)
-            current.instance.setVolume(volume);
+        Job job = JOBS.get(speakerPos);
+        if (job == null)
+            return;
+        job.volume = volume;
+        if (job.instance != null)
+            job.instance.setVolume(volume);
     }
 
-    /** 停止指定 session（由服务端下发）。 */
-    public static synchronized void stopSession(long session) {
-        Job current = job;
-        if (current == null || current.session != session)
+    /** 停止指定 session / 音箱（由服务端下发）；speakerPos 为 ZERO 时停整场。 */
+    public static synchronized void stopSession(long session, BlockPos speakerPos) {
+        if (groupSession != session)
             return;
-        current.stopClip("session-stop");
-        job = null;
+        if (speakerPos == null || BlockPos.ZERO.equals(speakerPos)) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null) {
+                stopAll(mc, "session-stop");
+            } else {
+                JOBS.clear();
+                groupSession = -1L;
+                groupPriority = -1;
+            }
+            return;
+        }
+        Job job = JOBS.remove(speakerPos);
+        if (job != null)
+            job.stopClip("stop-source");
+        if (JOBS.isEmpty()) {
+            groupSession = -1L;
+            groupPriority = -1;
+        }
     }
 
     public static synchronized float getProgress() {
-        if (job == null || job.isFinished() || job.tokens.isEmpty()) return 0.0F;
+        Job job = primaryJob();
+        if (job == null || job.tokens.isEmpty()) return 0.0F;
         int played = job.startIndex + job.currentSegment();
         return Math.min(1.0F, Math.max(0.0F, (float) played / job.tokens.size()));
     }
 
     public static synchronized String getCurrentToken() {
-        if (job == null || job.isFinished()) return "";
+        Job job = primaryJob();
+        if (job == null) return "";
         int index = job.startIndex + job.currentSegment();
         if (index >= 0 && index < job.tokens.size())
             return job.tokens.get(index);
@@ -177,28 +235,40 @@ public final class AnnouncementSequencer {
 
     /** 当前播报的类型名（如“进站预告”“晚点信息”），主机面板用来显示播放内容。 */
     public static synchronized String getCurrentTitle() {
-        if (job == null || job.isFinished()) return "";
-        return job.title;
+        Job job = primaryJob();
+        return job == null ? "" : job.title;
     }
 
     /** 当前播报归属的站点名；用于让不同管理范围的主机只显示自己的播放状态。 */
     public static synchronized String getCurrentStation() {
-        if (job == null || job.isFinished()) return "";
-        return job.station;
+        Job job = primaryJob();
+        return job == null ? "" : job.station;
     }
 
-    private static void stop(Minecraft mc, String reason) {
-        if (job != null) job.stopClip(reason);
+    private static Job primaryJob() {
+        for (Job job : JOBS.values())
+            if (!job.isFinished())
+                return job;
+        return null;
+    }
+
+    private static void stopAll(Minecraft mc, String reason) {
+        for (Job job : JOBS.values())
+            job.stopClip(reason);
+        JOBS.clear();
+        groupSession = -1L;
+        groupPriority = -1;
     }
 
     // ------------------------------------------------------------------
-    // 一场播报
+    // 一只音箱上的播报
     // ------------------------------------------------------------------
 
     private static final class Job {
 
         private final Minecraft mc;
         private final long session;
+        private final BlockPos speakerPos;
         private final List<String> tokens;
         private final Map<String, PlayAnnouncementPacket.AudioSource> audioSources;
         private String title;
@@ -208,10 +278,9 @@ public final class AnnouncementSequencer {
         /** 本场播报的优先级（0~3），客户端据此拒绝低优先级播报的打断。 */
         private final int priority;
         private final boolean positional;
-        /** 声源位置；同场播报换音箱时会被更新（音源尚未打开时也能生效）。 */
-        private double x;
-        private double y;
-        private double z;
+        private final double x;
+        private final double y;
+        private final double z;
         private final float[] durations;
 
         private int startIndex;
@@ -221,11 +290,12 @@ public final class AnnouncementSequencer {
         private boolean finished;
         private AnnouncementSoundInstance instance;
 
-        Job(Minecraft mc, long session, List<String> tokens, String title, String station,
+        Job(Minecraft mc, long session, BlockPos speakerPos, List<String> tokens, String title, String station,
             Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch, int priority,
             boolean positional, double x, double y, double z) {
             this.mc = mc;
             this.session = session;
+            this.speakerPos = speakerPos;
             this.tokens = List.copyOf(tokens);
             this.title = title == null ? "" : title;
             this.station = station == null ? "" : station;
@@ -310,14 +380,15 @@ public final class AnnouncementSequencer {
                 return;
             }
             if (current.isDone()) {
-                LOGGER.info("TrainBroadcast 音源提前结束 session={} 已播段={}/{} 流结尾={}",
-                    this.session, current.currentSegment() + 1, current.segmentCount(), current.isStreamEof());
+                LOGGER.info("TrainBroadcast 音源提前结束 session={} 音箱={} 已播段={}/{} 流结尾={}",
+                    this.session, this.speakerPos, current.currentSegment() + 1, current.segmentCount(),
+                    current.isStreamEof());
                 this.finished = true;
                 return;
             }
             if (current.isStreamClosed() && !current.isStreamEof()) {
-                LOGGER.info("TrainBroadcast 音频流被外部关闭 session={} 已播段={}/{}",
-                    this.session, current.currentSegment() + 1, current.segmentCount());
+                LOGGER.info("TrainBroadcast 音频流被外部关闭 session={} 音箱={} 已播段={}/{}",
+                    this.session, this.speakerPos, current.currentSegment() + 1, current.segmentCount());
                 this.finished = true;
                 return;
             }
@@ -329,7 +400,8 @@ public final class AnnouncementSequencer {
                 // 否则 stopClip 会把还没播的结尾直接切掉。
                 if (this.mc.getSoundManager().isActive(current)) {
                     if (++this.eofWaitTicks > MAX_EOF_WAIT_TICKS) {
-                        LOGGER.info("TrainBroadcast 等待声音引擎排空超时，结束本场播报 session={}", this.session);
+                        LOGGER.info("TrainBroadcast 等待声音引擎排空超时，结束本场播报 session={} 音箱={}",
+                            this.session, this.speakerPos);
                         this.finished = true;
                     }
                 } else if (++this.eofTailTicks >= EOF_TAIL_GRACE_TICKS) {
@@ -346,8 +418,8 @@ public final class AnnouncementSequencer {
             this.instance = null;
             if (current == null)
                 return;
-            LOGGER.info("TrainBroadcast 停止播报 session={} 原因={} 已播段={}/{} 流结尾={}",
-                this.session, reason, current.currentSegment() + 1, current.segmentCount(),
+            LOGGER.info("TrainBroadcast 停止播报 session={} 音箱={} 原因={} 已播段={}/{} 流结尾={}",
+                this.session, this.speakerPos, reason, current.currentSegment() + 1, current.segmentCount(),
                 current.isStreamEof());
             this.mc.getSoundManager().stop(current);
             current.closeStream();

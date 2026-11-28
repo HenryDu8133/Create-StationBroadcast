@@ -35,12 +35,15 @@ public record AnnouncementFinishedPacket(long session) implements CustomPacketPa
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player))
                 return;
+            // 先移除本玩家的收听记录；若还有其他玩家在听同一场播报，
+            // 绝不能清空音箱状态（否则别人会被中途掐掉）。
+            com.trainbroadcast.SpeakerEvents.onSessionFinished(player.getUUID(), packet.session());
+            if (com.trainbroadcast.SpeakerEvents.anyTracking(packet.session()))
+                return;
             for (SpeakerBlockEntity speaker : SpeakerRegistry.getLoadedSpeakers(player.server)) {
                 if (speaker.getActiveSession() == packet.session())
                     speaker.clearActivePlayback();
             }
-            // 解除该玩家的收听/静音标记，便于重新接上其它仍在播放的播报
-            com.trainbroadcast.SpeakerEvents.onSessionFinished(player.getUUID(), packet.session());
         });
     }
 }

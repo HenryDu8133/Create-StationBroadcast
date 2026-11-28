@@ -194,37 +194,31 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 baseVolume * speaker.getVolume(), effectivePriority);
         }
 
-        int listeners = 0;
-        for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
-            SpeakerBlockEntity nearest = null;
-            float nearestFactor = 0.0F;
-            for (SpeakerBlockEntity speaker : speakers) {
-                if (speaker.getLevel() != player.level())
-                    continue;
-                float factor = speaker.hearingFactor(player.getX(), player.getY(), player.getZ());
-                if (factor > nearestFactor) {
-                    nearest = speaker;
-                    nearestFactor = factor;
-                }
-            }
-            if (nearest == null)
+        // 按音箱下发：每只音箱对它覆盖范围内的玩家各开一个定位声源
+        java.util.Set<java.util.UUID> listeners = new java.util.HashSet<>();
+        for (SpeakerBlockEntity speaker : speakers) {
+            if (!(speaker.getLevel() instanceof net.minecraft.server.level.ServerLevel speakerLevel))
                 continue;
-
-            BlockPos pos = nearest.getBlockPos();
-            float volume = baseVolume * nearest.getVolume() * nearestFactor;
-            PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
-                session, tokens, title, stations.get(0),
-                volume,
-                TrainBroadcastConfig.PITCH.get().floatValue(), effectivePriority,
-                true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources));
-            listeners++;
+            BlockPos pos = speaker.getBlockPos();
+            float volume = baseVolume * speaker.getVolume();
+            for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
+                if (player.level() != speakerLevel)
+                    continue;
+                if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
+                    continue;
+                PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
+                    session, tokens, title, stations.get(0), volume,
+                    TrainBroadcastConfig.PITCH.get().floatValue(), effectivePriority,
+                    true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources, pos));
+                listeners.add(player.getUUID());
+            }
         }
 
         LOGGER.debug("TrainBroadcast host preview session={} stations={} token={} priority={} speakers={} listeners={}",
-            session, stations, audioToken, packet.priority(), speakers.size(), listeners);
+            session, stations, audioToken, packet.priority(), speakers.size(), listeners.size());
         boolean failed = speakers.isEmpty();
         String result = failed ? "当前选区没有在线音箱，无法播放"
-            : "已向 " + speakers.size() + " 个音箱覆盖区域广播，当前在线听众：" + listeners
+            : "已向 " + speakers.size() + " 个音箱覆盖区域广播，当前在线听众：" + listeners.size()
                 + (blocked > 0 ? "（" + blocked + " 个音箱正在播更高优先级内容，已跳过）" : "");
         UiToastPacket.show(operator, result, failed);
     }

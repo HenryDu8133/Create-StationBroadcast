@@ -70,7 +70,7 @@ public record BroadcastConsoleStopPacket(BlockPos consolePos) implements CustomP
                 }
             }
             for (long session : sessions)
-                PacketDistributor.sendToAllPlayers(new AnnouncementStopPacket(session));
+                PacketDistributor.sendToAllPlayers(new AnnouncementStopPacket(session, BlockPos.ZERO));
             UiToastPacket.show(player, "已停止本站广播", false);
         });
     }
