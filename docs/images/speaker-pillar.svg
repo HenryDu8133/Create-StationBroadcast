@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="520" viewBox="0 0 520 520" role="img">
+<defs>
+<clipPath id="c0"><polygon points="178.25,47.60 300.88,118.40 300.88,496.00 178.25,425.20"/></clipPath>
+<clipPath id="c1"><polygon points="300.88,118.40 341.75,94.80 341.75,472.40 300.88,496.00"/></clipPath>
+<clipPath id="c2"><polygon points="300.88,118.40 178.25,47.60 219.12,24.00 341.75,94.80"/></clipPath>
+</defs>
+<g clip-path="url(#c0)"><image x="0" y="0" width="16" height="16" transform="matrix(7.66432 4.42500 0.00000 23.60000 178.247 47.600)" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAVklEQVR4nGPcsu/EfwYKAAuIcHM0Z0hISGWQk5NjePToEVF0U1Mtw679JxmYYCaRohlEv3nzEayPCWYAKZpBNAwwkesCDAMejbqAYTQMGAYuDBgpzc4Ae7sIa04XQ3MAAAAASUVORK5CYII="/></g>
+<polygon points="178.25,47.60 300.88,118.40 300.88,496.00 178.25,425.20" fill="#000000" opacity="0.200" clip-path="url(#c0)"/>
+<polygon points="178.25,47.60 300.88,118.40 300.88,496.00 178.25,425.20" fill="none" stroke="#1d232b" stroke-opacity="0.22" stroke-width="0.8" stroke-linejoin="round"/>
+<g clip-path="url(#c1)"><image x="0" y="0" width="16" height="16" transform="matrix(2.55477 -1.47500 0.00000 23.60000 300.876 118.400)" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR4nGPcsu/EfwYKAAuIcHM0J0vzrv0nIQaAwJs3H8kyhIksXaMGoAAmBgoB06gBDAMfBuDMBMpV5AIAkawLaohwyPoAAAAASUVORK5CYII="/></g>
+<polygon points="300.88,118.40 341.75,94.80 341.75,472.40 300.88,496.00" fill="#000000" opacity="0.400" clip-path="url(#c1)"/>
+<polygon points="300.88,118.40 341.75,94.80 341.75,472.40 300.88,496.00" fill="none" stroke="#1d232b" stroke-opacity="0.22" stroke-width="0.8" stroke-linejoin="round"/>
+<g clip-path="url(#c2)"><image x="0" y="0" width="16" height="16" transform="matrix(-7.66432 -4.42500 2.55477 -1.47500 300.876 118.400)" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR4nGPcsu/EfwYKAAuIcHM0J0vzrv0nIQaAwJs3H8kyhIksXaMGoAAmBgoB06gBDAMfBuDMBMpV5AIAkawLaohwyPoAAAAASUVORK5CYII="/></g>
+<polygon points="300.88,118.40 178.25,47.60 219.12,24.00 341.75,94.80" fill="none" stroke="#1d232b" stroke-opacity="0.22" stroke-width="0.8" stroke-linejoin="round"/>
+</svg>

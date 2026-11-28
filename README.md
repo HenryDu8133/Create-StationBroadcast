@@ -79,6 +79,12 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 | --- | --- |
 | ![吊挂式号角喇叭](docs/images/speaker-horn.png) | ![挂壁式号角喇叭](docs/images/speaker-wall-horn.png) |
 
+### SVG 立体图
+
+| 音柱 | 广播主机 |
+| --- | --- |
+| ![音柱 SVG](docs/images/speaker-pillar.svg) | ![广播主机 SVG](docs/images/broadcast-host.svg) |
+
 ### 活字印刷术音频系统（Live-Typesetting）
 
 播报不是固定音频文件，而是一串 token（例如 `ksts` + `ja-CE-01` + `ch-CE-01` + `ja-1150`）：
