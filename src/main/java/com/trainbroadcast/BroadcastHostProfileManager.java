@@ -41,6 +41,7 @@ public final class BroadcastHostProfileManager {
     private final Map<String, HostProfile> profiles = new LinkedHashMap<>();
     private final Map<String, String> hostAssignments = new LinkedHashMap<>();
     private boolean loaded;
+    private String lastWrittenJson;
 
     private BroadcastHostProfileManager() {}
 
@@ -314,11 +315,15 @@ public final class BroadcastHostProfileManager {
 
     private void writeFile() {
         try {
-            Files.createDirectories(PROFILE_FILE.getParent());
             JsonObject root = new JsonObject();
             root.add("profiles", GSON.toJsonTree(profiles));
             root.add("hostAssignments", GSON.toJsonTree(hostAssignments));
-            Files.writeString(PROFILE_FILE, GSON.toJson(root));
+            String json = GSON.toJson(root);
+            if (json.equals(lastWrittenJson))
+                return;
+            Files.createDirectories(PROFILE_FILE.getParent());
+            Files.writeString(PROFILE_FILE, json);
+            lastWrittenJson = json;
             LOGGER.debug("Saved broadcast host profiles to {} (profiles={}, assignments={})",
                 PROFILE_FILE, profiles.size(), hostAssignments.size());
         } catch (Exception e) {
