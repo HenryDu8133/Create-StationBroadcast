@@ -104,7 +104,7 @@ final class DecodedAudioStream {
         AudioFormat src = ais.getFormat();
         int channels = src.getChannels();
         if (channels != 1 && channels != 2) {
-            LOGGER.warn("Announcement clip has {} channels; OpenAL only mixes mono/stereo",
+            LOGGER.debug("Announcement clip has {} channels; OpenAL only mixes mono/stereo",
                 channels);
         }
         boolean pcm16Le = src.getEncoding() == AudioFormat.Encoding.PCM_SIGNED
@@ -118,7 +118,7 @@ final class DecodedAudioStream {
             if (AudioSystem.isConversionSupported(dst, src)) {
                 ais = AudioSystem.getAudioInputStream(dst, ais);
             } else {
-                LOGGER.warn("Cannot convert {} to 16-bit PCM, playing raw", src);
+                LOGGER.debug("Cannot convert {} to 16-bit PCM, playing raw", src);
             }
         }
         return new PcmAudioStream(ais);

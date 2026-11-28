@@ -598,11 +598,11 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void openBroadcastDialog() {
         if (this.coveredStations.isEmpty()) {
-            this.status = "未匹配到站点，请先检查站点编号";
+            this.status = "未匹配到站点";
             return;
         }
         if (this.presets.isEmpty()) {
-            this.status = "音频库中暂无 presets 音频，请先同步音频库";
+            this.status = "音频库暂无 presets";
             return;
         }
         closeContextMenu();
@@ -706,7 +706,7 @@ public class BroadcastConsoleScreen extends Screen {
         String ja = this.ttsJaBox == null ? "" : this.ttsJaBox.getValue().trim();
         String zh = this.ttsZhBox == null ? "" : this.ttsZhBox.getValue().trim();
         if (ja.isEmpty() && zh.isEmpty()) {
-            this.status = "请先输入日文或中文文本";
+            this.status = "请输入文本";
             return;
         }
         if (this.ttsRegions.isEmpty()) {
@@ -1764,7 +1764,7 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void addSelectedPresetToAutoPlay() {
         if (this.apSelectedPreset < 0 || this.apSelectedPreset >= this.presets.size()) {
-            this.status = "请先在左侧音频库选中一条音频";
+            this.status = "请先选择音频";
             return;
         }
         String token = this.presets.get(this.apSelectedPreset);
@@ -1782,7 +1782,7 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void deleteSelectedAutoPlayEntry() {
         if (this.apSelectedEntry < 0 || this.apSelectedEntry >= this.apEntries.size()) {
-            this.status = "请先在右侧列表选中一条";
+            this.status = "请先选中一条";
             return;
         }
         this.apEntries.remove(this.apSelectedEntry);
@@ -1837,11 +1837,11 @@ public class BroadcastConsoleScreen extends Screen {
     private void testSelectedAutoPlayEntry() {
         AutoPlayEntry entry = selectedAutoPlayEntry();
         if (entry == null) {
-            this.status = "请先在右侧列表选中一条";
+            this.status = "请先选中一条";
             return;
         }
         if (entry.regions().isEmpty()) {
-            this.status = "请先为该条目选择播放区域";
+            this.status = "请选择播放区域";
             return;
         }
         PacketDistributor.sendToServer(new BroadcastConsoleAutoPlayTestPacket(
@@ -1888,8 +1888,6 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(x, bottom - 1, x + w, bottom, WIN_BORDER);
 
         gui.drawString(this.font, "自动播放列表", x + 8, top + 5, TEXT, false);
-        gui.drawString(this.font, fit("空闲时按顺序循环播放；每条可单独设置区域与提示音；被打断的条目下轮重播",
-            w - 16), x + 8, top + 27, TEXT_DIM, false);
         gui.drawString(this.font, "空闲间隔", x + 216, top + 9, TEXT, false);
         gui.drawString(this.font, "秒", x + 300, top + 9, TEXT, false);
         gui.fill(x + 8, top + 42, x + w - 8, top + 43, GRID);
@@ -1899,7 +1897,7 @@ public class BroadcastConsoleScreen extends Screen {
         int ly = apPresetListY();
         int lw = apLeftW();
         int lh = apPresetListH();
-        gui.drawString(this.font, "音频库 presets", lx, apContentTop(), TEXT, false);
+        gui.drawString(this.font, "音频库", lx, apContentTop(), TEXT, false);
         drawListFrame(gui, lx, ly, lw, lh);
         this.apPresetScroll = clamp(this.apPresetScroll, 0, apPresetMaxScroll());
         gui.enableScissor(lx + 1, ly + 1, lx + lw - 1, ly + lh - 1);
@@ -1935,7 +1933,7 @@ public class BroadcastConsoleScreen extends Screen {
         this.apEntryScroll = clamp(this.apEntryScroll, 0, apEntryMaxScroll());
         gui.enableScissor(rx + 1, ey + 1, rx + rw - 1, ey + eh - 1);
         if (this.apEntries.isEmpty()) {
-            gui.drawString(this.font, "请从左侧音频库加入音频", rx + 6, ey + 6, TEXT_DIM, false);
+            gui.drawString(this.font, "暂无条目", rx + 6, ey + 6, TEXT_DIM, false);
         } else {
             for (int i = 0; i < this.apEntries.size(); i++) {
                 int rowY = ey + i * AP_ENTRY_ROW_H - this.apEntryScroll * AP_ENTRY_ROW_H;
@@ -1970,7 +1968,7 @@ public class BroadcastConsoleScreen extends Screen {
         drawListFrame(gui, rx, ry, regionW, rh);
         AutoPlayEntry selected = selectedAutoPlayEntry();
         String regionTitle = selected == null
-            ? "播放区域（请先选中一条）"
+            ? "播放区域"
             : "播放区域（已选 " + selected.regions().size() + "）";
         gui.drawString(this.font, fit(regionTitle, regionW - 8), rx + 4, ry + 4, TEXT, false);
         if (selected != null) {
@@ -2055,7 +2053,7 @@ public class BroadcastConsoleScreen extends Screen {
         int listTop = apRegionY() + 16;
         if (inside(mouseX, mouseY, apBeepX(), listTop, apBeepPanelW(), apRegionPanelH() - 17)) {
             if (selected == null) {
-                this.status = "请先在右侧列表选中一条音频";
+                this.status = "请先选中一条音频";
                 return true;
             }
             int row = (int) ((mouseY - listTop - 2) / AP_ROW_H) + this.apBeepScroll;
@@ -2305,7 +2303,7 @@ public class BroadcastConsoleScreen extends Screen {
         int beepY = this.bcBeepY();
         int beepW = this.bcBeepW();
         int beepH = this.bcBeepH();
-        gui.drawString(this.font, "提示音（播放前先响）", beepX, beepY - 13, TEXT, false);
+        gui.drawString(this.font, "提示音", beepX, beepY - 13, TEXT, false);
         gui.fill(beepX, beepY, beepX + beepW, beepY + beepH, 0xFFFFFFFF);
         gui.fill(beepX, beepY, beepX + beepW, beepY + 1, WIN_BORDER);
         gui.fill(beepX, beepY + beepH - 1, beepX + beepW, beepY + beepH, WIN_BORDER);
@@ -2332,7 +2330,6 @@ public class BroadcastConsoleScreen extends Screen {
 
         int prioX = bcPriorityX();
         int prioY = bcPriorityY();
-        int prioW = bcPriorityW();
         int prioBtnW = Math.max(1, bcPriorityBtnW());
         gui.drawString(this.font, "广播优先级", prioX, prioY - 13, TEXT, false);
         for (int i = 0; i < PRIORITY_LABELS.length; i++) {
@@ -2350,9 +2347,6 @@ public class BroadcastConsoleScreen extends Screen {
                 x + (prioBtnW - this.font.width(PRIORITY_LABELS[i])) / 2, prioY + 4,
                 selected ? TEXT_BLUE : TEXT, false);
         }
-        gui.drawString(this.font, fit("高优先级可打断正在播放的低优先级广播", prioW),
-            prioX, prioY + PRIORITY_H + 6, TEXT_DIM, false);
-
         gui.drawString(this.font, this.presets.isEmpty() ? "音频库为空" : "已选音频: " + this.presets.get(
                 Math.max(0, Math.min(this.selectedPreset, this.presets.size() - 1))),
             this.bcDlgX + 12, this.bcDlgY + this.bcDlgH - 44, TEXT_DIM, false);
@@ -2485,7 +2479,7 @@ public class BroadcastConsoleScreen extends Screen {
         int x = this.detailDlgX + 16;
         int y = this.detailDlgY + 28;
         if (this.detailRow < 0 || this.detailRow >= this.rows.size()) {
-            gui.drawString(this.font, "该车次数据已刷新，请重新选择", x, y, TEXT_DIM, false);
+            gui.drawString(this.font, "车次数据已刷新", x, y, TEXT_DIM, false);
             return;
         }
         BroadcastHostTrainStatusPacket.TrainRow row = this.rows.get(this.detailRow);

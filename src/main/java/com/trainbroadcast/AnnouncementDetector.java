@@ -393,7 +393,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             state.doorDepartureAtTick = 0;
             // 记录 CRN 时刻表里这一站的实际数据，方便核对关门提示时机
             DoorStopInfo info = doorStopInfo(journey, current.name);
-            LOGGER.info("TrainBroadcast 到站 @ {} 车次={} CRN停靠={} 时刻表发车剩余={}tick 计划停站={}tick 实时={}",
+            LOGGER.debug("TrainBroadcast 到站 @ {} 车次={} CRN停靠={} 时刻表发车剩余={}tick 计划停站={}tick 实时={}",
                 current.name, trainName,
                 info == null ? "无" : info.station(),
                 info == null ? -1L : info.departureInTicks(),
@@ -532,7 +532,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             missing.removeAll(audioSources.keySet());
             String rawTrain = ctx.has("train_name_raw") ? ctx.get("train_name_raw") : ctx.get("train_name");
             for (String token : missing) {
-                LOGGER.info("TrainBroadcast 缺少音频 {} @ {} 车次={} token={} 相近音频={}",
+                LOGGER.debug("TrainBroadcast 缺少音频 {} @ {} 车次={} token={} 相近音频={}",
                     type.displayName(), stationName, rawTrain, token,
                     RemoteAudioIndexManager.similarTokens(token, 8));
             }
@@ -555,7 +555,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             speakers.removeIf(SpeakerBlockEntity::isHallSpeaker);
         }
         if (type == AnnouncementType.DOOR_CLOSE) {
-            LOGGER.info("TrainBroadcast 关门提示 @ {} tokens={} audioSources={} speakers={}",
+            LOGGER.debug("TrainBroadcast 关门提示 @ {} tokens={} audioSources={} speakers={}",
                 stationName, tokens, audioSources.size(), speakers.size());
         }
         // 正在播放相同或更高优先级内容时不打断它（例如手动紧急广播）
@@ -573,7 +573,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         }
         if (allowed.isEmpty()) {
             if (blocked > 0) {
-                LOGGER.info("TrainBroadcast 跳过自动播报 {} @ {}：正在播放相同或更高优先级广播 blocked={}",
+                LOGGER.debug("TrainBroadcast 跳过自动播报 {} @ {}：正在播放相同或更高优先级广播 blocked={}",
                     type.displayName(), stationName, blocked);
                 return;
             }
@@ -582,7 +582,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));
             DeferredAnnouncements.add(session, stationName, type.displayName(), tokens, audioSources,
                 priority, startMs, startMs + maxTicks * 50L, hallAllowed);
-            LOGGER.info("TrainBroadcast 区域暂无人收听，已登记待补播 {} @ {} tokens={}",
+            LOGGER.debug("TrainBroadcast 区域暂无人收听，已登记待补播 {} @ {} tokens={}",
                 type.displayName(), stationName, tokens);
             return;
         }
@@ -821,7 +821,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
                                String lineName, String platform, String reason,
                                float speed, long dwellTicks, DoorStopInfo info) {
         state.doorCloseFired = true;
-        LOGGER.info("TrainBroadcast 关门提示 @ {} 车次={} 触发={} 停站tick={} 速度={} 锁定发车={}tick CRN发车剩余={}tick 计划停站={}tick 实时={}",
+        LOGGER.debug("TrainBroadcast 关门提示 @ {} 车次={} 触发={} 停站tick={} 速度={} 锁定发车={}tick CRN发车剩余={}tick 计划停站={}tick 实时={}",
             stationName, trainName, reason, dwellTicks,
             String.format(java.util.Locale.ROOT, "%.2f", speed),
             state.doorDepartureAtTick > 0 ? (state.doorDepartureAtTick - server.getTickCount()) : 0L,

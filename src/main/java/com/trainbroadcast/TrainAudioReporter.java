@@ -121,10 +121,10 @@ public final class TrainAudioReporter {
 
             HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                LOGGER.info("TrainBroadcast 车次上报失败：HTTP {} {}", response.statusCode(), shorten(response.body()));
+                LOGGER.debug("TrainBroadcast 车次上报失败：HTTP {} {}", response.statusCode(), shorten(response.body()));
                 return;
             }
-            LOGGER.info("TrainBroadcast 已上报 {} 个车次名：{}", names.size(), shorten(response.body()));
+            LOGGER.debug("TrainBroadcast 已上报 {} 个车次名：{}", names.size(), shorten(response.body()));
             // 服务端会返回 trainName → trainNo / tokens，记下来供播报时对齐车次名
             registerTrainTokens(response.body());
 

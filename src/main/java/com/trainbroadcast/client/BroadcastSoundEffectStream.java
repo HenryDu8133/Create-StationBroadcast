@@ -123,7 +123,7 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
     @Override
     public void close() throws IOException {
         if (!this.finished) {
-            LOGGER.info("TrainBroadcast 音效流在播完前被关闭（声道被释放/停止）");
+            LOGGER.debug("TrainBroadcast 音效流在播完前被关闭（声道被释放/停止）");
         }
         this.upstream.close();
     }

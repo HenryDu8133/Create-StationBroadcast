@@ -152,7 +152,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 : "目标区域正在播放相同或更高优先级的广播，本次已跳过", true);
             return;
         }
-        LOGGER.info("TrainBroadcast 手动广播 档位={} 实际优先级={} 目标音箱={} 跳过(高优先级)={} 跳过(已停用)={}",
+        LOGGER.debug("TrainBroadcast 手动广播 档位={} 实际优先级={} 目标音箱={} 跳过(高优先级)={} 跳过(已停用)={}",
             packet.priority(), effectivePriority, speakers.size(), blocked, muted);
 
         List<String> tokens = new ArrayList<>(2);

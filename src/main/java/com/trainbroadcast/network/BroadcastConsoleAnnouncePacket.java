@@ -136,7 +136,7 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         int speakers = ConsoleAnnouncementDispatcher.play(operator, List.of(targetStation), tokens,
             type.displayName() + " · " + displayName(train), priority,
             type == AnnouncementType.APPROACHING);
-        LOGGER.info("TrainBroadcast 控制台手动播报 type={} 目标站点={} 音箱={} tokens={}",
+        LOGGER.debug("TrainBroadcast 控制台手动播报 type={} 目标站点={} 音箱={} tokens={}",
             type, targetStation, speakers, tokens);
         if (speakers > 0)
             UiToastPacket.show(operator, "已向 " + speakers + " 个音箱发送" + type.displayName(), false);

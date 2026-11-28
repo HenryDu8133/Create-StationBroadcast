@@ -105,11 +105,11 @@ public class SpeakerConfigScreen extends Screen {
         int centerX = this.width / 2;
 
         guiGraphics.drawCenteredString(this.font, this.title, centerX, top, 0xFFFFFF);
-        guiGraphics.drawString(this.font, Component.literal("名称（可选自定义名称）"),
+        guiGraphics.drawString(this.font, Component.literal("名称"),
             left, top + 16, LABEL_COLOR, false);
-        guiGraphics.drawString(this.font, Component.literal("频道（站点名，用逗号分隔）"),
+        guiGraphics.drawString(this.font, Component.literal("频道"),
             left, top + 56, LABEL_COLOR, false);
-        guiGraphics.drawString(this.font, Component.literal("音量（百分比，100 = 原始音量）"),
+        guiGraphics.drawString(this.font, Component.literal("音量 %"),
             left, top + 96, LABEL_COLOR, false);
     }
 

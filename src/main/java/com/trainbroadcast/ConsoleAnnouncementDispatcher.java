@@ -58,7 +58,7 @@ public final class ConsoleAnnouncementDispatcher {
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
-            LOGGER.info("TrainBroadcast 手动播报失败: 音频未命中 stations={} tokens={}", stations, tokens);
+            LOGGER.debug("TrainBroadcast 手动播报失败: 音频未命中 stations={} tokens={}", stations, tokens);
             com.trainbroadcast.network.UiToastPacket.show(operator,
                 "远端音频索引里没有找到对应音频，请先同步音频库", true);
             return 0;
@@ -123,7 +123,7 @@ public final class ConsoleAnnouncementDispatcher {
             }
         }
         if (speakers.isEmpty()) {
-            LOGGER.info("TrainBroadcast 手动播报失败: 没有在线音箱 stations={} 已绑定={}",
+            LOGGER.debug("TrainBroadcast 手动播报失败: 没有在线音箱 stations={} 已绑定={}",
                 stations, SpeakerRegistry.getAllLoaded((ServerLevel) operator.level()).stream()
                     .map(SpeakerBlockEntity::getBoundStations).toList());
             com.trainbroadcast.network.UiToastPacket.show(operator,

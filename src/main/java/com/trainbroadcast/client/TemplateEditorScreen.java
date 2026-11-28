@@ -185,7 +185,7 @@ public class TemplateEditorScreen extends Screen {
         guiGraphics.renderOutline(this.width / 2 + 5, 10, this.width / 2 - 15, this.height - 20, 0xFF505050);
 
         guiGraphics.drawCenteredString(this.font, "编辑事件模板: " + parent.eventName(eventType), this.width / 4, 25, 0xFFD0D0D0);
-        guiGraphics.drawCenteredString(this.font, "Token 库 (抽屉)", this.width * 3 / 4, 25, 0xFFD0D0D0);
+        guiGraphics.drawCenteredString(this.font, "Token 库", this.width * 3 / 4, 25, 0xFFD0D0D0);
 
         super.render(guiGraphics, mouseX, mouseY, partialTick);
     }

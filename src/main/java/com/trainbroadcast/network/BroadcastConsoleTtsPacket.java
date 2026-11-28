@@ -193,7 +193,7 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
                     }
                 });
             } catch (Exception e) {
-                LOGGER.info("TrainBroadcast 文本转语音失败：{}", e.toString());
+                LOGGER.debug("TrainBroadcast 文本转语音失败：{}", e.toString());
                 fail(server, operatorId, "文本转语音失败：" + e.getMessage());
             }
         });

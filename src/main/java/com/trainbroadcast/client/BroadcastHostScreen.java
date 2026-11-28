@@ -438,7 +438,7 @@ public class BroadcastHostScreen extends Screen {
         this.audioUrlBox.setValue(this.remoteAudioUrl);
         this.audioUrlBox.setEditable(this.canConfigureRemoteAudio);
         if (!this.canConfigureRemoteAudio)
-            this.audioUrlBox.setTooltip(Tooltip.create(Component.literal("需 OP 2 级以上权限才能同步远端音频库")));
+            this.audioUrlBox.setTooltip(Tooltip.create(Component.literal("需要 OP 2 级权限")));
         this.addRenderableWidget(this.audioUrlBox);
 
         this.syncButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("同步"), btn -> refreshAudioIndex())
@@ -528,8 +528,8 @@ public class BroadcastHostScreen extends Screen {
         drawPanel(gui, x1, y, leftW, height);
         drawPanel(gui, x2, y, rightW, height);
 
-        gui.drawString(this.font, "站点（主机编号匹配）", x1 + 8, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "选择音频（进站/发车播报优先使用）", x2 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, "站点", x1 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, "选择音频", x2 + 8, y + 8, TEXT_MAIN, false);
 
         renderButtons(gui, this.mappingStationBtns, mouseX, mouseY, partialTick);
         this.mappingPrevBtn.render(gui, mouseX, mouseY, partialTick);
@@ -1081,7 +1081,7 @@ public class BroadcastHostScreen extends Screen {
         drawPanel(gui, 20, y, this.width - 40, height);
         gui.enableScissor(22, y + 2, this.width - 22, y + height - 2);
 
-        gui.drawString(this.font, "网络拓补图 - 滚轮缩放，左/中键拖拽平移", 30, y + 10, TEXT_WARN, false);
+        gui.drawString(this.font, "网络拓扑图", 30, y + 10, TEXT_WARN, false);
 
         if (this.topologyRoot == null) {
             this.topologyRoot = buildTopologyTree();
@@ -1130,8 +1130,6 @@ public class BroadcastHostScreen extends Screen {
         drawPanel(gui, 24, barY, this.width - 48, 20);
 
         if (selected == null) {
-            gui.drawString(this.font, "点击拓补图中的音箱节点查看，并可启用或停用该音箱",
-                32, barY + 6, TEXT_DIM, false);
             return;
         }
 
@@ -1161,7 +1159,6 @@ public class BroadcastHostScreen extends Screen {
     private void renderMixerPage(GuiGraphics gui, int y, int height, int mouseX, int mouseY, float partialTick) {
         drawPanel(gui, 20, y, this.width - 40, height);
         gui.drawString(this.font, "调音台", 30, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "拖动推子调节音量  0% - 200%", 76, y + 8, TEXT_DIM, false);
 
         if (this.mixerPages > 1)
             gui.drawString(this.font, (this.mixerPage + 1) + "/" + this.mixerPages,
@@ -1172,7 +1169,7 @@ public class BroadcastHostScreen extends Screen {
             this.mixerStripY + this.mixerStripH, PANEL_BORDER);
 
         if (this.mixerStrips.isEmpty())
-            gui.drawString(this.font, this.mixerZoneMode ? "该主机编号下没有分区音箱" : "该主机编号下没有绑定音箱，请先到「音箱分配」页绑定",
+            gui.drawString(this.font, this.mixerZoneMode ? "没有分区音箱" : "没有绑定音箱",
                 this.mixerAreaX + 4, this.mixerStripY + 10, TEXT_DIM, false);
 
         for (MixerChannelStrip strip : this.mixerStrips)
@@ -1349,7 +1346,6 @@ public class BroadcastHostScreen extends Screen {
     private void renderTrainStatusPage(GuiGraphics gui, int y, int height) {
         drawPanel(gui, 20, y, this.width - 40, height);
         gui.drawString(this.font, "列车状态", 30, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "仅显示主机编号所管理站点的相关列车", 96, y + 8, TEXT_DIM, false);
 
         int bottomHeight = Math.min(124, Math.max(76, height / 3));
         int listTop = y + 24;
@@ -1363,7 +1359,7 @@ public class BroadcastHostScreen extends Screen {
         int rowY = listTop - this.trainStatusScroll;
 
         if (this.trainRows.isEmpty()) {
-            gui.drawString(this.font, "暂无相关列车（或 CRN 列车数据尚未就绪）",
+            gui.drawString(this.font, "暂无相关列车",
                 30, rowY + 4, TEXT_DIM, false);
         } else {
             for (BroadcastHostTrainStatusPacket.TrainRow row : this.trainRows) {
@@ -1801,7 +1797,7 @@ public class BroadcastHostScreen extends Screen {
         }
         String preset = currentPresetToken();
         if (preset.isEmpty()) {
-            this.status = "请先在文件列表中选择 preset 音频";
+            this.status = "请先选择音频";
             return;
         }
 

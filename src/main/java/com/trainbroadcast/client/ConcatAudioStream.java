@@ -194,7 +194,7 @@ final class ConcatAudioStream implements FloatSampleSource {
                         return false;
                     // 单个片段读取失败（网络中断/解码异常）：只丢这一段，继续播后面的，
                     // 不要把整场播报一起停掉。
-                    LOGGER.info("TrainBroadcast 片段读取中断，已跳过该段：{}", e.toString());
+                    LOGGER.debug("TrainBroadcast 片段读取中断，已跳过该段：{}", e.toString());
                     more = false;
                 }
                 if (more) {
@@ -216,7 +216,7 @@ final class ConcatAudioStream implements FloatSampleSource {
                 // 下一段还在打开中：先出声静音，等下个 chunk 再试，避免卡住 SoundEngine 线程。
                 // 等太久（网络彻底不可用）就按播放结束处理，避免永远挂着。
                 if (this.pendingSilenceFrames >= MAX_PENDING_SILENCE_FRAMES) {
-                    LOGGER.info("TrainBroadcast 等待下一段超时，提前结束本场播报");
+                    LOGGER.debug("TrainBroadcast 等待下一段超时，提前结束本场播报");
                     this.eof = true;
                     return false;
                 }
@@ -311,7 +311,7 @@ final class ConcatAudioStream implements FloatSampleSource {
     public void close() throws IOException {
         this.closed = true;
         if (!this.eof) {
-            LOGGER.info("TrainBroadcast 拼接流在播完前被关闭：已播段={}/{}",
+            LOGGER.debug("TrainBroadcast 拼接流在播完前被关闭：已播段={}/{}",
                 Math.min(this.segment + 1, this.openers.size()), this.openers.size());
         }
         EofTrackingStream stream = this.current;

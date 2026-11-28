@@ -334,7 +334,7 @@ public final class AudioDownloader {
                 String actualHash = HexFormat.of().formatHex(this.digest.digest());
                 if (!this.expectedHash.isEmpty() && !this.expectedHash.equals(actualHash)) {
                     Files.deleteIfExists(this.temp);
-                    LOGGER.warn("Remote audio hash mismatch for {}", this.target.getFileName());
+                    LOGGER.debug("Remote audio hash mismatch for {}", this.target.getFileName());
                     return;
                 }
                 try {
@@ -482,7 +482,7 @@ public final class AudioDownloader {
 
         private void reconnect() throws IOException {
             closeQuietly(this.body);
-            LOGGER.info("TrainBroadcast 音频流提前中断，从 {} 字节处续传 ({})", this.delivered, this.uri);
+            LOGGER.debug("TrainBroadcast 音频流提前中断，从 {} 字节处续传 ({})", this.delivered, this.uri);
             open(this.delivered);
             long skip = this.skipAfterReconnect;
             this.skipAfterReconnect = 0;

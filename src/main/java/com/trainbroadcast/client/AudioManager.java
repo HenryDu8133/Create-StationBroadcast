@@ -134,7 +134,7 @@ public class AudioManager {
 
         TOKEN_INDEX = Map.copyOf(index);
         lastRescanMs = System.currentTimeMillis();
-        LOGGER.info("TrainBroadcast audio index: {} files (custom/cache/Music/Voice/Beep/Station)",
+        LOGGER.debug("TrainBroadcast audio index: {} files (custom/cache/Music/Voice/Beep/Station)",
             TOKEN_INDEX.size());
     }
 
