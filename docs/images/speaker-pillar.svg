@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="520" height="520" viewBox="0 0 520 520" role="img">
 <defs>
-<clipPath id="c0"><polygon points="299.77,98.69 180.45,42.67 220.23,24.00 339.55,80.02"/></clipPath>
-<clipPath id="c1"><polygon points="180.45,42.67 299.77,98.69 299.77,496.00 180.45,439.98"/></clipPath>
+<clipPath id="c0"><polygon points="180.45,42.67 299.77,98.69 299.77,496.00 180.45,439.98"/></clipPath>
+<clipPath id="c1"><polygon points="299.77,98.69 180.45,42.67 220.23,24.00 339.55,80.02"/></clipPath>
 <clipPath id="c2"><polygon points="299.77,98.69 339.55,80.02 339.55,477.33 299.77,496.00"/></clipPath>
 </defs>
-<g clip-path="url(#c0)"><image x="0" y="0" width="16" height="16" transform="matrix(-7.45747 -3.50107 2.48582 -1.16702 299.773 98.689)" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR4nGPcsu/EfwYKAAuIcHM0J0vzrv0nIQaAwJs3H8kyhIksXaMGoAAmBgoB06gBDAMfBuDMBMpV5AIAkawLaohwyPoAAAAASUVORK5CYII="/></g>
-<polygon points="299.77,98.69 180.45,42.67 220.23,24.00 339.55,80.02" fill="none" stroke="#1d232b" stroke-opacity="0.22" stroke-width="0.8" stroke-linejoin="round"/>
-<g clip-path="url(#c1)"><image x="0" y="0" width="16" height="16" transform="matrix(7.45747 3.50107 0.00000 24.83191 180.454 42.672)" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAVklEQVR4nGPcsu/EfwYKAAuIcHM0Z0hISGWQk5NjePToEVF0U1Mtw679JxmYYCaRohlEv3nzEayPCWYAKZpBNAwwkesCDAMejbqAYTQMGAYuDBgpzc4Ae7sIa04XQ3MAAAAASUVORK5CYII="/></g>
-<polygon points="180.45,42.67 299.77,98.69 299.77,496.00 180.45,439.98" fill="#000000" opacity="0.200" clip-path="url(#c1)"/>
+<g clip-path="url(#c0)"><image x="0" y="0" width="16" height="16" transform="matrix(7.45747 3.50107 0.00000 24.83191 180.454 42.672)" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAVklEQVR4nGPcsu/EfwYKAAuIcHM0Z0hISGWQk5NjePToEVF0U1Mtw679JxmYYCaRohlEv3nzEayPCWYAKZpBNAwwkesCDAMejbqAYTQMGAYuDBgpzc4Ae7sIa04XQ3MAAAAASUVORK5CYII="/></g>
+<polygon points="180.45,42.67 299.77,98.69 299.77,496.00 180.45,439.98" fill="#000000" opacity="0.200" clip-path="url(#c0)"/>
 <polygon points="180.45,42.67 299.77,98.69 299.77,496.00 180.45,439.98" fill="none" stroke="#1d232b" stroke-opacity="0.22" stroke-width="0.8" stroke-linejoin="round"/>
+<g clip-path="url(#c1)"><image x="0" y="0" width="16" height="16" transform="matrix(-7.45747 -3.50107 2.48582 -1.16702 299.773 98.689)" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR4nGPcsu/EfwYKAAuIcHM0J0vzrv0nIQaAwJs3H8kyhIksXaMGoAAmBgoB06gBDAMfBuDMBMpV5AIAkawLaohwyPoAAAAASUVORK5CYII="/></g>
+<polygon points="299.77,98.69 180.45,42.67 220.23,24.00 339.55,80.02" fill="none" stroke="#1d232b" stroke-opacity="0.22" stroke-width="0.8" stroke-linejoin="round"/>
 <g clip-path="url(#c2)"><image x="0" y="0" width="16" height="16" transform="matrix(2.48582 -1.16702 0.00000 24.83191 299.773 98.689)" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPklEQVR4nGPcsu/EfwYKAAuIcHM0J0vzrv0nIQaAwJs3H8kyhIksXaMGoAAmBgoB06gBDAMfBuDMBMpV5AIAkawLaohwyPoAAAAASUVORK5CYII="/></g>
 <polygon points="299.77,98.69 339.55,80.02 339.55,477.33 299.77,496.00" fill="#000000" opacity="0.400" clip-path="url(#c2)"/>
 <polygon points="299.77,98.69 339.55,80.02 339.55,477.33 299.77,496.00" fill="none" stroke="#1d232b" stroke-opacity="0.22" stroke-width="0.8" stroke-linejoin="round"/>
