@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.png" width="220" alt="Create: StationBroadcast logo"></p>
+
 # Create: StationBroadcast 车站广播系统
 
 *vibe-coding
