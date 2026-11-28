@@ -190,20 +190,28 @@ public final class AnnouncementSequencer {
             job.instance.setVolume(volume);
     }
 
-    /** 停止指定 session；speakerPos 为 ZERO 时停整场，否则只停还停留在这只音箱上的那一条。 */
+    /**
+     * 服务端认为听众离开了某只音箱：只静音，不销毁音频流。
+     *
+     * <p>这样玩家走出范围再回来时可以无缝接上（进度不会倒退、也不会重播）；
+     * 真正停止整场广播（控制台“停止”、优先级抢占）仍走 {@link BlockPos#ZERO}。
+     */
     public static synchronized void stopSession(long session, BlockPos speakerPos) {
         Job job = JOBS.get(session);
         if (job == null)
             return;
-        if (speakerPos != null && !BlockPos.ZERO.equals(speakerPos)
-                && !speakerPos.equals(job.speakerPos()))
-            return; // 过期的“旧音箱”停止指令
-        JOBS.remove(session);
-        job.stopClip("session-stop");
-        if (JOBS.isEmpty()) {
-            groupSession = -1L;
-            groupPriority = -1;
+        if (speakerPos == null || BlockPos.ZERO.equals(speakerPos)) {
+            JOBS.remove(session);
+            job.stopClip("session-stop");
+            if (JOBS.isEmpty()) {
+                groupSession = -1L;
+                groupPriority = -1;
+            }
+            return;
         }
+        if (!speakerPos.equals(job.speakerPos()))
+            return; // 旧音箱的迟到停止指令
+        job.suspend();
     }
 
     public static synchronized float getProgress() {
@@ -277,6 +285,8 @@ public final class AnnouncementSequencer {
         /** 读到流结尾后，等待声音引擎把排队缓冲播完的 tick 数。 */
         private int eofWaitTicks;
         private boolean finished;
+        /** 走出可听范围后暂时静音，但音频流继续推进。 */
+        private boolean suspended;
         private AnnouncementSoundInstance instance;
 
         Job(Minecraft mc, long session, BlockPos speakerPos, List<String> tokens, String title, String station,
@@ -416,6 +426,7 @@ public final class AnnouncementSequencer {
         void follow(BlockPos pos, double nx, double ny, double nz, float newVolume,
                     String newTitle, String newStation) {
             this.speakerPos = pos;
+            this.suspended = false;
             this.volume = newVolume;
             this.title = newTitle == null ? "" : newTitle;
             this.station = newStation == null ? "" : newStation;
@@ -424,6 +435,19 @@ public final class AnnouncementSequencer {
                 current.moveTo(nx, ny, nz);
                 current.setVolume(newVolume);
             }
+        }
+
+        /**
+         * 暂时离开可听范围：静音但继续推进音频，回来时能接着听而不是重播。
+         */
+        void suspend() {
+            if (this.suspended)
+                return;
+            this.suspended = true;
+            this.volume = 0.0F;
+            AnnouncementSoundInstance current = this.instance;
+            if (current != null)
+                current.setVolume(0.0F);
         }
 
         void stopClip(String reason) {
