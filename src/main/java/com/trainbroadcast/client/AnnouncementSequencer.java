@@ -69,6 +69,12 @@ public final class AnnouncementSequencer {
                 running.instance.setVolume(volume);
                 // 走进另一只音箱的范围时，声源跟着挪过去，否则仍按旧音箱的距离衰减
                 running.instance.moveTo(x, y, z);
+            } else {
+                // 音源还在打开（预缓冲/下载）时换音箱：记住最新位置，
+                // 否则打开后仍按最初那只音箱定位，整场听起来都在旧音箱处。
+                running.x = x;
+                running.y = y;
+                running.z = z;
             }
             return;
         }
@@ -202,9 +208,10 @@ public final class AnnouncementSequencer {
         /** 本场播报的优先级（0~3），客户端据此拒绝低优先级播报的打断。 */
         private final int priority;
         private final boolean positional;
-        private final double x;
-        private final double y;
-        private final double z;
+        /** 声源位置；同场播报换音箱时会被更新（音源尚未打开时也能生效）。 */
+        private double x;
+        private double y;
+        private double z;
         private final float[] durations;
 
         private int startIndex;

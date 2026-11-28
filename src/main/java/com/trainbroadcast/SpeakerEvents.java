@@ -34,6 +34,9 @@ public class SpeakerEvents {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
+    /** 切换音箱的迟滞距离平方（3 格），避免在两只音箱覆盖区交界处来回抖动。 */
+    private static final double SWITCH_HYSTERESIS_SQ = 9.0;
+
     /** 记录玩家当前听的是哪场播报、通过哪个音箱收听，以及上次下发的音量。 */
     private static final class Listening {
         final long session;
@@ -122,9 +125,25 @@ public class SpeakerEvents {
                 bestPriority = priority;
             }
         }
-        // 已经在收听某场播报时，只有严格更高优先级的播报才能打断它
-        if (current != null && (best == null || best.getActivePriority() <= currentPriority))
-            best = current;
+        // 已经在收听某场播报时，同优先级下优先保持“当前音箱”，避免在覆盖区边缘来回跳；
+        // 但玩家明显走到另一只音箱附近时应该切过去（3 格迟滞），
+        // 否则两只音箱覆盖区重叠时会一直停留在最初那只音箱上。
+        if (current != null) {
+            double currentDist = current.distanceSq(player.getX(), player.getY(), player.getZ());
+            if (best == null) {
+                best = current;
+                bestDistance = currentDist;
+            } else if (best != current) {
+                if (best.getActivePriority() < currentPriority) {
+                    best = current;
+                    bestDistance = currentDist;
+                } else if (best.getActivePriority() == currentPriority
+                        && currentDist <= bestDistance + SWITCH_HYSTERESIS_SQ) {
+                    best = current;
+                    bestDistance = currentDist;
+                }
+            }
+        }
 
         if (best != null) {
             long session = best.getActiveSession();
