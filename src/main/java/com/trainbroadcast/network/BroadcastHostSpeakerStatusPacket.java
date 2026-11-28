@@ -14,7 +14,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** 服务端 -> 客户端：当前正在播放的音箱位置列表。 */
 public record BroadcastHostSpeakerStatusPacket(List<BlockPos> playingPositions)
         implements CustomPacketPayload {
 

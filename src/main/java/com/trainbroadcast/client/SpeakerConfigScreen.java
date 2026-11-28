@@ -18,14 +18,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/**
- * Speaker configuration screen. Configuration only - nothing here starts or
- * stops playback.
- *
- * <p>Two things can be edited: the list of bound station names (the speaker's
- * "channels") and this speaker's own volume multiplier. Playback itself uses
- * the speaker position as the sound source, so no coverage box is configured.
- */
 @OnlyIn(Dist.CLIENT)
 public class SpeakerConfigScreen extends Screen {
 
@@ -49,7 +41,6 @@ public class SpeakerConfigScreen extends Screen {
         this.initialVolume = volume;
     }
 
-    /** Opens the screen from the server packet handler (client thread only). */
     public static void open(SpeakerConfigOpenPacket packet) {
         Minecraft.getInstance().setScreen(new SpeakerConfigScreen(
             packet.pos(), packet.customName(), packet.stations(), packet.volume()));

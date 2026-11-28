@@ -13,12 +13,6 @@ import net.minecraft.client.sounds.FloatSampleSource;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * Thin wrapper that remembers whether the underlying stream reached its end.
- * Vanilla's {@code SoundEngine} gives no callback when a streamed sound runs
- * out (the channel just stops), so the announcement sequencer needs this flag
- * to know when to advance to the next token clip.
- */
 @OnlyIn(Dist.CLIENT)
 final class EofTrackingStream implements FloatSampleSource {
 
@@ -29,7 +23,6 @@ final class EofTrackingStream implements FloatSampleSource {
         this.delegate = delegate;
     }
 
-    /** True once {@link #readChunk} reported end-of-stream. */
     boolean isEof() {
         return this.eof.get();
     }
@@ -51,7 +44,6 @@ final class EofTrackingStream implements FloatSampleSource {
         this.delegate.close();
     }
 
-    /** Convenience so callers can hand the stream straight to the sound engine. */
     AudioStream asAudioStream() {
         return this;
     }

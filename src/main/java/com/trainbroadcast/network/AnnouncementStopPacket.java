@@ -11,12 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 服务端 -> 客户端：停止某只音箱上的指定播报。
- *
- * <p>玩家走出某只音箱的可听范围时只停这一只；{@code speakerPos} 为
- * {@link BlockPos#ZERO} 时表示停止该 session 的全部音箱。
- */
 public record AnnouncementStopPacket(long session, BlockPos speakerPos) implements CustomPacketPayload {
 
     public static final Type<AnnouncementStopPacket> TYPE =

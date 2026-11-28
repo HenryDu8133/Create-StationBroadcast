@@ -38,8 +38,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public class BroadcastHostScreen extends Screen {
 
     private static final int PAGE_SIZE = 6;
-    private static final int PRESET_PAGE_SIZE = 12; // 更紧凑的文件列表
-    private static final int MAPPING_PAGE_SIZE = 6; // 音频映射列表，留出底部按钮空间
+    private static final int PRESET_PAGE_SIZE = 12;
+    private static final int MAPPING_PAGE_SIZE = 6;
     private static final int SCREEN_BG = 0xFF0B0B0F;
     private static final int PANEL_BG = 0xFF14161C;
     private static final int PANEL_BORDER = 0xFF3A3F4A;
@@ -48,7 +48,6 @@ public class BroadcastHostScreen extends Screen {
     private static final int TEXT_WARN = 0xFFE0A040;
     private static final int TEXT_GREEN = 0xFF5FBF7F;
     private static final int TEXT_ERROR = 0xFFE05050;
-    /** 拓补图底部「启用/停用音箱」按钮的宽度。 */
     private static final int SPEAKER_TOGGLE_W = 92;
 
     private enum Tab {
@@ -220,7 +219,6 @@ public class BroadcastHostScreen extends Screen {
             screen.applyHostConfig(packet);
     }
 
-    /** 服务端推送的音箱播放状态：更新拓扑图上的节点高亮。 */
     public static void receiveSpeakerStatus(BroadcastHostSpeakerStatusPacket packet) {
         if (!(Minecraft.getInstance().screen instanceof BroadcastHostScreen screen))
             return;
@@ -238,11 +236,10 @@ public class BroadcastHostScreen extends Screen {
         }
         screen.speakers.clear();
         screen.speakers.addAll(updated);
-        screen.topologyRoot = null; // 重建拓扑树，让节点拿到新的播放状态
+        screen.topologyRoot = null;
         screen.syncMixerState();
     }
 
-    /** 服务端状态刷新后，同步调音台通道的播放状态与数值，不重建推子。 */
     private void syncMixerState() {
         for (MixerChannelStrip strip : this.mixerStrips) {
             if (!strip.group().isEmpty()) {
@@ -274,7 +271,6 @@ public class BroadcastHostScreen extends Screen {
                 .anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
     }
 
-    /** 服务端推送的列车状态与播报记录。 */
     public static void receiveTrainStatus(BroadcastHostTrainStatusPacket packet) {
         if (!(Minecraft.getInstance().screen instanceof BroadcastHostScreen screen))
             return;
@@ -288,17 +284,14 @@ public class BroadcastHostScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        // 拓补图/调音台页面定时拉取各音箱的播放状态，保证状态实时可见
         this.statusPollTicks++;
         if ((this.currentTab == Tab.TOPOLOGY || this.currentTab == Tab.MIXER)
                 && this.statusPollTicks % 10 == 0) {
             PacketDistributor.sendToServer(new BroadcastHostSpeakerStatusRequestPacket());
         }
         if (this.currentTab == Tab.TRAIN_STATUS && this.statusPollTicks % 20 == 0) {
-            // 列车状态每 1 秒刷新一次即可：服务端要遍历全部列车 + CRN 快照，2Hz 属于无谓负载
             PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos, false));
         }
-        // 日志页要传 200 条，每 2 秒刷新一次即可
         if (this.currentTab == Tab.LOG && this.statusPollTicks % 40 == 0) {
             PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos, true));
         }
@@ -364,7 +357,6 @@ public class BroadcastHostScreen extends Screen {
             refreshWidgets();
         }).bounds(0, 0, 68, 18).build(TerminalButton::new));
 
-        // 首次打开时选择默认页：已配置受管音箱进调音台，否则先引导到音箱分配页
         if (!this.defaultTabResolved) {
             this.defaultTabResolved = true;
             this.currentTab = managedSpeakers().isEmpty() ? Tab.ALLOCATION : Tab.MIXER;
@@ -562,7 +554,6 @@ public class BroadcastHostScreen extends Screen {
         this.mappingClearBtn.render(gui, mouseX, mouseY, partialTick);
     }
 
-    /** 只显示绑定到本主机所管理站点的音箱。 */
     private List<BroadcastHostOpenPacket.SpeakerEntry> managedSpeakers() {
         List<String> managed = getFilteredStations();
         if (managed.isEmpty())
@@ -572,7 +563,6 @@ public class BroadcastHostScreen extends Screen {
             .toList();
     }
 
-    /** 有音箱绑定的受管站点，作为分区推子。 */
     private List<String> managedZones() {
         List<BroadcastHostOpenPacket.SpeakerEntry> managed = managedSpeakers();
         return getFilteredStations().stream()
@@ -580,7 +570,6 @@ public class BroadcastHostScreen extends Screen {
             .toList();
     }
 
-    /** 按当前面板尺寸重建调音台通道，通道值来自服务端同步的音箱数据。 */
     private void rebuildMixer(int y, int height) {
         int panelX = 20;
         int panelW = this.width - 40;
@@ -676,18 +665,15 @@ public class BroadcastHostScreen extends Screen {
         if (percent == strip.lastSentPercent())
             return;
         strip.setLastSentPercent(percent);
-        // 推子位置按 dB 行程换算成线性增益：顶部 0 dB，向下迅速变小
         float volume = MixerChannelStrip.faderToVolume(strip.value());
         if (strip.isMaster()) {
             this.masterVolume = volume;
-            // 同步到本地方块实体，让主机正面的电平表立即跟随总输出变化
             if (net.minecraft.client.Minecraft.getInstance().level != null
                     && net.minecraft.client.Minecraft.getInstance().level.getBlockEntity(this.hostPos)
                         instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity hostBe)
                 hostBe.setMasterVolume(volume);
             PacketDistributor.sendToServer(new BroadcastHostSetVolumePacket(this.hostPos, null, volume));
         } else if (!strip.group().isEmpty()) {
-            // 分区推子：整组音箱一起调整
             for (BlockPos pos : strip.group()) {
                 BroadcastHostOpenPacket.SpeakerEntry entry = findSpeaker(pos);
                 if (entry != null)
@@ -757,10 +743,10 @@ public class BroadcastHostScreen extends Screen {
         this.hostStationId = stationId;
         this.hostChineseName = chineseName;
         this.selectedStationPage1 = "";
-        
+
         final String lowerHostId = this.hostStationId.toLowerCase(java.util.Locale.ROOT);
         this.selectedStationsPage2.removeIf(station -> !station.toLowerCase(java.util.Locale.ROOT).contains(lowerHostId));
-        
+
         this.status = manual ? "正在保存配置..." : "正在自动保存配置...";
         PacketDistributor.sendToServer(new BroadcastHostUpdateConfigPacket(
             this.hostPos,
@@ -829,7 +815,7 @@ public class BroadcastHostScreen extends Screen {
             onMixerStripChanged(this.draggingStrip);
             return true;
         }
-        if (this.currentTab == Tab.TOPOLOGY && (button == 0 || button == 2)) { // 左键或中键拖拽
+        if (this.currentTab == Tab.TOPOLOGY && (button == 0 || button == 2)) {
             this.topologyPanX += dragX;
             this.topologyPanY += dragY;
             return true;
@@ -878,7 +864,6 @@ public class BroadcastHostScreen extends Screen {
             int contentY = 72;
             int contentHeight = this.height - contentY - 24;
 
-            // 底部「启用/停用音箱」按钮
             if (this.selectedSpeakerPos != null) {
                 int toggleX = speakerToggleX();
                 int toggleY = contentY + contentHeight - 24;
@@ -892,7 +877,6 @@ public class BroadcastHostScreen extends Screen {
                 }
             }
 
-            // 点击节点选中音箱
             double localX = (mouseX - (this.width / 2.0 + this.topologyPanX)) / this.topologyZoom;
             double localY = (mouseY - (contentY + contentHeight / 2.0 + this.topologyPanY)) / this.topologyZoom;
             TopologyNode hit = hitTestSpeaker(this.topologyRoot, localX, localY);
@@ -904,7 +888,6 @@ public class BroadcastHostScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    /** 启用/停用所选音箱：服务端会持久保存，并对之后的所有播报生效。 */
     private void toggleSpeakerEnabled(BroadcastHostOpenPacket.SpeakerEntry entry) {
         boolean enabled = !entry.enabled();
         PacketDistributor.sendToServer(new com.trainbroadcast.network.BroadcastHostSetSpeakerEnabledPacket(
@@ -1015,7 +998,6 @@ public class BroadcastHostScreen extends Screen {
 
         renderButtons(gui, this.p2StationBtns, mouseX, mouseY, partialTick);
 
-        // 渲染 preset 文件列表
         int listY = y + 82;
         int start = this.presetPage * PRESET_PAGE_SIZE;
         for (int i = 0; i < PRESET_PAGE_SIZE; i++) {
@@ -1023,14 +1005,14 @@ public class BroadcastHostScreen extends Screen {
             if (index >= this.presetTokens.size()) break;
             String token = this.presetTokens.get(index);
             int rowY = listY + i * 12;
-            
+
             boolean hovered = mouseX >= x2 + 8 && mouseX <= x2 + rightW - 8 && mouseY >= rowY && mouseY < rowY + 12;
             boolean selected = token.equals(currentPresetToken());
 
             if (selected) {
-                gui.fill(x2 + 8, rowY, x2 + rightW - 8, rowY + 12, 0x40E0A040); // 选中高亮
+                gui.fill(x2 + 8, rowY, x2 + rightW - 8, rowY + 12, 0x40E0A040);
             } else if (hovered) {
-                gui.fill(x2 + 8, rowY, x2 + rightW - 8, rowY + 12, 0x408A8F9A); // 悬停高亮
+                gui.fill(x2 + 8, rowY, x2 + rightW - 8, rowY + 12, 0x408A8F9A);
             }
 
             gui.drawString(this.font, (selected ? "▶ " : "  ") + token + ".wav", x2 + 12, rowY + 2, selected ? TEXT_WARN : TEXT_MAIN, false);
@@ -1087,33 +1069,27 @@ public class BroadcastHostScreen extends Screen {
             this.topologyRoot = buildTopologyTree();
             int[] startY = {0};
             layoutTopology(this.topologyRoot, 0, startY);
-            // 将整个树整体向上平移以居中
             int totalHeight = startY[0];
             offsetTopologyY(this.topologyRoot, -totalHeight / 2 + 20);
         }
 
         com.mojang.blaze3d.vertex.PoseStack poseStack = gui.pose();
         poseStack.pushPose();
-        
-        // 移到面板中心，并应用拖拽与缩放
+
         poseStack.translate(this.width / 2.0 + this.topologyPanX, y + height / 2.0 + this.topologyPanY, 0);
         poseStack.scale((float) this.topologyZoom, (float) this.topologyZoom, 1.0f);
 
-        // 绘制连线
         drawTopologyLines(gui, this.topologyRoot);
 
-        // 绘制节点
         hoveredSpeaker = null;
-        // 转换鼠标坐标到本地坐标系进行悬停检测
         double localMouseX = (mouseX - (this.width / 2.0 + this.topologyPanX)) / this.topologyZoom;
         double localMouseY = (mouseY - (y + height / 2.0 + this.topologyPanY)) / this.topologyZoom;
-        
+
         drawTopologyNodes(gui, this.topologyRoot, localMouseX, localMouseY);
 
         poseStack.popPose();
         gui.disableScissor();
 
-        // 如果鼠标悬浮在某个设备上，绘制 tooltip
         if (hoveredSpeaker != null) {
             String name = hoveredSpeaker.customName() != null && !hoveredSpeaker.customName().isBlank() ? hoveredSpeaker.customName() : hoveredSpeaker.pos().toShortString();
             gui.renderTooltip(this.font, Component.literal("音箱: " + name
@@ -1123,7 +1099,6 @@ public class BroadcastHostScreen extends Screen {
         renderSelectedSpeakerInfo(gui, y, height, mouseX, mouseY);
     }
 
-    /** 拓补图底部的选中音箱信息，以及启用/停用开关。 */
     private void renderSelectedSpeakerInfo(GuiGraphics gui, int y, int height, int mouseX, int mouseY) {
         BroadcastHostOpenPacket.SpeakerEntry selected = findSpeaker(this.selectedSpeakerPos);
         int barY = y + height - 26;
@@ -1164,7 +1139,6 @@ public class BroadcastHostScreen extends Screen {
             gui.drawString(this.font, (this.mixerPage + 1) + "/" + this.mixerPages,
                 this.mixerAreaX + this.mixerAreaW - 84, y + 26, TEXT_DIM, false);
 
-        // 通道区与总输出之间的分隔线
         gui.fill(this.mixerMasterX - 7, this.mixerStripY, this.mixerMasterX - 6,
             this.mixerStripY + this.mixerStripH, PANEL_BORDER);
 
@@ -1177,7 +1151,6 @@ public class BroadcastHostScreen extends Screen {
         if (this.masterStrip != null)
             this.masterStrip.render(gui, mouseX, mouseY);
 
-        // 总输出电平读数（0~100）
         if (this.masterStrip != null) {
             int level = this.masterStrip.meterPercent();
             gui.drawString(this.font, "电平 " + level, this.mixerMasterX, y + 8, TEXT_WARN, false);
@@ -1243,7 +1216,6 @@ public class BroadcastHostScreen extends Screen {
         return root;
     }
 
-    /** 根据音箱方块类型取对应的物品图标。 */
     private static net.minecraft.world.level.ItemLike speakerIcon(net.minecraft.world.level.block.Block block) {
         if (block == com.trainbroadcast.ModBlocks.INTERCOM_SPEAKER.get())
             return com.trainbroadcast.ModBlocks.INTERCOM_SPEAKER_ITEM.get();
@@ -1258,11 +1230,11 @@ public class BroadcastHostScreen extends Screen {
         node.x = x;
         if (node.children.isEmpty()) {
             node.y = currentY[0];
-            currentY[0] += 60; // 垂直间距
+            currentY[0] += 60;
         } else {
             int startY = currentY[0];
             for (TopologyNode child : node.children) {
-                layoutTopology(child, x + 150, currentY); // 水平间距
+                layoutTopology(child, x + 150, currentY);
             }
             int endY = currentY[0] - 60;
             node.y = (startY + endY) / 2;
@@ -1278,12 +1250,11 @@ public class BroadcastHostScreen extends Screen {
 
     private void drawTopologyLines(GuiGraphics gui, TopologyNode node) {
         for (TopologyNode child : node.children) {
-            // 画折线：先横走一半，再垂直走，再横走
             int midX = (node.x + child.x) / 2;
             gui.fill(node.x, node.y - 1, midX, node.y + 1, 0xFF5FBF7F);
             gui.fill(midX - 1, Math.min(node.y, child.y), midX + 1, Math.max(node.y, child.y) + 1, 0xFF5FBF7F);
             gui.fill(midX, child.y - 1, child.x, child.y + 1, 0xFF5FBF7F);
-            
+
             drawTopologyLines(gui, child);
         }
     }
@@ -1295,7 +1266,6 @@ public class BroadcastHostScreen extends Screen {
         int top = node.y - h / 2;
 
         if (node.icon != null && !node.icon.isEmpty()) {
-            // 画个背板让它看起来像个节点
             boolean isPlaying = node.speakerEntry != null && node.speakerEntry.isPlaying();
             boolean enabled = node.speakerEntry == null || node.speakerEntry.enabled();
             int nodeBg = !enabled ? 0xFF2C1B1D : isPlaying ? 0xFF2F6B34 : 0xFF2A2D34;
@@ -1303,23 +1273,19 @@ public class BroadcastHostScreen extends Screen {
             gui.fill(left, top, left + w, top + h, nodeBg);
             gui.renderOutline(left, top, w, h, nodeBorder);
             if (isPlaying) {
-                // 外圈再描一层，便于一眼辨认
                 gui.renderOutline(left - 2, top - 2, w + 4, h + 4, 0xFF00FF66);
             }
             if (node.speakerEntry != null && node.speakerEntry.pos().equals(this.selectedSpeakerPos)) {
-                // 当前选中的音箱用橙色外框
                 gui.renderOutline(left - 4, top - 4, w + 8, h + 8, 0xFFE0A040);
             }
 
-            gui.renderItem(node.icon, node.x - 8, node.y - 8); // renderItem 默认是16x16，我们在中心绘制
+            gui.renderItem(node.icon, node.x - 8, node.y - 8);
 
-            // 悬停检测
             if (node.speakerEntry != null && localMouseX >= left && localMouseX <= left + w && localMouseY >= top && localMouseY <= top + h) {
                 hoveredSpeaker = node.speakerEntry;
-                gui.fill(left, top, left + w, top + h, 0x40E0A040); // 悬停高亮
+                gui.fill(left, top, left + w, top + h, 0x40E0A040);
             }
         } else {
-            // 纯文字/几何图形节点 (例如车站)
             int textW = this.font.width(node.name) + 8;
             left = node.x - textW / 2;
             w = textW;
@@ -1331,7 +1297,6 @@ public class BroadcastHostScreen extends Screen {
         }
 
         if (node.icon != null) {
-            // 名字画在图标下面
             int nameW = this.font.width(node.name);
             boolean speakerDisabled = node.speakerEntry != null && !node.speakerEntry.enabled();
             gui.drawString(this.font, node.name, node.x - nameW / 2, node.y + 18,
@@ -1375,7 +1340,6 @@ public class BroadcastHostScreen extends Screen {
         }
         gui.disableScissor();
 
-        // 底部：当前播放 + 最近播报（自动换行、裁剪到面板内）
         int barY = y + height - bottomHeight;
         gui.fill(26, barY, this.width - 26, barY + 1, PANEL_BORDER);
         String playing = this.nowPlayingAudio.isEmpty() ? "无" : this.nowPlayingAudio;
@@ -1405,7 +1369,6 @@ public class BroadcastHostScreen extends Screen {
         gui.disableScissor();
     }
 
-    /** 独立的广播日志页：最近 200 条，自动换行，可滚动。 */
     private void renderLogPage(GuiGraphics gui, int y, int height) {
         drawPanel(gui, 20, y, this.width - 40, height);
         gui.drawString(this.font, "广播日志", 30, y + 8, TEXT_MAIN, false);
@@ -1495,7 +1458,6 @@ public class BroadcastHostScreen extends Screen {
         return sb.toString();
     }
 
-    /** 把 CRN 的延误原因翻译键转成本地化文本；键不存在时返回空串。 */
     private static String delayReasonText(String key) {
         if (key == null || key.isBlank())
             return "";
@@ -1524,7 +1486,7 @@ public class BroadcastHostScreen extends Screen {
         boolean isP1 = this.currentTab == Tab.ALLOCATION;
         boolean isP2 = this.currentTab == Tab.PLAYBACK;
 
-        this.topologyRoot = null; // force regeneration of topology tree
+        this.topologyRoot = null;
 
         for (Button button : this.tabButtons)
             button.active = true;
@@ -1555,7 +1517,6 @@ public class BroadcastHostScreen extends Screen {
         List<String> stations = getFilteredStations();
         if (!stations.contains(this.selectedStationPage1))
             this.selectedStationPage1 = "";
-        // 不要在这里清理 selectedStationsPage2，因为过滤列表变化不代表用户的选择要被强制清除
 
         if (isP1) {
             this.p1StationPage = clampPage(this.p1StationPage, stations.size(), PAGE_SIZE);
@@ -1656,7 +1617,6 @@ public class BroadcastHostScreen extends Screen {
         return Math.max(0, Math.min(page, (total - 1) / pageSize));
     }
 
-    /** 控制台是否属于本主机管理范围：它的站点编号要能覆盖到本主机的站点。 */
     private boolean consoleBelongsToHost(BroadcastHostOpenPacket.ConsoleEntry console, List<String> hostStations) {
         String consoleId = console.stationId() == null ? "" : console.stationId().trim();
         if (consoleId.isEmpty())
@@ -1666,7 +1626,6 @@ public class BroadcastHostScreen extends Screen {
             if (station != null && station.toLowerCase(java.util.Locale.ROOT).contains(lowerId))
                 return true;
         }
-        // Create 里还没有对应车站时，退回按编号互相包含判断
         String hostFilter = hostStationFilter().toLowerCase(java.util.Locale.ROOT);
         return !hostFilter.isEmpty()
             && (hostFilter.contains(lowerId) || lowerId.contains(hostFilter));
@@ -1683,7 +1642,6 @@ public class BroadcastHostScreen extends Screen {
             return List.of();
         String lowerFilter = filter.toLowerCase(java.util.Locale.ROOT);
         List<String> stations = new ArrayList<>();
-        // 大厅是独立播放区域，按主机编号分区后与列车站一起参与选区和音箱绑定
         stations.add(StationDirectory.hallRegionFor(filter));
         this.allCreateStations.stream()
             .filter(station -> station.toLowerCase(java.util.Locale.ROOT).contains(lowerFilter))
@@ -1737,7 +1695,7 @@ public class BroadcastHostScreen extends Screen {
         PacketDistributor.sendToServer(new BroadcastHostBindSpeakersPacket(
             this.hostPos,
             this.selectedStationPage1,
-            !bind, // if bind is true, remove is false
+            !bind,
             List.of(new BroadcastHostPlayPacket.SpeakerTarget(entry.dimension(), entry.pos()))));
 
         List<String> updatedStations = new ArrayList<>(entry.stations());
@@ -1858,8 +1816,8 @@ public class BroadcastHostScreen extends Screen {
             return;
         }
         if (this.selectedPresetToken.isEmpty() || !this.presetTokens.contains(this.selectedPresetToken)) {
-            this.selectedPresetToken = this.presetTokens.contains(this.savedSelectedPresetToken) 
-                ? this.savedSelectedPresetToken 
+            this.selectedPresetToken = this.presetTokens.contains(this.savedSelectedPresetToken)
+                ? this.savedSelectedPresetToken
                 : this.presetTokens.get(0);
         }
     }

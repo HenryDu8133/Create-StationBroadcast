@@ -46,13 +46,8 @@ import de.mrjulsen.crn.api.event.RailwayBackendEvents;
 public class TrainBroadcast {
 
     public static final String MODID = "trainbroadcast";
-    /**
-     * 手动广播的优先级基数：手动广播最终优先级 = 基数 + 0~3 档位，
-     * 因此任何手动广播都高于自动播报（自动播报只使用 0~3）。
-     */
     public static final int MANUAL_PRIORITY_BASE = 100;
-    
-    // Create a singleton instance of the detector
+
     public static final AnnouncementDetector DETECTOR = new AnnouncementDetector();
     public static final String VERSION = "0.2.1";
 
@@ -62,21 +57,15 @@ public class TrainBroadcast {
     public TrainBroadcast(IEventBus modEventBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.COMMON, TrainBroadcastConfig.SPEC);
 
-        // Load player-specific overrides saved via /trainbroadcast audio repo save
-        // BEFORE NeoForge parses the spec so the saved values win.
         loadRepoOverridesEarly();
 
-        // Deferred registries (blocks, items, block entities).
         ModBlocks.BLOCKS.register(modEventBus);
         ModBlocks.ITEMS.register(modEventBus);
         ModBlocks.BLOCK_ENTITIES.register(modEventBus);
         ModCreativeTabs.TABS.register(modEventBus);
 
-        // Game event bus handlers: detector, speaker interactions, and the
-        // template-manager (datapack reload + server-start station file load).
         NeoForge.EVENT_BUS.register(DETECTOR);
-        
-        // Register to CRN RailwayBackendEvents
+
         RailwayBackendEvents.register(DETECTOR);
         NeoForge.EVENT_BUS.register(new SpeakerEvents());
         NeoForge.EVENT_BUS.register(TemplateManager.INSTANCE);
@@ -84,15 +73,10 @@ public class TrainBroadcast {
         NeoForge.EVENT_BUS.addListener(AutoPlayManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(TrainBroadcast::onServerStopping);
 
-        // When NeoForge finishes loading the config from disk/toml, re-apply the
-        // user's saved overrides on top (the toml defaults would otherwise
-        // win otherwise on a fresh install).
         modEventBus.addListener(TrainBroadcast::onConfigLoaded);
 
-        // Network payloads (mod event bus).
         modEventBus.addListener(TrainBroadcast::registerPayloads);
 
-        // Client-only setup.
         if (FMLEnvironment.dist.isClient()) {
             modEventBus.addListener(com.trainbroadcast.client.BroadcastHostBlockEntityRenderer::register);
             NeoForge.EVENT_BUS.register(new com.trainbroadcast.client.AnnouncementClientEvents());
@@ -105,6 +89,7 @@ public class TrainBroadcast {
         BroadcastHostRegistry.clear();
         BroadcastConsoleRegistry.clear();
         SpeakerRegistry.clear();
+        SpeakerEvents.clear();
         AutoPlayManager.clear();
         DETECTOR.clear();
     }
@@ -259,12 +244,6 @@ public class TrainBroadcast {
         }
     }
 
-    /**
-     * Reads {@code config/trainbroadcast/overrides.json} and applies the two
-     * repo-related settings on top of the (possibly yet-unloaded) config.
-     * Runs twice: once before NeoForge loads the toml, and once after the
-     * toml is fully loaded. Idempotent so double-application is harmless.
-     */
     public static void applySavedOverrides() {
         if (!Files.isRegularFile(OVERRIDES_JSON)) return;
         try {

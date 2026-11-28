@@ -16,7 +16,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** Returns the remote token catalog to the broadcast-host screen. */
 public record BroadcastHostAudioIndexDataPacket(BlockPos hostPos, boolean success, String sourceUrl,
                                                 String version, Map<String, List<String>> categorizedTokens, String notice)
         implements CustomPacketPayload {
@@ -34,7 +33,7 @@ public record BroadcastHostAudioIndexDataPacket(BlockPos hostPos, boolean succes
                 buf.writeBoolean(packet.success());
                 buf.writeUtf(packet.sourceUrl(), 512);
                 buf.writeUtf(packet.version(), 128);
-                
+
                 buf.writeVarInt(packet.categorizedTokens().size());
                 for (Map.Entry<String, List<String>> entry : packet.categorizedTokens().entrySet()) {
                     buf.writeUtf(entry.getKey(), 64);
@@ -43,7 +42,7 @@ public record BroadcastHostAudioIndexDataPacket(BlockPos hostPos, boolean succes
                         buf.writeUtf(token, 256);
                     }
                 }
-                
+
                 buf.writeUtf(packet.notice(), 512);
             },
             buf -> {
@@ -51,11 +50,11 @@ public record BroadcastHostAudioIndexDataPacket(BlockPos hostPos, boolean succes
                 boolean success = buf.readBoolean();
                 String url = buf.readUtf(512);
                 String version = buf.readUtf(128);
-                
+
                 int catCount = buf.readVarInt();
                 if (catCount < 0 || catCount > MAX_CATEGORIES)
                     throw new DecoderException("Invalid remote audio-index category count: " + catCount);
-                
+
                 Map<String, List<String>> categorizedTokens = new LinkedHashMap<>();
                 int totalTokens = 0;
                 for (int c = 0; c < catCount; c++) {
@@ -70,7 +69,7 @@ public record BroadcastHostAudioIndexDataPacket(BlockPos hostPos, boolean succes
                     }
                     categorizedTokens.put(catName, tokens);
                 }
-                
+
                 return new BroadcastHostAudioIndexDataPacket(
                     pos, success, url, version, categorizedTokens, buf.readUtf(512));
             });

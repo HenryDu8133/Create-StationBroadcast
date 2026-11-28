@@ -11,20 +11,6 @@ import net.minecraft.client.sounds.FloatSampleSource;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * 给播报音频套上“车站公共广播”的听感：带通喇叭音色 + 轻微齿音衰减 + 短混响。
- *
- * <p>处理链（逐声道）：
- * <ol>
- *   <li>一阶高通 300Hz / 一阶低通 5kHz：削掉低频轰隆与高频齿音，贴近小喇叭；</li>
- *   <li>温和软削波：模拟功放轻微过载，人声更“顶”但不会破音；</li>
- *   <li>Freeverb 式混响（4 梳状 + 2 全通，湿声约 16%，衰减约 0.7 秒）：
- *       给一点站台/室内空间感，尾巴不会拖泥带水。</li>
- * </ol>
- *
- * <p>上游音频读完后会继续输出一段纯湿声尾巴，让最后一句也有自然余音。
- * 参数按 44.1kHz 设计，其它采样率会自动按比例换算延迟长度。
- */
 @OnlyIn(Dist.CLIENT)
 final class BroadcastSoundEffectStream implements FloatSampleSource {
 
@@ -36,7 +22,6 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
     private static final float COMB_DAMPING = 0.28F;
     private static final float ALLPASS_FEEDBACK = 0.5F;
     private static final float SATURATION_DRIVE = 1.1F;
-    /** 上游结束后继续输出的湿声尾巴（秒）。 */
     private static final float TAIL_SECONDS = 0.6F;
 
     private static final int[] COMB_DELAYS = {1116, 1188, 1277, 1356};
@@ -112,7 +97,6 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
         return out;
     }
 
-    /** tanh 的 Padé 近似：小信号近似线性，大信号平滑压缩，比 Math.tanh 便宜。 */
     private static float softClip(float x) {
         if (x > 3.0F) x = 3.0F;
         else if (x < -3.0F) x = -3.0F;
@@ -128,7 +112,6 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
         this.upstream.close();
     }
 
-    /** 单个声道的滤波与混响状态。 */
     private static final class ChannelState {
 
         private final float hpCoeff;
@@ -149,7 +132,6 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
                 this.allpasses[i] = new Allpass(Math.max(1, (int) Math.round(ALLPASS_DELAYS[i] * scale)));
         }
 
-        /** 300Hz 高通 + 5kHz 低通。 */
         float bandPass(float x) {
             this.hpStore += this.hpCoeff * (x - this.hpStore);
             float highPassed = x - this.hpStore;
@@ -157,7 +139,6 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
             return this.lpStore;
         }
 
-        /** Freeverb：并联梳状 → 串联全通，返回湿声。 */
         float reverb(float x) {
             float sum = 0.0F;
             for (Comb comb : this.combs)
@@ -169,7 +150,6 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
         }
     }
 
-    /** 带阻尼的一阶反馈梳状滤波器。 */
     private static final class Comb {
 
         private final float[] buffer;
@@ -192,7 +172,6 @@ final class BroadcastSoundEffectStream implements FloatSampleSource {
         }
     }
 
-    /** Schroeder 全通滤波器，用来打散梳状滤波的金属味。 */
     private static final class Allpass {
 
         private final float[] buffer;

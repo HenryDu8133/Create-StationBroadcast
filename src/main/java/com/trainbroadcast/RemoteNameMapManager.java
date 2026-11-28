@@ -32,13 +32,6 @@ import org.slf4j.Logger;
 
 import net.neoforged.fml.loading.FMLPaths;
 
-/**
- * 从伴生管理台 {@code /api/mod/name-map} 拉取车站 / 线路的中英文名称映射。
- *
- * <p>使用上次同步的 version 做增量短路（ETag 同版本时服务端直接返回 unchanged），
- * 结果缓存在 {@code config/trainbroadcast/name-map-cache.json}，离线时继续可用。
- * 本管理器只负责数据；最终查询入口在 {@link StationDirectory}。
- */
 public final class RemoteNameMapManager {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -77,7 +70,6 @@ public final class RemoteNameMapManager {
         if (code == null || code.isBlank())
             return "";
         String key = code.trim().toUpperCase(Locale.ROOT);
-        // 组合站码：CW-08 可能只存在于 CW-08/SC-01，或反过来
         for (Map.Entry<String, NameEntry> candidate : state.stations().entrySet()) {
             for (String segment : candidate.getKey().split("/")) {
                 if (segment.trim().equalsIgnoreCase(key))
@@ -97,7 +89,6 @@ public final class RemoteNameMapManager {
         return entry == null ? "" : entry.zh();
     }
 
-    /** 中文线路名 → 线路编号（例如 穹镜线 → SC）。 */
     public static String lineCodeForName(String displayName) {
         if (displayName == null || displayName.isBlank() || state.lines().isEmpty())
             return "";
@@ -119,7 +110,6 @@ public final class RemoteNameMapManager {
         return result;
     }
 
-    /** 请求立即刷新；同一地址 30 秒内不会重复请求。 */
     public static void requestRefresh(String rawBase) {
         String base = normalizeBase(rawBase);
         if (base.isEmpty())

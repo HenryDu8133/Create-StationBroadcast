@@ -20,22 +20,6 @@ import net.minecraft.client.sounds.JOrbisAudioStream;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * Opens an announcement audio clip from any byte source (local file, HTTP body,
- * jar resource) as a vanilla streamed audio source.
- *
- * <p>Unlike the reference implementation this mod keeps the "活字印刷术"
- * WAV-fragment workflow, so the format is sniffed from the magic bytes instead
- * of assuming Ogg:
- * <ul>
- *   <li>{@code OggS} → {@link JOrbisAudioStream} (vanilla's Vorbis decoder).</li>
- *   <li>anything else → {@code javax.sound.sampled} (RIFF/WAVE), normalised to
- *       16-bit signed little-endian PCM because that is all OpenAL accepts.</li>
- * </ul>
- *
- * <p>Both paths only read the header eagerly; the payload is decoded lazily as
- * the sound engine pulls frames, so HTTP sources start playing after a few KB.
- */
 @OnlyIn(Dist.CLIENT)
 final class DecodedAudioStream {
 
@@ -43,11 +27,6 @@ final class DecodedAudioStream {
 
     private DecodedAudioStream() {}
 
-    /**
-     * @param raw         byte source; ownership transfers to the returned stream
-     * @param skipSeconds seconds of audio to drop from the front (0 = play all)
-     * @param target      拼接流的目标格式；null 表示用本片段自己的格式
-     */
     static EofTrackingStream open(InputStream raw, float skipSeconds, AudioFormat target) throws IOException {
         BufferedInputStream in = new BufferedInputStream(raw, 32768);
         in.mark(32);
@@ -71,8 +50,6 @@ final class DecodedAudioStream {
             decoded = openPcm(in);
         }
 
-        // 所有片段统一到拼接流的目标格式，否则不同采样率/声道的片段会被按
-        // 第一段的格式解释，表现为变慢、变调或杂音。
         decoded = FormatConvertingStream.wrap(decoded, target);
 
         if (skipSeconds > 0.0F) {

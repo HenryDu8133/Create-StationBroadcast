@@ -29,13 +29,13 @@ public class TemplateEditorScreen extends Screen {
 
     private EditBox templateBox;
     private EditBox searchBox;
-    
+
     private String currentCategory = "uncategorized";
     private final List<Button> categoryButtons = new ArrayList<>();
     private final List<Button> tokenButtons = new ArrayList<>();
-    
+
     private int tokenScrollOffset = 0;
-    private static final int TOKENS_PER_PAGE = 24; // 3 columns * 8 rows
+    private static final int TOKENS_PER_PAGE = 24;
 
     public TemplateEditorScreen(BroadcastHostScreen parent, Map<String, List<String>> categorizedTokens, AnnouncementType eventType, String initialTemplate) {
         super(Component.literal("模板编辑器"));
@@ -53,7 +53,6 @@ public class TemplateEditorScreen extends Screen {
         int rightX = this.width / 2 + 10;
         int rightWidth = this.width / 2 - 30;
 
-        // Left side: Template Box and Actions
         this.templateBox = new EditBox(this.font, 20, 60, leftWidth, 20, Component.literal("事件模板"));
         this.templateBox.setMaxLength(2048);
         this.templateBox.setValue(parent.getTemplateValue());
@@ -80,7 +79,6 @@ public class TemplateEditorScreen extends Screen {
             this.minecraft.setScreen(parent);
         }).bounds(20, this.height - 40, leftWidth, 20).build());
 
-        // Right side (Drawer): Categories and Tokens
         int catY = 40;
         int catWidth = 60;
         int index = 0;
@@ -175,12 +173,10 @@ public class TemplateEditorScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // Modern Industrial Terminal Background
-        guiGraphics.fill(0, 0, this.width, this.height, 0xFF1C1C1E); // Dark background
-        guiGraphics.fill(10, 10, this.width / 2 - 10, this.height - 10, 0xFF2C2C2E); // Left panel
-        guiGraphics.fill(this.width / 2 + 5, 10, this.width - 10, this.height - 10, 0xFF2C2C2E); // Right drawer panel
-        
-        // Borders
+        guiGraphics.fill(0, 0, this.width, this.height, 0xFF1C1C1E);
+        guiGraphics.fill(10, 10, this.width / 2 - 10, this.height - 10, 0xFF2C2C2E);
+        guiGraphics.fill(this.width / 2 + 5, 10, this.width - 10, this.height - 10, 0xFF2C2C2E);
+
         guiGraphics.renderOutline(10, 10, this.width / 2 - 20, this.height - 20, 0xFF505050);
         guiGraphics.renderOutline(this.width / 2 + 5, 10, this.width / 2 - 15, this.height - 20, 0xFF505050);
 

@@ -8,12 +8,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/**
- * 广播控制台方块实体：只保存本机的站点绑定信息。
- *
- * <p>扬声器绑定、音量和预设音频都从同编号的广播主机配置（host_profiles.json）读取，
- * 控制台本身不修改主机配置。
- */
 public class BroadcastConsoleBlockEntity extends BlockEntity {
 
     private String stationId = "";

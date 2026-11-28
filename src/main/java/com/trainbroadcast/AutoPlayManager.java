@@ -14,15 +14,6 @@ import net.minecraft.server.MinecraftServer;
 
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/**
- * 空闲自动播放调度器（服务端）。
- *
- * <p>按站点读取 host_profiles.json 里的自动播放列表，每秒检查一次：
- * 当当前条目目标区域的音箱全部空闲并持续满设定秒数后，以最低优先级播放该条目；
- * 播放结束后顺序前进，遇到真实播报被打断时下一轮重播同一条。
- *
- * <p>同站点多个控制台共享同一份配置，这里按站点调度，因此不会重复播放。
- */
 public final class AutoPlayManager {
 
     private static final int CHECK_INTERVAL_TICKS = 20;
@@ -35,7 +26,6 @@ public final class AutoPlayManager {
     private static final class StationPlayback {
         Phase phase = Phase.IDLE;
         int nextIndex;
-        /** 已空闲的真实时长（毫秒），不受服务器 TPS 影响。 */
         long idleMs;
         boolean interrupted;
         long session = -1;
@@ -43,7 +33,6 @@ public final class AutoPlayManager {
 
     private static final Map<String, StationPlayback> STATES = new HashMap<>();
     private static int tickCounter;
-    /** 上一次检查的真实时刻，用于按墙钟累计空闲时间。 */
     private static long lastCheckMs;
 
     public static void onServerTick(ServerTickEvent.Post event) {
@@ -95,7 +84,6 @@ public final class AutoPlayManager {
             HostProfileEntry entry = entryAt(entries, state.nextIndex);
             List<SpeakerBlockEntity> speakers = speakersFor(entry.regions());
             if (speakers.isEmpty()) {
-                // 区域音箱暂未加载：保持当前条目，等区域恢复后重播
                 resetToIdle(state, false);
                 return;
             }
@@ -113,7 +101,6 @@ public final class AutoPlayManager {
                     state.interrupted = true;
                 return;
             }
-            // 本轮播放结束：被打断则重播同一条，正常结束则前进到下一条
             if (!state.interrupted)
                 state.nextIndex = (state.nextIndex + 1) % entries.size();
             resetToIdle(state, false);
@@ -148,7 +135,6 @@ public final class AutoPlayManager {
             state.session = result.session();
             state.interrupted = false;
         } else {
-            // 音频缺失或区域刚好被占用：跳过这条，避免卡死在同一条上
             state.nextIndex = (state.nextIndex + 1) % entries.size();
         }
     }
@@ -195,7 +181,6 @@ public final class AutoPlayManager {
         return result;
     }
 
-    /** 保存设置后重置该站点的调度进度，让新配置立即生效。 */
     public static void reset(String stationId) {
         if (stationId == null)
             return;
@@ -210,7 +195,6 @@ public final class AutoPlayManager {
         lastCheckMs = 0L;
     }
 
-    /** 只取调度需要的字段，避免整份配置在每 tick 中被反复引用。 */
     private record HostProfileEntry(String token, String promptToken, List<String> regions) {
     }
 

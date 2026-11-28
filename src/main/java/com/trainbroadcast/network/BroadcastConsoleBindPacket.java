@@ -14,9 +14,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：保存广播控制台的站点绑定（编号 / 中文名）。
- */
 public record BroadcastConsoleBindPacket(BlockPos consolePos, String stationId, String chineseName)
         implements CustomPacketPayload {
 

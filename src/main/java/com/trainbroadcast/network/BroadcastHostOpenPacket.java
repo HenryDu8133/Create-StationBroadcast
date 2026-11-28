@@ -86,7 +86,6 @@ public record BroadcastHostOpenPacket(BlockPos hostPos, List<SpeakerEntry> speak
         }
     }
 
-    /** 编码兜底：字段可能为 null，或超长导致 writeUtf 抛异常断线。 */
     private static String safe(String value, int max) {
         if (value == null) return "";
         return value.length() <= max ? value : value.substring(0, max);

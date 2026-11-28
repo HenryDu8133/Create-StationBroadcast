@@ -4,13 +4,6 @@ import com.trainbroadcast.announcement.AnnouncementType;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-/**
- * Client/server-common config. Detection thresholds, cooldowns, audio defaults
- * and the live-typesetting (活字印刷术) remote-audio settings live here.
- *
- * <p>Per-event/per-station templates live in the data-driven
- * {@link com.trainbroadcast.announcement.TemplateManager} and its JSON files.
- */
 public class TrainBroadcastConfig {
 
     public static final ModConfigSpec SPEC;
@@ -183,11 +176,6 @@ public class TrainBroadcastConfig {
 
     private TrainBroadcastConfig() {}
 
-    /**
-     * Master enablement check: combines the per-event config toggles with the
-     * template-manager per-station override so stations can disable an event
-     * even when the global default is on.
-     */
     public static boolean eventEnabled(AnnouncementType type) {
         return switch (type) {
             case APPROACHING        -> ENABLE_APPROACHING.get();
@@ -204,7 +192,6 @@ public class TrainBroadcastConfig {
         };
     }
 
-    /** Replaces {lang} and {station} placeholders (kept for legacy compat). */
     public static String buildSoundName(String template, String stationName) {
         String lang = LANGUAGE.get();
         String safeStation = sanitize(stationName == null ? "unknown" : stationName);
@@ -213,7 +200,6 @@ public class TrainBroadcastConfig {
             .replace("{station}", safeStation);
     }
 
-    /** Sanitizes a station name so it is safe to use inside a file path / token. */
     public static String sanitize(String name) {
         String s = name.toLowerCase();
         s = s.replaceAll("[^a-z0-9_]+", "_");

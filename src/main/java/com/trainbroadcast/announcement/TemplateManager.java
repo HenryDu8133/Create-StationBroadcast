@@ -28,24 +28,6 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 
-/**
- * Central registry of announcement templates. Resolution order (first match wins):
- * <ol>
- *   <li>Per-station override saved to disk in <code>config/trainbroadcast/stations/&lt;station&gt;.json</code>.</li>
- *   <li>Datapack default loaded from <code>data/&lt;ns&gt;/trainbroadcast/templates/&lt;type&gt;.json</code>
- *       or bundled pack file <code>data/trainbroadcast/templates/all.json</code>.</li>
- *   <li>Hard-coded fallback sequences from {@link com.trainbroadcast.AnnouncementSequences}.</li>
- * </ol>
- *
- * <p>Template JSON shape:
- * <pre>
- * {
- *   "approaching": "...template...",
- *   "arrival": "...",
- *   "enabled": { "approaching": false, ... }
- * }
- * </pre>
- */
 public class TemplateManager {
 
     public static final TemplateManager INSTANCE = new TemplateManager();
@@ -61,7 +43,6 @@ public class TemplateManager {
     private TemplateManager() {}
 
     // -------------------------------
-    // Public API
     // -------------------------------
 
     public boolean isEnabled(String stationName, AnnouncementType type) {
@@ -75,11 +56,6 @@ public class TemplateManager {
         return type.defaultEnabled;
     }
 
-    /**
-     * Resolve the final template string for the given station and type, or
-     * {@code null} if no override exists and the caller should use the
-     * hard-coded fallback.
-     */
     public String resolveTemplate(String stationName, AnnouncementType type) {
         Map<AnnouncementType, String> st = stationTemplates.get(sanitizeStation(stationName));
         if (st != null) {
@@ -89,11 +65,6 @@ public class TemplateManager {
         return globalTemplates.get(type);
     }
 
-    /**
-     * Produce the final audio token sequence, using the template engine if a
-     * custom template is configured, otherwise falling back to the legacy
-     * hard-coded sequences.
-     */
     public List<String> buildTokens(String stationName, AnnouncementType type, AnnouncementContext ctx) {
         if (!isEnabled(stationName, type))
             return List.of();
@@ -107,7 +78,6 @@ public class TemplateManager {
         return legacyFallback(type, ctx);
     }
 
-    /** Builds an operator-triggered announcement without applying auto-event toggles. */
     public List<String> buildManualTokens(String stationName, AnnouncementType type, AnnouncementContext ctx) {
         String template = resolveTemplate(stationName, type);
         if (template != null && !template.isBlank()) {
@@ -118,10 +88,6 @@ public class TemplateManager {
         return legacyFallback(type, ctx);
     }
 
-    /**
-     * 丢弃占位符为空时留下的残片（例如 "ja-"、"ch-"）。
-     * 这些 token 在音频库里不存在，如果保留会让整段播报出现静默/顺序错乱。
-     */
     private static List<String> dropEmptyTokens(List<String> rendered) {
         if (rendered == null || rendered.isEmpty())
             return List.of();
@@ -137,7 +103,6 @@ public class TemplateManager {
     }
 
     // -------------------------------
-    // Per-station persistence (config/)
     // -------------------------------
 
     private static Path stationDir() {
@@ -169,11 +134,9 @@ public class TemplateManager {
                 GSON.toJson(root));
             loadStationFile(stationName);
         } catch (Exception e) {
-            // Not fatal: logs and the next reload will pick it up.
         }
     }
 
-    /** Saves or removes one station/event override without disturbing other entries. */
     public boolean saveStationTemplate(String stationName, AnnouncementType type, String template) {
         String sanitized = sanitizeStation(stationName);
         Path path = stationDir().resolve(sanitized + ".json");
@@ -234,7 +197,6 @@ public class TemplateManager {
     }
 
     // -------------------------------
-    // Datapack loader
     // -------------------------------
 
     public ResourceManagerReloadListener createReloadListener() {
@@ -289,7 +251,6 @@ public class TemplateManager {
     }
 
     // -------------------------------
-    // Legacy fallback (keeps existing packs working)
     // -------------------------------
 
     private static List<String> legacyFallback(AnnouncementType type, AnnouncementContext ctx) {
@@ -321,7 +282,6 @@ public class TemplateManager {
     }
 
     // -------------------------------
-    // Event wiring
     // -------------------------------
 
     @SubscribeEvent
@@ -334,7 +294,6 @@ public class TemplateManager {
         loadAllStationFiles();
     }
 
-    /** Helper: send a refresh notification to all players when config changes. */
     public static void broadcastReload(MinecraftServer server) {
         if (server == null) return;
         for (ServerPlayer sp : server.getPlayerList().getPlayers())

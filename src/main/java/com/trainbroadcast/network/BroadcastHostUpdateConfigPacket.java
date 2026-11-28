@@ -72,7 +72,7 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
                 LOGGER.debug("Broadcast host save ignored: level unavailable or host chunk not loaded at {}", packet.pos());
                 return;
             }
-            
+
             BlockEntity be = level.getBlockEntity(packet.pos());
             if (be instanceof BroadcastHostBlockEntity hostBe) {
                 LOGGER.debug("Saving broadcast host config at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",

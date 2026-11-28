@@ -19,12 +19,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import org.jetbrains.annotations.Nullable;
 
-/**
- * 对讲音箱：同一个方块既能贴在天花板下（略嵌入建筑），也能装在侧墙上。
- *
- * <p>{@code MOUNT} 记录安装方式，{@code FACING} 仍表示声音朝外的方向：
- * 吸顶时朝下（FACING 仅用于听觉区域），壁挂时背靠墙面。
- */
 public class IntercomSpeakerBlock extends SpeakerBlock {
 
     public enum Mount implements StringRepresentable {
@@ -45,7 +39,6 @@ public class IntercomSpeakerBlock extends SpeakerBlock {
 
     public static final EnumProperty<Mount> MOUNT = EnumProperty.create("mount", Mount.class);
 
-    // 吸顶：面板 10.6x10.6，箱体向天花板内嵌入 2 像素，仅露出约 2 像素。
     private static final VoxelShape SHAPE_CEILING = Block.box(2.7, 14, 2.7, 13.3, 16, 13.3);
     private static final VoxelShape SHAPE_NORTH = Block.box(2.7, 2.7, 11.2, 13.3, 13.3, 16);
     private static final VoxelShape SHAPE_SOUTH = Block.box(2.7, 2.7, 0, 13.3, 13.3, 4.8);
@@ -67,7 +60,6 @@ public class IntercomSpeakerBlock extends SpeakerBlock {
         builder.add(MOUNT);
     }
 
-    /** 点天花板底面 → 吸顶；点侧面 → 壁挂；点地面无法放置。 */
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {

@@ -24,44 +24,18 @@ import com.trainbroadcast.TrainBroadcastConfig;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * Client-side token index for the 4-category (Music/Voice/Beep/Station)
- * directory convention that pack authors use for "活字印刷术" audio packs.
- *
- * <p>Playback itself lives in {@link AnnouncementSequencer}: each resolved
- * token is streamed through the vanilla sound engine rather than being written
- * to an exclusive audio device, so the game's volume sliders and positional
- * audio apply.
- *
- * <h3>3-layer token lookup (first hit wins; later scans overwrite earlier ones)</h3>
- * <ol>
- *   <li><b>Custom override</b>: {@code <audioDir>/custom/<token>.wav} – the player's own
- *       private copy of a sound. Pack authors can never override this.</li>
- *   <li><b>HTTP cache</b>: {@code <cacheDir>/<category>/<token>.wav} – files downloaded on
- *       demand by {@link AudioDownloader} using the category prefix hint.</li>
- *   <li><b>Pack defaults</b>: {@code <audioDir>/{Music,Voice,Beep,Station}} – the four
- *       legacy category folders. Music &lt; Voice &lt; Beep &lt; Station priority within the
- *       pack layer (Station overwrites the others; useful for station overrides).</li>
- * </ol>
- */
 @OnlyIn(Dist.CLIENT)
 public class AudioManager {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    /** Pack-default directories scanned at layer 3, in ASCENDING priority (last = highest). */
     static final String[] CATEGORY_DIRS = {
-        "Music", "music",    // lowest – background/long clips
-        "Voice", "voice",    // spoken fragments – zh- ja- en- etc.
-        "Beep",  "beep",     // door bells, chimes – ksts fc1 fc2 doorwarn etc.
-        "Station","station"  // highest – per-station recordings win any duplicate name
+        "Music", "music",
+        "Voice", "voice",
+        "Beep",  "beep",
+        "Station","station"
     };
 
-    /**
-     * Given a token name, guess which of the four category sub-directories it should
-     * live under (for remote-URL construction + HTTP cache layout). If the token does
-     * not match any known prefix it falls back to {@code Voice}.
-     */
     public static String categoryFor(String token) {
         if (token == null) return "Voice";
         String t = token.toLowerCase(Locale.ROOT);
@@ -74,8 +48,6 @@ public class AudioManager {
             return "Music";
         if (t.startsWith("station-") || t.endsWith("-sta") || t.contains("station"))
             return "Station";
-        // Heuristic: a token with ANY Chinese / Japanese CJK char is a station name
-        // (most zh-CN station announcements are pure kanji like "新宿").
         for (int i = 0; i < t.length(); i++) {
             char c = t.charAt(i);
             if (Character.UnicodeScript.of(c) == Character.UnicodeScript.HAN
@@ -86,14 +58,10 @@ public class AudioManager {
         return "Voice";
     }
 
-    /** Unified token → Path index covering all three lookup layers. 后台扫描，读侧只取快照。 */
     private static volatile Map<String, Path> TOKEN_INDEX = Map.of();
-    /** token → clip length in seconds, or -1 when it cannot be probed (e.g. Ogg). */
     private static final Map<String, Float> DURATION_CACHE = new HashMap<>();
-    /** 正在后台探测时长的 token，避免重复排队。 */
     private static final Set<String> PROBING = ConcurrentHashMap.newKeySet();
 
-    /** 目录扫描/时长探测统一放到这条低优先级线程，客户端主线程只读快照。 */
     private static final ExecutorService SCAN_WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TrainBroadcastAudioScan");
         t.setDaemon(true);
@@ -107,18 +75,14 @@ public class AudioManager {
 
     private AudioManager() {}
 
-    /** Rebuilds the token → file index across all three lookup layers (blocking; only for explicit reload). */
     public static synchronized void rescan() {
         Map<String, Path> index = new HashMap<>();
 
-        // Layer 3 (lowest priority): pack defaults Music → Voice → Beep → Station
         Path root = Path.of(TrainBroadcastConfig.AUDIO_DIR.get());
         if (Files.isDirectory(root)) {
             for (String sub : CATEGORY_DIRS) scanDir(root.resolve(sub), index);
         }
 
-        // Layer 2: HTTP cache (downloaded files), organized by category just like
-        // the pack defaults so a user can inspect/copy files easily.
         Path cacheRoot = Path.of(TrainBroadcastConfig.AUDIO_CACHE_DIR.get());
         if (Files.isDirectory(cacheRoot)) {
             try (Stream<Path> dirs = Files.list(cacheRoot)) {
@@ -128,7 +92,6 @@ public class AudioManager {
             }
         }
 
-        // Layer 1 (highest priority): user custom override directory.
         if (Files.isDirectory(root)) {
             scanDir(root.resolve("custom"), index);
         }
@@ -139,7 +102,6 @@ public class AudioManager {
             TOKEN_INDEX.size());
     }
 
-    /** 启动/定时触发的后台扫描；已有扫描在跑时直接忽略。 */
     public static void warmUpAsync() {
         synchronized (AudioManager.class) {
             if (scanning)
@@ -155,7 +117,6 @@ public class AudioManager {
         });
     }
 
-    /** 客户端每 tick 调用：索引为空或过期时在后台补一次扫描，不阻塞主线程。 */
     public static void maintain() {
         if (scanning)
             return;
@@ -174,7 +135,6 @@ public class AudioManager {
                 String name = f.getFileName().toString();
                 int dot = name.lastIndexOf('.');
                 String token = (dot < 0 ? name : name.substring(0, dot));
-                // Later scans overwrite earlier hits so priority ordering is correct.
                 index.put(token.toLowerCase(Locale.ROOT), f);
             });
         } catch (IOException e) {
@@ -182,27 +142,21 @@ public class AudioManager {
         }
     }
 
-    /** Resolves a token to its WAV/OGG file across all three layers. Returns null when missing. */
     public static Path resolveToken(String token) {
         if (token == null || token.isBlank()) return null;
         String key = token.toLowerCase(Locale.ROOT);
 
-        // 只用完全同名匹配，避免把相近片段的音频错配到别的 token 上。
         Path exact = TOKEN_INDEX.get(key);
         if (exact != null && Files.isRegularFile(exact)) return exact;
 
-        // Last-ditch: check the HTTP cache directory directly (in case a file
-        // landed on disk between two rescan() calls from a parallel download).
         Path fromCache = AudioDownloader.cachedFileFor(token);
         if (fromCache != null && Files.isRegularFile(fromCache)) return fromCache;
 
-        // 首次启动索引还没建好时，按优先级精确探测一次，保证 custom/资源包不丢优先级。
         if (TOKEN_INDEX.isEmpty())
             return directLookup(token);
         return null;
     }
 
-    /** 不依赖目录扫描的精确路径探测（只做几次 stat）：custom > 缓存 > Station..Music。 */
     private static Path directLookup(String token) {
         Path root = Path.of(TrainBroadcastConfig.AUDIO_DIR.get());
         Path custom = findFile(root.resolve("custom"), token);
@@ -223,12 +177,6 @@ public class AudioManager {
         return null;
     }
 
-    /**
-     * 已缓存的片段时长（秒）；未探测过时返回 {@code -1} 并在后台排队探测。
-     *
-     * <p>播放指令是在客户端主线程处理的，这里绝不能同步打开文件解析音频头，
-     * 否则一次多 token 的播报会明显卡一下。
-     */
     public static float cachedDurationSeconds(String token) {
         if (token == null || token.isBlank()) return -1.0F;
         String key = token.toLowerCase(Locale.ROOT);
@@ -246,7 +194,6 @@ public class AudioManager {
         SCAN_WORKER.submit(() -> {
             try {
                 float value = probeDuration(token);
-                // 只缓存探测成功的值：文件晚些才下载完成时，下次播放还能重新探测
                 if (value > 0.0F) {
                     synchronized (DURATION_CACHE) {
                         DURATION_CACHE.put(key, value);
@@ -262,9 +209,6 @@ public class AudioManager {
         Path path = resolveToken(token);
         if (path == null)
             return -1.0F;
-        // WAV 自己解析：活字印刷术里有不少流式写入的文件，头部长度字段是占位值
-        // （0xFFFFFF00 / 极小值），直接用 javax.sound 的 frameLength 会得到
-        // 十几小时或 0 秒，导致中途进入播报时定位错乱。
         float wav = probeWavDuration(path);
         if (wav > 0.0F)
             return wav;
@@ -274,12 +218,10 @@ public class AudioManager {
             if (frames > 0 && rate > 0.0F)
                 return frames / rate;
         } catch (Exception ignored) {
-            // Ogg（以及 javax.sound 读不了的格式）保持未知
         }
         return -1.0F;
     }
 
-    /** 扫描 WAV 的 fmt/data chunk，把 data 长度收敛到文件实际大小后算出时长。 */
     private static float probeWavDuration(Path path) {
         try (InputStream in = Files.newInputStream(path)) {
             byte[] head = in.readNBytes(12);

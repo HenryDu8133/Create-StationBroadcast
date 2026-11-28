@@ -11,12 +11,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 服务端 -> 客户端：把「错误 / 成功提示」交给界面弹窗显示。
- *
- * <p>控制台 / 主机界面打开时，客户端用界面内的弹窗显示；
- * 界面没打开时退回动作栏，保证任何情况下都能看到提示。
- */
 public record UiToastPacket(String message, boolean error, int durationMs)
         implements CustomPacketPayload {
 
@@ -38,7 +32,6 @@ public record UiToastPacket(String message, boolean error, int durationMs)
         return value.length() <= max ? value : value.substring(0, max);
     }
 
-    /** 给操作者发送一条界面弹窗提示。 */
     public static void show(ServerPlayer player, String message, boolean error) {
         if (player == null || message == null || message.isBlank())
             return;

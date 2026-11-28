@@ -17,13 +17,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import org.jetbrains.annotations.Nullable;
 
-/**
- * 吊挂式号角喇叭：用吊杆挂在天花板下，号角朝水平方向发声。
- * 行为与壁挂音柱完全一致，只是模型和安装方式不同。
- */
 public class HornSpeakerBlock extends SpeakerBlock {
 
-    // 吊盘 + 吊杆 + U 形托架 + 下俯 22.5° 的号角，形状与 horn_speaker.json 保持一致。
     private static final VoxelShape SHAPE_NORTH = Shapes.or(
         Block.box(6.8, 15.5, 9.8, 9.2, 16, 12.2),
         Block.box(7.6, 13, 10.6, 8.4, 15.5, 11.4),
@@ -64,7 +59,6 @@ public class HornSpeakerBlock extends SpeakerBlock {
         };
     }
 
-    /** 只能挂在天花板下方，朝向取玩家面向的反方向。 */
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {

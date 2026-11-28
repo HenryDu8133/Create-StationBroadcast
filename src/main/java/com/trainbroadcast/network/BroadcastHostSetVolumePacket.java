@@ -14,11 +14,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：调整广播主机音量。
- *
- * <p>{@code speakerPos} 为 {@code null} 时表示主机总音量，否则是单个音箱的音量。
- */
 public record BroadcastHostSetVolumePacket(BlockPos hostPos, BlockPos speakerPos, float volume)
         implements CustomPacketPayload {
 
@@ -58,7 +53,6 @@ public record BroadcastHostSetVolumePacket(BlockPos hostPos, BlockPos speakerPos
                 if (!(host instanceof BroadcastHostBlockEntity be))
                     return;
                 be.setMasterVolume(volume);
-                // 总音量直接作用于最终音频：刷新本主机所管理音箱的有效音量并推送
                 float base = com.trainbroadcast.TrainBroadcastConfig.VOLUME.get().floatValue() * volume;
                 String stationId = be.getStationId();
                 String filter = stationId == null ? "" : stationId.toLowerCase(java.util.Locale.ROOT);

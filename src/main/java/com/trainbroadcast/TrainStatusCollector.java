@@ -19,14 +19,10 @@ import de.mrjulsen.crn.core.train.ServiceState;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
-/**
- * 用 CRN 的后端快照汇总列车状态，只返回与广播主机所管理站点相关的列车。
- */
 public final class TrainStatusCollector {
 
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
-    /** 一列车的展示数据。 */
     public record Row(String name, String state, String route, int etaSeconds, int delaySeconds,
                       int distance, boolean anomaly, String delayReason,
                       String category, String line, String fromStation, String toStation,
@@ -40,7 +36,6 @@ public final class TrainStatusCollector {
         return collect(server, level, managedStationsFor(server, hostStationId));
     }
 
-    /** 该主机编号对应的受管站点名；由调用方缓存后复用，避免同一个请求里重复扫描全部线路。 */
     public static List<String> managedStationsFor(MinecraftServer server, String hostStationId) {
         if (server == null || hostStationId == null || hostStationId.isBlank())
             return List.of();
@@ -80,13 +75,11 @@ public final class TrainStatusCollector {
             String state = stateText(train);
             String route = routeText(train);
             int eta = etaSeconds(journey, train, now, position);
-            // CRN 的时间单位是 tick：1200 tick = 1 分钟
             int delay = (int) Math.round(train.currentDelay() / 1200.0);
             boolean anomaly = isAnomaly(train);
             String name = train.trainName();
             if (name == null || name.isBlank())
                 name = train.trainId().toString();
-            // 晚点原因：取 CRN 的主延误原因翻译键，客户端本地化显示
             String delayReason = train.primaryDelay()
                 .map(de.mrjulsen.crn.core.delay.DelayInstance::translationKey)
                 .orElse("");
@@ -96,7 +89,6 @@ public final class TrainStatusCollector {
             String rawCurrent = train.currentStation() == null ? "" : text(train.currentStation().displayName());
             String rawNext = train.nextStation() == null ? "" : text(train.nextStation().displayName());
             String rawTerminal = text(train.destinationText());
-            // 站点列表与“是否属于本主机”在同一次遍历里算完，避免重复遍历车站列表
             List<String> stopNames = new ArrayList<>();
             boolean related = false;
             for (StopSnapshot stop : journey.stops()) {
@@ -107,7 +99,6 @@ public final class TrainStatusCollector {
                 if (!related)
                     related = stationRelated(stop.station().name(), managedStations);
             }
-            // 与受管站点无关的列车不展示
             if (!related)
                 continue;
             String detectedLine = StationDirectory.resolveLineName(stopNames);
@@ -142,7 +133,6 @@ public final class TrainStatusCollector {
         return matched;
     }
 
-    /** 站点名是否属于受管站点集合（互为包含即视为相关）。 */
     private static boolean stationRelated(String name, List<String> managedStations) {
         if (name == null || name.isBlank())
             return false;
@@ -155,7 +145,6 @@ public final class TrainStatusCollector {
         return false;
     }
 
-    /** 预计到站 / 发车时刻（服务器本地时间 HH:mm）；没有数据时返回空串。 */
     private static String clock(JourneySnapshot journey, long now, boolean arrival) {
         try {
             Optional<StopSnapshot> stopOpt = arrival ? journey.nextStop() : journey.currentStop();
@@ -166,7 +155,6 @@ public final class TrainStatusCollector {
             long remaining = realtime != null && realtime.isKnown()
                 ? (arrival ? realtime.arrivalIn(now) : realtime.departureIn(now))
                 : (arrival ? stop.scheduled().arrivalIn(now) : stop.scheduled().departureIn(now));
-            // CRN 时间单位是 tick；上限按 24 小时换算
             if (remaining <= 0 || remaining > 1_728_000L)
                 return "";
             return LocalTime.now().plusSeconds(remaining / 20L).format(HH_MM);
@@ -175,7 +163,6 @@ public final class TrainStatusCollector {
         }
     }
 
-    /** 变更情况：取消 / 中断 / 暂停等异常状态。 */
     private static String changeNote(TrainSnapshot train) {
         if (train.isCancelled())
             return "已取消";
@@ -220,7 +207,6 @@ public final class TrainStatusCollector {
         if (live == LiveTrainState.DERAILED || live == LiveTrainState.STALLED
                 || live == LiveTrainState.WAITING_FOR_SIGNAL)
             return true;
-        // 晚点超过 1 分钟（1200 tick）算异常
         return train.currentDelay() > 1200;
     }
 
@@ -240,13 +226,6 @@ public final class TrainStatusCollector {
         return current + " → " + next;
     }
 
-    /**
-     * 预计到站秒数。
-     *
-     * <p>优先直接使用 CRN 的实时到站倒计时（{@code realtime().arrivalIn}，
-     * 没有实时数据时退回计划时间）；再用「剩余距离 ÷ 当前速度」做一次下限校验，
-     * 取两者较大值，避免 CRN 数据滞后时出现「还有 62 格却 3 秒到站」。
-     */
     private static int etaSeconds(JourneySnapshot journey, TrainSnapshot train, long now,
                                   TrainPositionSnapshot position) {
         int timeSeconds = -1;
@@ -273,7 +252,6 @@ public final class TrainStatusCollector {
                 }
             }
         } catch (RuntimeException ignored) {
-            // CRN 数据不全时忽略
         }
 
         int distanceSeconds = distanceEtaSeconds(position);
@@ -284,7 +262,6 @@ public final class TrainStatusCollector {
         return Math.max(timeSeconds, distanceSeconds);
     }
 
-    /** 用「剩余距离 ÷ 当前速度」估算到站秒数；列车静止或数据缺失时返回 -1。 */
     private static int distanceEtaSeconds(TrainPositionSnapshot position) {
         if (position == null || !position.isMoving())
             return -1;
@@ -292,14 +269,12 @@ public final class TrainStatusCollector {
         double speed = Math.abs(position.speed());
         if (distance <= 0.0 || speed <= 0.001)
             return -1;
-        // CRN 的速度单位是 格/tick，换算成 格/秒
         double perSecond = speed * 20.0;
         if (perSecond < 0.5)
             return -1;
         return (int) Math.max(0.0, Math.min(86_400.0, distance / perSecond));
     }
 
-    /** 当前正在通过受管站点音箱播放的音频（用于状态页显示）。 */
     public static String currentPlaying(ServerLevel level, String hostStationId) {
         if (level == null || hostStationId == null || hostStationId.isBlank())
             return "";
@@ -310,7 +285,6 @@ public final class TrainStatusCollector {
         if (level == null || managedStations == null || managedStations.isEmpty())
             return "";
         List<String> playing = new ArrayList<>();
-        // 只遍历正在播放的音箱
         for (com.trainbroadcast.block.SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(level)) {
             boolean related = false;
             for (String bound : speaker.getBoundStations()) {

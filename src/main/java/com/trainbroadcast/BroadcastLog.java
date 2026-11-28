@@ -7,10 +7,6 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * 服务端最近播报记录，供广播主机 / 控制台的「列车状态」页显示。
- * 每条记录带上所属站点，查询时按站点过滤，避免不同站的主机看到别人的日志。
- */
 public final class BroadcastLog {
 
     private static final int MAX_ENTRIES = 200;
@@ -30,7 +26,6 @@ public final class BroadcastLog {
             RECENT.removeLast();
     }
 
-    /** 只返回属于 {@code stationFilter} 的记录；过滤为空时返回全部。 */
     public static synchronized List<String> recent(int count, String stationFilter) {
         int limit = Math.max(0, count);
         String filter = stationFilter == null ? "" : stationFilter.trim().toLowerCase(Locale.ROOT);

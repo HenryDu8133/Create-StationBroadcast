@@ -12,15 +12,6 @@ import net.minecraft.client.sounds.FloatSampleSource;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * Adapts a {@link javax.sound.sampled.AudioInputStream} holding 16-bit signed
- * little-endian PCM into the vanilla {@link FloatSampleSource} contract, which
- * is what {@code SoundEngine} consumes for streamed sounds.
- *
- * <p>The fastutil {@code FloatConsumer} walks the source byte by byte, so the
- * whole read-ahead / 16-bit conversion / OpenAL queueing pipeline is exactly the
- * same code path vanilla uses for Ogg Vorbis.
- */
 @OnlyIn(Dist.CLIENT)
 final class PcmAudioStream implements FloatSampleSource {
 
@@ -42,8 +33,6 @@ final class PcmAudioStream implements FloatSampleSource {
 
     @Override
     public boolean readChunk(FloatConsumer out) throws IOException {
-        // Always request an even number of bytes: the format is guaranteed to be
-        // 16-bit PCM, so dropping a half sample would desync the whole remainder.
         int n;
         do {
             n = this.in.read(this.buffer, 0, this.buffer.length & ~1);
@@ -62,4 +51,3 @@ final class PcmAudioStream implements FloatSampleSource {
         this.in.close();
     }
 }
-

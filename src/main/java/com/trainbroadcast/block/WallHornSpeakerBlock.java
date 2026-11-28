@@ -10,13 +10,8 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/**
- * 挂壁式号角喇叭：背板固定在墙上，号角体朝外伸出，与吊挂式同一套造型。
- * 行为与壁挂音柱完全一致，只是模型与选中形状不同。
- */
 public class WallHornSpeakerBlock extends SpeakerBlock {
 
-    // 背板 + 支臂 + U 形托架 + 下俯 22.5° 的号角，形状与 wall_horn_speaker.json 保持一致。
     private static final VoxelShape SHAPE_NORTH = Shapes.or(
         Block.box(6.4, 9.6, 9.8, 9.6, 13, 16),
         Block.box(5, 6.53, 4.1, 11, 12.55, 11.87));

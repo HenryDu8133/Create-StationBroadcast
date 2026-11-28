@@ -11,9 +11,6 @@ import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
-/**
- * 服务端已加载的广播控制台索引，用于主机拓补图展示控制电脑节点。
- */
 public final class BroadcastConsoleRegistry {
 
     private static final Set<BroadcastConsoleBlockEntity> ALL = new HashSet<>();

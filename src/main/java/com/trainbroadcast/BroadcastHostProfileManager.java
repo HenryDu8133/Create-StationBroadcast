@@ -33,7 +33,6 @@ public final class BroadcastHostProfileManager {
     private static final Path PROFILE_FILE = FMLPaths.CONFIGDIR.get()
         .resolve("trainbroadcast").resolve("host_profiles.json");
 
-    /** 自动播放默认空闲间隔（秒）。 */
     public static final int DEFAULT_AUTO_PLAY_INTERVAL_SECONDS = 15;
     public static final int MIN_AUTO_PLAY_INTERVAL_SECONDS = 5;
     public static final int MAX_AUTO_PLAY_INTERVAL_SECONDS = 600;
@@ -84,20 +83,18 @@ public final class BroadcastHostProfileManager {
         HostProfile existing = profiles.get(key(normalizedStationId));
         boolean reused = existing != null;
         boolean idChanged = !normalizedStationId.equalsIgnoreCase(oldStationId);
-        
+
         String resolvedChineseName;
         String resolvedSourceUrl;
         List<String> resolvedStations;
         String resolvedPreset;
-        
+
         if (idChanged && existing != null) {
-            // User changed ID to an existing one. Load the existing profile!
             resolvedChineseName = normalize(existing.chineseName);
             resolvedSourceUrl = normalize(existing.sourceUrl);
             resolvedStations = new ArrayList<>(normalizeStations(existing.selectedStations));
             resolvedPreset = normalize(existing.selectedPresetToken);
         } else {
-            // Editing current profile, OR creating a new profile. Use exact client values.
             resolvedChineseName = requestedChineseName;
             resolvedSourceUrl = !requestedSourceUrl.isEmpty() ? requestedSourceUrl : (existing != null ? normalize(existing.sourceUrl) : "");
             resolvedStations = requestedStations;
@@ -177,7 +174,6 @@ public final class BroadcastHostProfileManager {
         writeFile();
     }
 
-    /** 保存某个站点的自动播放列表（按站点共享，同站点所有控制台使用同一份）。 */
     public synchronized void saveAutoPlaySettings(String stationId, boolean enabled, int intervalSeconds,
                                                   List<AutoPlayEntry> entries) {
         loadIfNeeded();
@@ -416,18 +412,13 @@ public final class BroadcastHostProfileManager {
         public List<String> selectedStations = new ArrayList<>();
         public String selectedPresetToken = "";
         public List<SpeakerBinding> speakerBindings = new ArrayList<>();
-        /** 空闲自动播放总开关。 */
         public boolean autoPlayEnabled;
-        /** 每条内容之间的空闲等待秒数（全局统一）。 */
         public int autoPlayIntervalSeconds = DEFAULT_AUTO_PLAY_INTERVAL_SECONDS;
-        /** 空闲自动播放列表，按顺序循环。 */
         public List<AutoPlayEntry> autoPlayEntries = new ArrayList<>();
     }
 
-    /** 自动播放列表中的一条音频及其目标区域。 */
     public static final class AutoPlayEntry {
         public String token = "";
-        /** 播放前先响的提示音 token，留空表示不设置。 */
         public String promptToken = "";
         public List<String> regions = new ArrayList<>();
         public boolean enabled = true;

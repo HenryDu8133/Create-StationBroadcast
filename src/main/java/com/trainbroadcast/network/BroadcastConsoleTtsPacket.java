@@ -35,10 +35,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：把控制台输入的日文 / 中文文本交给音频服务端合成语音，
- * 生成完成后自动按「提示音 fc1 → 日文 → 中文」的顺序在所选播放区域播放。
- */
 public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, String zhText,
                                         List<String> stations)
         implements CustomPacketPayload {
@@ -112,6 +108,10 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
         if (!(operator.level().getBlockEntity(packet.consolePos())
                 instanceof BroadcastConsoleBlockEntity console))
             return;
+        if (BroadcastHostPacketSupport.isThrottled(operator, "tts", 3000L)) {
+            UiToastPacket.show(operator, "语音合成请求过于频繁，请稍后再试", true);
+            return;
+        }
 
         String stationId = console.getStationId();
         if (stationId == null || stationId.isBlank()) {
@@ -163,7 +163,6 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
                 Map<String, PlayAnnouncementPacket.AudioSource> sources = new LinkedHashMap<>();
                 List<String> tokens = new ArrayList<>();
 
-                // 提示音：默认 fc1，音频库里没有就跳过
                 RemoteAudioIndexManager.clipsForTokens(List.of(PROMPT_TOKEN)).forEach((token, clip) -> {
                     sources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash()));
                     tokens.add(token);
@@ -199,7 +198,6 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
         });
     }
 
-    /** 调用音频服务端 /api/mod/tts 合成一段语音并加入播放列表。 */
     private static void appendTts(String base, String text, String language,
                                   Map<String, PlayAnnouncementPacket.AudioSource> sources,
                                   List<String> tokens) throws Exception {

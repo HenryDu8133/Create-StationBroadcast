@@ -19,28 +19,9 @@ import org.slf4j.Logger;
 
 import net.neoforged.fml.loading.FMLPaths;
 
-/**
- * 服务端站点/线路字典。
- *
- * <p>读取 {@code config/trainbroadcast/list.txt}（站码 → 中文站名）与
- * {@code config/trainbroadcast/line.txt}（站码前缀 → 线路名）。同时兼容
- * {@code Configuration/} 子目录以及游戏根目录下的同名文件。
- *
- * <p>支持的书写格式（大小写不敏感）：
- * <pre>
- * CK-01=深圳站
- * CK-01 深圳站
- * CK-01,深圳站
- * CK-01|深圳站
- * CK=1号线
- * CK-01,CK-02=1号线
- * </pre>
- */
 public final class StationDirectory {
 
-    /** 虚拟播放区域：绑定到该区域的音箱视为大厅音箱。 */
     public static final String HALL_REGION = "大厅";
-    /** 分区大厅的键分隔符：{@code 大厅@CK-01} 表示只属于编号 CK-01 的大厅。 */
     private static final char HALL_SEPARATOR = '@';
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -55,17 +36,11 @@ public final class StationDirectory {
     private static long lastCheck;
     private static long lastStamp = -1L;
 
-    /**
-     * 按主机编号分区的大厅区域键，例如 {@code 大厅@CK-01}。
-     *
-     * <p>编号为空时退回全局「大厅」，用于没有编号的历史主机。
-     */
     public static String hallRegionFor(String stationId) {
         String id = stationId == null ? "" : stationId.trim();
         return id.isEmpty() ? HALL_REGION : HALL_REGION + HALL_SEPARATOR + id;
     }
 
-    /** 是否是「大厅」区域（含分区大厅 {@code 大厅@CK-01}）。 */
     public static boolean isHallRegion(String region) {
         if (region == null)
             return false;
@@ -74,7 +49,6 @@ public final class StationDirectory {
             || trimmed.startsWith(HALL_REGION + HALL_SEPARATOR);
     }
 
-    /** 分区大厅键里绑定的主机编号；全局「大厅」返回空串。 */
     public static String hallStationId(String region) {
         if (region == null)
             return "";
@@ -84,12 +58,10 @@ public final class StationDirectory {
         return trimmed.substring(HALL_REGION.length() + 1).trim();
     }
 
-    /** 界面显示名：分区大厅统一显示为「大厅」，避免编号挤占按钮宽度。 */
     public static String regionDisplayName(String region) {
         return isHallRegion(region) ? HALL_REGION : region;
     }
 
-    /** 站名里可识别的站码：CK-02 / CE-13 / CH-01 这类。 */
     public static String stationCode(String stationName) {
         if (stationName == null || stationName.isBlank())
             return "";
@@ -97,13 +69,11 @@ public final class StationDirectory {
         return matcher.find() ? matcher.group() : "";
     }
 
-    /** 站码前面的字母，例如 CK-02 → CK。 */
     public static String stationPrefix(String stationName) {
         List<String> prefixes = stationPrefixes(stationName);
         return prefixes.isEmpty() ? "" : prefixes.get(0);
     }
 
-    /** 组合站码里的全部前缀，例如 CW-08/SC-01 → [CW, SC]。 */
     public static List<String> stationPrefixes(String stationName) {
         String code = stationCode(stationName);
         if (code.isEmpty())
@@ -121,7 +91,6 @@ public final class StationDirectory {
         return result;
     }
 
-    /** 站名 → 中文站名；找不到映射时返回原名。 */
     public static String chineseName(String stationName) {
         if (stationName == null || stationName.isBlank())
             return "";
@@ -135,7 +104,6 @@ public final class StationDirectory {
             if (mapped != null && !mapped.isBlank())
                 return mapped;
         }
-        // 组合站码（CW-08/SC-01）：逐个分段尝试
         if (code.contains("/")) {
             for (String segment : code.split("/")) {
                 String part = segment.trim();
@@ -152,7 +120,6 @@ public final class StationDirectory {
         return stationName.trim();
     }
 
-    /** 站台号：取站名/站码里最后一段数字；取不到时返回空串。 */
     public static String platformFor(String stationName) {
         if (stationName == null || stationName.isBlank())
             return "";
@@ -163,7 +130,6 @@ public final class StationDirectory {
         return digits;
     }
 
-    /** 按站码前缀查线路名；找不到返回空串。 */
     public static String lineNameForPrefix(String prefix) {
         if (prefix == null || prefix.isBlank())
             return "";
@@ -174,7 +140,6 @@ public final class StationDirectory {
         return lineNames.getOrDefault(prefix.toLowerCase(Locale.ROOT), "");
     }
 
-    /** 按完整站码查线路名（line.txt 里直接写了站码的情况）；找不到返回空串。 */
     public static String lineNameForStation(String stationName) {
         String code = stationCode(stationName);
         if (code.isEmpty())
@@ -186,7 +151,6 @@ public final class StationDirectory {
         return lineNames.getOrDefault(code.toLowerCase(Locale.ROOT), "");
     }
 
-    /** line.txt / LineNam.txt 里配置的全部线路名（去重、排序），供晚点广播下拉使用。 */
     public static List<String> lineDisplayNames() {
         ensureLoaded();
         List<String> names = new ArrayList<>(lineDisplayNames);
@@ -198,10 +162,6 @@ public final class StationDirectory {
         return List.copyOf(names);
     }
 
-    /**
-     * 根据一列车途经的所有站点推断线路：取出现次数最多的站码前缀，
-     * 查不到时再尝试按完整站码匹配。
-     */
     public static String resolveLineName(Iterable<String> stops) {
         String code = resolveLineCode(stops);
         if (code.isEmpty())
@@ -217,7 +177,6 @@ public final class StationDirectory {
         return "";
     }
 
-    /** 推断线路的音频编号（站码前缀，如 SC）；用于模板里的 {@code ch-{line}} 音频。 */
     public static String resolveLineCode(Iterable<String> stops) {
         if (stops == null)
             return "";
@@ -240,7 +199,6 @@ public final class StationDirectory {
         return best.toUpperCase(Locale.ROOT);
     }
 
-    /** 中文线路名 → 音频编号（例如 穹镜线 → SC）。 */
     public static String lineCodeForName(String displayName) {
         if (displayName == null || displayName.isBlank())
             return "";
@@ -255,7 +213,6 @@ public final class StationDirectory {
         return "";
     }
 
-    /** 站点列表被修改后强制刷新（例如管理员执行重载）。 */
     public static synchronized void invalidate() {
         lastStamp = -1L;
         lastCheck = 0L;
@@ -335,7 +292,6 @@ public final class StationDirectory {
                 String right = firstField(line.substring(split).replaceFirst("^[=:|：\\s]+", ""));
                 if (left.isEmpty() || right.isEmpty())
                     continue;
-                // 音频映射（CK-01==ch-CK-01.wav,...）没有中文名，跳过
                 if (!lineFile && (right.contains(".wav") || right.startsWith("ch-") || right.startsWith("en-")))
                     continue;
                 for (String token : left.split("[,/，、\\s]+")) {
@@ -356,10 +312,6 @@ public final class StationDirectory {
         }
     }
 
-    /**
-     * 取名称字段：兼容 CODE==中文==英文、CODE==中文|英文、CODE,中文,英文 等写法，
-     * 统一返回第一部分（中文名）。
-     */
     private static String firstField(String value) {
         String rest = value == null ? "" : value.trim();
         int cut = rest.length();
@@ -371,7 +323,6 @@ public final class StationDirectory {
         return rest.substring(0, cut).trim();
     }
 
-    /** 返回分隔符的结束位置；优先识别 ==，其次 = : ： | Tab，最后退回首个空格。 */
     private static int separatorIndex(String line) {
         int best = -1;
         for (String sep : new String[]{"==", "=", ":", "：", "|", "\t"}) {

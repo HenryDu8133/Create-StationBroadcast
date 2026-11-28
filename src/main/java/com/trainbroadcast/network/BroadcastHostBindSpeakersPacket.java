@@ -82,7 +82,6 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
             return;
         }
 
-        // 大厅按主机编号分区落库：客户端没带编号时补上本主机的编号
         BroadcastHostBlockEntity hostBe = operator.level().getBlockEntity(packet.hostPos())
             instanceof BroadcastHostBlockEntity be ? be : null;
         if (com.trainbroadcast.StationDirectory.isHallRegion(station)) {

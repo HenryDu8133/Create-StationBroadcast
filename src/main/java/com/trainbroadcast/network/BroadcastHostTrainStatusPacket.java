@@ -15,9 +15,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 服务端 -> 客户端：广播主机「列车状态」页的数据（列车列表 + 最近播报记录）。
- */
 public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> rows,
                                              List<String> log, String nowPlaying)
         implements CustomPacketPayload {
@@ -85,7 +82,6 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
         log = List.copyOf(log);
     }
 
-    /** 编码兜底：CRN 的字段可能为 null，且 writeUtf 对超长字符串会直接抛异常导致断线。 */
     private static String safe(String value, int max) {
         if (value == null) return "";
         return value.length() <= max ? value : value.substring(0, max);

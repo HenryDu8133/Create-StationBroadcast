@@ -9,38 +9,13 @@ import java.util.Deque;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * Reads ahead on a daemon thread into a bounded in-memory queue so the consumer
- * never blocks on a slow network.
- *
- * <p>This matters because Minecraft's {@code SoundEngine} pulls streamed frames
- * from a single "Sound engine" thread ({@code ChannelAccess.scheduleTick} →
- * {@code Channel.updateStream}) shared by <em>every</em> playing sound. A naive
- * blocking HTTP read from that thread would stall all game audio, so the network
- * is drained here instead and the audio thread only ever touches memory.
- */
 @OnlyIn(Dist.CLIENT)
 final class PrefetchInputStream extends InputStream {
 
-    /** Upper bound of the read-ahead buffer; announcements are small, so this
-     *  normally holds the whole clip and playback never underruns. */
     private static final int MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
     private static final int CHUNK = 16 * 1024;
-    /**
-     * 开始播放前尽量先缓冲到这么多字节（约 2MB，足够 44.1kHz 立体声 6 秒以上）。
-     * 片段通常只有几百 KB，等于“整段下完再播”，从根本上避免播到一半缓冲耗尽被切断。
-     */
     private static final int PREBUFFER_TARGET_BYTES = 2 * 1024 * 1024;
-    /** 打开流时最多等这么久把首段缓冲填满（在 IO 线程上，不能无限等）。 */
     private static final long PREBUFFER_TIMEOUT_MS = 4_000L;
-    /**
-     * 声音线程上单次读取最多等这么久。
-     *
-     * <p>原版声音引擎的流式声道只有 4 秒缓冲（4 × 1 秒 buffer），一次读取阻塞超过 4 秒，
-     * OpenAL 声源就会被判为“播放结束”，引擎随即释放声道并关闭音频流——表现为整段播报
-     * 突然没了。这里必须明显小于 4 秒：宁可跳过这一段（由上层继续播后面的 token），
-     * 也不要把整场播报拖死。
-     */
     private static final long READ_STALL_TIMEOUT_MS = 1_500L;
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
@@ -62,9 +37,7 @@ final class PrefetchInputStream extends InputStream {
         this.pump.setDaemon(true);
         this.pump.setPriority(Thread.NORM_PRIORITY - 1);
         this.pump.start();
-        
-        // Block the async loader thread until we have a healthy buffer (e.g. 128KB)
-        // or the stream ends/fails. This prevents SoundEngine thread stalls later.
+
         long deadline = System.currentTimeMillis() + PREBUFFER_TIMEOUT_MS;
         synchronized (this.lock) {
             while (!this.eof && this.failure == null && this.bufferedBytes < PREBUFFER_TARGET_BYTES) {
@@ -175,4 +148,3 @@ final class PrefetchInputStream extends InputStream {
         this.source.close();
     }
 }
-

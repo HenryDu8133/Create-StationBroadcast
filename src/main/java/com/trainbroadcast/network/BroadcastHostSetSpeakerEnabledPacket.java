@@ -13,11 +13,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：在广播主机「拓补图」页启用或停用某只音箱。
- *
- * <p>停用的音箱会保存状态，之后所有播报都不会再触发它。
- */
 public record BroadcastHostSetSpeakerEnabledPacket(BlockPos hostPos, ResourceLocation dimension,
                                                    BlockPos speakerPos, boolean enabled)
         implements CustomPacketPayload {

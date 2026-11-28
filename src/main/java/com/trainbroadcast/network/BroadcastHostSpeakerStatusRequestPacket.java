@@ -8,7 +8,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** 客户端 -> 服务端：请求刷新广播主机界面中各音箱的播放状态。 */
 public record BroadcastHostSpeakerStatusRequestPacket() implements CustomPacketPayload {
 
     public static final Type<BroadcastHostSpeakerStatusRequestPacket> TYPE =
@@ -26,8 +25,9 @@ public record BroadcastHostSpeakerStatusRequestPacket() implements CustomPacketP
         context.enqueueWork(() -> {
             if (!(context.player() instanceof net.minecraft.server.level.ServerPlayer player))
                 return;
+            if (BroadcastHostPacketSupport.isThrottled(player, "speaker_status", 250L))
+                return;
             java.util.List<net.minecraft.core.BlockPos> playing = new java.util.ArrayList<>();
-            // 只回传正在播放的音箱，避免每个轮询请求都排序/复制全部已加载音箱
             for (var speaker : com.trainbroadcast.SpeakerRegistry.getPlaying(player.server)) {
                 if (speaker.isMuted())
                     continue;

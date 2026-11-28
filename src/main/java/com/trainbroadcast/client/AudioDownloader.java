@@ -34,48 +34,14 @@ import com.trainbroadcast.TrainBroadcastConfig;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * 活字印刷术 (Type-Setting Audio Distribution):
- *
- * <p>Server admins host a flat directory of per-token WAV/OGG files at any
- * static-HTTP location (Gitea raw, GitHub raw, S3/R2/OSS with public-read,
- * local LAN nginx, anything that serves a direct GET without auth). The
- * client downloads missing tokens in the background (never blocking the
- * playback thread) and caches them under
- * {@link TrainBroadcastConfig#AUDIO_CACHE_DIR} so they survive game restarts.
- *
- * <h3>Category convention (matches the 4 on-disk folders Music/Voice/Beep/Station)</h3>
- * Token names are mapped to categories via {@link AudioManager#categoryFor(String)}:
- * <ul>
- *   <li>{@code ksts / fc* / door* / bell* / chime* / ding*} → <b>Beep</b></li>
- *   <li>{@code music-* / bgm* / ost-* / jingle-*}          → <b>Music</b></li>
- *   <li>Any token containing CJK Han/Hiragana/Katakana chars → <b>Station</b></li>
- *   <li>Everything else (zh-*, ja-*, en-*, …)                → <b>Voice</b></li>
- * </ul>
- *
- * <h3>URL templating</h3>
- * The resolved URL for token {@code ch-中央駅}, category=Station, lang=zh,
- * base={@code https://gitea.example/acme/audio-pack}, branch={@code main} is:
- * <pre>   Default template:  {base}/{branch}/{category}/{token}.{ext}
- *   = https://gitea.example/acme/audio-pack/main/Station/ch-%E4%B8%AD%E5%A4%AE%E9%A7%85.wav</pre>
- * So you can literally zip-upload the <b>same four folders</b>
- * (Music/Voice/Beep/Station) to the remote repo and everything Just Works.
- *
- * <h3>No API keys, no TTS</h3>
- * 100 % plain HTTP GET on Java 11+ {@link HttpClient}. Fully offline when
- * tokens are already cached, and entirely silent when the repo URL is blank.
- */
 @OnlyIn(Dist.CLIENT)
 public final class AudioDownloader {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-zA-Z_][a-zA-Z0-9_]*)\\}");
 
-    /** Tokens currently being downloaded. Skip duplicated concurrent requests. */
     private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
-    /** Tokens currently streamed-and-cached by playback; a full download would duplicate that work. */
     private static final Set<String> STREAMING = ConcurrentHashMap.newKeySet();
-    /** Tokens that 404'd recently. Don't hammer the server for known misses. */
     private static final Map<String, Long> BLACKLIST = new ConcurrentHashMap<>();
     private static final long BLACKLIST_MS = TimeUnit.MINUTES.toMillis(30L);
 
@@ -103,22 +69,19 @@ public final class AudioDownloader {
         });
     }
 
-    /** Recreate the worker pool if the user changed parallelism in config. */
     public static synchronized void refreshParallelism() {
         int desired = TrainBroadcastConfig.DOWNLOAD_PARALLELISM.get();
         if (desired <= 0) desired = 2;
         WORKER.shutdown();
         WORKER = buildWorker(desired);
-        HTTP = null; // force rebuild with the new executor
+        HTTP = null;
     }
 
     private AudioDownloader() {}
 
     // ------------------------------------------------------------------
-    // Public API
     // ------------------------------------------------------------------
 
-    /** Non-blocking best-effort: schedule a download if missing. Never throws. */
     public static void ensureAvailableAsync(String token) {
         if (token == null || token.isBlank()) return;
         if (!isRemoteEnabled()) return;
@@ -127,12 +90,6 @@ public final class AudioDownloader {
         schedule(token);
     }
 
-    /**
-     * Try hard (with timeout) to return a local Path for the token, waiting
-     * for an in-flight download if any. Returns null if still unavailable.
-     * Used by the pre-download CLI command only; the realtime playback thread
-     * must not call this because it may block.
-     */
     public static Path fetchBlocking(String token, long timeoutMs) {
         Path p = AudioManager.resolveToken(token);
         if (p != null) return p;
@@ -146,9 +103,6 @@ public final class AudioDownloader {
         }
     }
 
-    /** Walk the configured audio directory and download every token that is
-     *  referenced by a template but missing locally. Useful for the
-     *  "/trainbroadcast audio prefetch" command. */
     public static int prefetchMissing(Iterable<String> tokens) {
         int n = 0;
         for (String t : tokens) {
@@ -158,7 +112,6 @@ public final class AudioDownloader {
         return n;
     }
 
-    /** Wipe the HTTP cache directory on the user's request. */
     public static int clearCache() {
         Path root = cacheRoot();
         if (!Files.isDirectory(root)) return 0;
@@ -176,22 +129,10 @@ public final class AudioDownloader {
     public static int failCount()    { return FAIL.get(); }
     public static int inFlight()     { return IN_FLIGHT.size(); }
 
-    /**
-     * 边下边播 (stream-and-cache): opens a byte stream for a token that has no
-     * local copy yet, straight from the repo, while teeing everything into the
-     * HTTP cache so the next playback is fully local and offline.
-     *
-     * <p>The returned stream is backed by {@link PrefetchInputStream}, because
-     * Minecraft drains streamed sounds on its single "Sound engine" thread - a
-     * blocking socket read there would stall every other sound in the game.
-     *
-     * @return the stream, or {@code null} when the token cannot be served
-     */
     static InputStream openStreaming(String token) throws IOException {
         return openStreaming(token, null, "");
     }
 
-    /** Streams from an audio-index URL, optionally refreshing a stale hash-verified cache entry. */
     static InputStream openStreaming(String token, String directUrl, String expectedHash) throws IOException {
         if ((directUrl == null || directUrl.isBlank()) && !isRemoteEnabled()) return null;
         long blacklistedAt = BLACKLIST.getOrDefault(token, 0L);
@@ -216,7 +157,6 @@ public final class AudioDownloader {
         try {
             Files.createDirectories(out.getParent());
         } catch (IOException e) {
-            // 缓存目录不可写时仍然允许直接播放，只是不回写缓存
             return new StreamTracking(new PrefetchInputStream(body), token);
         }
         try {
@@ -228,7 +168,6 @@ public final class AudioDownloader {
         }
     }
 
-    /** 关闭时解除“边下边播中”标记，让后续缺失下载能正常进行。 */
     private static final class StreamTracking extends java.io.FilterInputStream {
 
         private final String token;
@@ -269,11 +208,6 @@ public final class AudioDownloader {
         }
     }
 
-    /**
-     * Passes bytes through to the player while writing a copy to the cache.
-     * The file only replaces the canonical cache entry once the whole body was
-     * received, so an aborted 边下边播 never poisons the cache with a partial clip.
-     */
     private static final class CachingInputStream extends java.io.FilterInputStream {
 
         private final Path target;
@@ -379,10 +313,6 @@ public final class AudioDownloader {
         }
     }
 
-    /**
-     * HTTP 响应流在长音频播放时可能被服务端/代理中途关闭（边下边播会保持连接很久）。
-     * 这里在连接被关闭时用 {@code Range} 请求从已读位置续传，避免整段播报突然截断。
-     */
     private static final class ResumableBodyStream extends InputStream {
 
         private static final int MAX_RETRIES = 8;
@@ -416,7 +346,6 @@ public final class AudioDownloader {
             }
             int code = resp.statusCode();
             if (code == 416) {
-                // 续传起点已到文件末尾：视为正常结束
                 closeQuietly(resp.body());
                 this.body = InputStream.nullInputStream();
                 this.expectedTotal = from;
@@ -432,7 +361,6 @@ public final class AudioDownloader {
                 this.expectedTotal = length;
                 this.skipAfterReconnect = 0;
             } else if (code == 200) {
-                // 服务端忽略了 Range：重新从头读，并丢弃已消费的字节
                 this.skipAfterReconnect = from;
                 if (this.expectedTotal < 0)
                     this.expectedTotal = length;
@@ -527,7 +455,6 @@ public final class AudioDownloader {
     }
 
     // ------------------------------------------------------------------
-    // Internal plumbing
     // ------------------------------------------------------------------
 
     static boolean isRemoteEnabled() {
@@ -535,12 +462,9 @@ public final class AudioDownloader {
         return base != null && !base.isBlank();
     }
 
-    /** Returns a future that completes with the local cached Path on success
-     *  or null on failure. Returns null immediately if no download is needed. */
     static CompletableFuture<Path> schedule(String token) {
-        // 已经在边下边播并且会写入缓存：不要再开一条整段下载连接
         if (STREAMING.contains(token)) return null;
-        if (!IN_FLIGHT.add(token)) return null; // already in progress
+        if (!IN_FLIGHT.add(token)) return null;
         long now = System.currentTimeMillis();
         Long blacklistedAt = BLACKLIST.get(token);
         if (blacklistedAt != null && now - blacklistedAt < BLACKLIST_MS) {
@@ -572,8 +496,6 @@ public final class AudioDownloader {
 
             if (resp.statusCode() >= 200 && resp.statusCode() < 300
                     && Files.isRegularFile(resp.body()) && Files.size(resp.body()) > 0) {
-                // Download landed as a temp file in the parent dir; atomically
-                // rename to the canonical token filename.
                 Path downloaded = resp.body();
                 if (!downloaded.getFileName().toString().equals(out.getFileName().toString())) {
                     try {
@@ -682,7 +604,6 @@ public final class AudioDownloader {
         String joined = sb.toString();
         if (!joined.toLowerCase().endsWith(".wav") && !joined.toLowerCase().endsWith(".ogg"))
             joined = joined + ".wav";
-        // Collapse accidental "//" inside the path (the scheme:// part is preserved).
         int scheme = joined.indexOf("://");
         if (scheme > 0) {
             String head = joined.substring(0, scheme + 3);
@@ -711,8 +632,6 @@ public final class AudioDownloader {
         }
     }
 
-    /** HTTP cache layout mirrors the pack layout exactly (one sub-folder per category)
-     *  so a user can rsync/copy files straight between the two. */
     static Path cachedFileFor(String token) {
         String safeFilename = safeFilename(token);
         String cat = AudioManager.categoryFor(token);
@@ -721,8 +640,6 @@ public final class AudioDownloader {
 
     private static String safeFilename(String raw) {
         if (raw == null || raw.isBlank()) return "token";
-        // Keep the raw string as filename (on modern NTFS/ext4, CJK chars are
-        // fine) but strip characters that are never legal.
         StringBuilder sb = new StringBuilder(raw.length());
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);

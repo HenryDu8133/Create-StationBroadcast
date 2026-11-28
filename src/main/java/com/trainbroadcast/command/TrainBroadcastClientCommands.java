@@ -29,23 +29,6 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 
-/**
- * 客户端侧活字印刷术音频管理命令。全部都是客户端操作，不写入服务器配置，
- * 只改玩家本地。
- *
- * <h3>子命令列表</h3>
- * <ul>
- *   <li>{@code /trainbroadcast audio status}  — 下载进度 / 成功数 / 失败数</li>
- *   <li>{@code /trainbroadcast audio rescan}  — 重建本地音频索引</li>
- *   <li>{@code /trainbroadcast audio clear}   — 清空 HTTP 缓存</li>
- *   <li>{@code /trainbroadcast audio get <token>} — 立即后台下载一个 token</li>
- *   <li>{@code /trainbroadcast audio repo show} — 查看当前仓库设置</li>
- *   <li>{@code /trainbroadcast audio repo set <baseUrl> [branch]} — 实时设置仓库（会话内生效）</li>
- *   <li>{@code /trainbroadcast audio repo save <baseUrl> [branch]} — 保存到
- *        {@code config/trainbroadcast/overrides.json}（持久化，重启仍有效）</li>
- *   <li>{@code /trainbroadcast audio repo open} — 在文件管理器打开音频缓存/自定义目录</li>
- * </ul>
- */
 @EventBusSubscriber(value = Dist.CLIENT, modid = TrainBroadcast.MODID)
 public final class TrainBroadcastClientCommands {
 
@@ -159,9 +142,6 @@ public final class TrainBroadcastClientCommands {
         String newBranch = (branch == null || branch.isBlank())
             ? TrainBroadcastConfig.AUDIO_REPO_BRANCH.get() : branch;
 
-        // In-memory application (NeoForge configs are immutable from the public
-        // ConfigValue API; we set them via reflection-free writes into the
-        // backing override JSON).
         TrainBroadcastConfig.AUDIO_REPO_BASE_URL.set(base);
         TrainBroadcastConfig.AUDIO_REPO_BRANCH.set(newBranch);
         AudioManager.rescan();

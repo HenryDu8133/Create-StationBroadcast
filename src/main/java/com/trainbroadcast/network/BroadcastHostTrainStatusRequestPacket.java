@@ -19,9 +19,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：请求广播主机的列车状态。
- */
 public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fullLog) implements CustomPacketPayload {
 
     public static final Type<BroadcastHostTrainStatusRequestPacket> TYPE =
@@ -46,6 +43,8 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fu
                 return;
             if (!BroadcastHostPacketSupport.canUseHost(player, packet.hostPos()))
                 return;
+            if (BroadcastHostPacketSupport.isThrottled(player, "train_status", 250L))
+                return;
             ServerLevel level = player.serverLevel();
             BlockEntity blockEntity = player.level().getBlockEntity(packet.hostPos());
             String stationId;
@@ -56,7 +55,6 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fu
             else
                 return;
 
-            // 受管站点只扫描一次，列车状态与“正在播放”共用，避免同一请求重复遍历全部线路
             List<String> managed = TrainStatusCollector.managedStationsFor(player.server, stationId);
             boolean hasStation = stationId != null && !stationId.isBlank();
             List<TrainStatusCollector.Row> collected = hasStation
@@ -70,8 +68,6 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fu
                         row.terminal(), row.platform(), row.arrivalClock(), row.departureClock(),
                         row.changeNote()))
                     .toList();
-            // 日志页才下发完整 200 条；普通轮询只带最近 12 条，避免每 0.5 秒传大包
-            // 只显示当前站点范围内的播报记录
             List<String> log = BroadcastLog.recent(packet.fullLog() ? 200 : 12, stationId);
             String nowPlaying = TrainStatusCollector.currentPlaying(level, managed);
             PacketDistributor.sendToPlayer(player, new BroadcastHostTrainStatusPacket(

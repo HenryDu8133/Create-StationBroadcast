@@ -5,12 +5,6 @@ import java.util.List;
 
 import net.minecraft.client.gui.Font;
 
-/**
- * 屏幕与 3D 面板通用的文本换行 / 截断工具。
- *
- * <p>中文没有空格，按字逐个测量宽度换行；英文尽量在空格处断开。
- * 行数超过上限时在最后一行加省略号，保证永远不超出给定宽度与行数。
- */
 final class TextWrap {
 
     static List<String> wrap(Font font, String text, int maxWidth, int maxLines) {
@@ -39,7 +33,6 @@ final class TextWrap {
         return lines;
     }
 
-    /** 单行截断：放不下时把末尾换成省略号。 */
     static String ellipsis(Font font, String text, int maxWidth) {
         if (font == null || text == null || maxWidth <= 0)
             return "";

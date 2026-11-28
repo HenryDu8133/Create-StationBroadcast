@@ -27,7 +27,6 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         super(ModBlocks.BROADCAST_HOST_BE.get(), pos, state);
     }
 
-    /** 每 10 tick 检查一次是否有任意音箱在播放，并把结果写入 ACTIVE 方块状态。 */
     public void serverTick() {
         if (!(this.level instanceof ServerLevel level))
             return;
@@ -35,11 +34,9 @@ public class BroadcastHostBlockEntity extends BlockEntity {
             return;
         this.activeCheckTicks = 0;
 
-        // 只跟随本主机管理范围内的音箱，避免别站播报时所有主机一起变亮。
         String filter = this.stationId == null ? "" : this.stationId.trim().toLowerCase(java.util.Locale.ROOT);
         boolean playing = false;
         if (!filter.isEmpty()) {
-            // 只扫描正在播放的音箱，不再遍历全部已加载音箱
             for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(level)) {
                 for (String station : speaker.getBoundStations()) {
                     if (station != null && station.toLowerCase(java.util.Locale.ROOT).contains(filter)) {
@@ -93,12 +90,10 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         setChanged();
     }
 
-    /** 广播主机总音量倍率（0.0 ~ 2.0）。 */
     public float getMasterVolume() {
         return masterVolume;
     }
 
-    /** 站点 -> 音频 token 的映射（用于自动播报）。 */
     public java.util.Map<String, String> getStationTokens() {
         return java.util.Map.copyOf(stationTokens);
     }
@@ -137,7 +132,7 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
         tag.putString("StationId", this.stationId);
         tag.putString("ChineseName", this.chineseName);
-        
+
         net.minecraft.nbt.ListTag stationsList = new net.minecraft.nbt.ListTag();
         for (String s : this.selectedStations) {
             stationsList.add(net.minecraft.nbt.StringTag.valueOf(s));
@@ -155,7 +150,7 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         this.stationId = tag.getString("StationId");
         this.chineseName = tag.getString("ChineseName");
-        
+
         this.selectedStations.clear();
         if (tag.contains("SelectedStations", 9)) {
             net.minecraft.nbt.ListTag stationsList = tag.getList("SelectedStations", 8);

@@ -11,12 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 服务端 -> 客户端：某只音箱的播报音量变化。
- *
- * <p>按 (session, 音箱坐标) 定位，因为一场播报可能同时在多只音箱上播放，
- * 客户端会为每只音箱各开一个定位声源。
- */
 public record AnnouncementVolumePacket(long session, BlockPos speakerPos, float volume)
         implements CustomPacketPayload {
 

@@ -34,12 +34,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/**
- * 广播控制台界面：仿 Windows 铁路客运广播调度软件的窗口化全屏布局。
- *
- * <p>顶部工具栏只保留真实可用的按钮（刷新列表 / 停止播放 / 手动广播 / 站点配置），
- * 中部为列车实时表格，底部为值班状态栏。
- */
 @OnlyIn(Dist.CLIENT)
 public class BroadcastConsoleScreen extends Screen {
 
@@ -89,7 +83,6 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int TITLE_H = 22;
     private static final int TOOLBAR_H = 56;
     private static final int STATUS_H = 22;
-    /** 表格下方「广播日志」面板总高度（含标题行）。 */
     private static final int LOG_H = 66;
     private static final int HEADER_H = 18;
     private static final int ROW_H = 20;
@@ -110,7 +103,6 @@ public class BroadcastConsoleScreen extends Screen {
     private String stationId = "";
     private String chineseName = "";
     private List<String> coveredStations = List.of();
-    /** 手动广播 / 文本播报可选的播放区域：覆盖站点 + 大厅。 */
     private List<String> playRegions = List.of();
     private List<String> lines = List.of();
     private List<String> presets = List.of();
@@ -133,7 +125,6 @@ public class BroadcastConsoleScreen extends Screen {
     private int beepScroll;
     private int selectedPreset = -1;
     private int selectedBeep = -1;
-    /** 手动广播优先级：0 普通 / 1 重要 / 2 优先 / 3 紧急，高优先级可打断低优先级。 */
     private int manualPriority;
     private static final String[] PRIORITY_LABELS = {"普通", "重要", "优先", "紧急"};
     private final Set<String> chosenStations = new LinkedHashSet<>();
@@ -183,15 +174,12 @@ public class BroadcastConsoleScreen extends Screen {
     private Button delayBtn;
     private Button configBtn;
     private Button logPageBtn;
-    /** 工具栏按钮宽度：窄窗口时自动收缩，避免第 6 个按钮超出窗口。 */
     private int toolBtnW = BTN_W;
 
-    /** 日志独立页：打开后整块主区域显示可滚动的广播日志。 */
     private boolean logPageOpen;
     private int logPageScroll;
     private int logPageMaxScroll;
 
-    /** 自动播放独立页：编辑本站点的空闲播放列表。 */
     private boolean autoPlayPageOpen;
     private boolean apEnabled;
     private int apIntervalSeconds = AP_DEFAULT_INTERVAL;
@@ -213,7 +201,6 @@ public class BroadcastConsoleScreen extends Screen {
     private Button apTestBtn;
     private Button apSaveBtn;
 
-    /** 文本转语音弹窗（日文 / 中文两个输入框）。 */
     private boolean ttsDialogOpen;
     private int ttsDlgX;
     private int ttsDlgY;
@@ -224,7 +211,6 @@ public class BroadcastConsoleScreen extends Screen {
     private EditBox ttsZhBox;
     private Button ttsSendBtn;
     private Button ttsCancelBtn;
-    /** 文本播报选择的播放区域。 */
     private final Set<String> ttsRegions = new LinkedHashSet<>();
     private int ttsStationScroll;
 
@@ -243,7 +229,6 @@ public class BroadcastConsoleScreen extends Screen {
     private Button delayStartBtn;
     private Button delayCancelBtn;
     private Button detailCloseBtn;
-    /** 车次选择：0 = 不指定，i+1 = rows.get(i)。 */
     private int delayTrainSel;
     private int delayLineSel;
     private int delayPlatformSel;
@@ -335,7 +320,6 @@ public class BroadcastConsoleScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        // 日志页要传 200 条，降低轮询频率；车次列表保持 0.5 秒刷新
         int interval = this.logPageOpen ? 40 : 10;
         if (++this.pollTicks % interval == 0)
             PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(
@@ -355,7 +339,6 @@ public class BroadcastConsoleScreen extends Screen {
         this.tableW = this.winW - 8;
         this.headerY = this.winY + TITLE_H + TOOLBAR_H;
         this.bodyTop = this.headerY + HEADER_H;
-        // 窗口矮时自动压缩日志面板，保证表格和日志都留在窗口内
         int logSpace = Math.max(44, Math.min(LOG_H,
             (this.winH - TITLE_H - TOOLBAR_H - HEADER_H - STATUS_H) / 4));
         this.bodyBottom = this.winY + this.winH - STATUS_H - logSpace - 4;
@@ -481,7 +464,6 @@ public class BroadcastConsoleScreen extends Screen {
 
         refreshWidgets();
 
-        // 打开后立即拉取一次列车数据，避免等待首个 tick 间隔
         PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.consolePos, false));
     }
 
@@ -545,7 +527,6 @@ public class BroadcastConsoleScreen extends Screen {
     }
 
     // ------------------------------------------------------------------
-    // 操作
     // ------------------------------------------------------------------
 
     private void refreshList() {
@@ -627,7 +608,6 @@ public class BroadcastConsoleScreen extends Screen {
         refreshWidgets();
     }
 
-    /** 提示音默认选 fc1；音频库里没有 fc1 时退回“不设置”。 */
     private int defaultBeepIndex() {
         for (int i = 0; i < this.beepTokens.size(); i++) {
             if ("fc1".equalsIgnoreCase(this.beepTokens.get(i).trim()))
@@ -636,7 +616,6 @@ public class BroadcastConsoleScreen extends Screen {
         return -1;
     }
 
-    /** 在「车次列表」和「广播日志」两页之间切换。 */
     private void toggleLogPage() {
         this.logPageOpen = !this.logPageOpen;
         this.logPageScroll = 0;
@@ -646,12 +625,10 @@ public class BroadcastConsoleScreen extends Screen {
             this.logPageBtn.setMessage(Component.literal(this.logPageOpen ? "车次列表" : "广播日志"));
         }
         refreshWidgets();
-        // 打开日志页时立刻拉取完整 200 条
         PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(
             this.consolePos, this.logPageOpen));
     }
 
-    /** 在「车次列表」和「自动播放」两页之间切换。 */
     private void toggleAutoPlayPage() {
         this.autoPlayPageOpen = !this.autoPlayPageOpen;
         if (this.autoPlayPageOpen) {
@@ -701,7 +678,6 @@ public class BroadcastConsoleScreen extends Screen {
         refreshWidgets();
     }
 
-    /** 把日文 / 中文文本发给服务端合成语音，服务端生成后自动按「日文 → 中文」播放。 */
     private void submitTtsBroadcast() {
         String ja = this.ttsJaBox == null ? "" : this.ttsJaBox.getValue().trim();
         String zh = this.ttsZhBox == null ? "" : this.ttsZhBox.getValue().trim();
@@ -749,7 +725,6 @@ public class BroadcastConsoleScreen extends Screen {
         refreshWidgets();
     }
 
-    /** 右键车次 → 晚点广播：先选中该车次，弹窗会带出它的线路与站台。 */
     private void openDelayForRow(int row) {
         if (row < 0 || row >= this.rows.size())
             return;
@@ -786,12 +761,10 @@ public class BroadcastConsoleScreen extends Screen {
             if (this.platforms.contains(row.platform()))
                 this.delayPlatformSel = Integer.parseInt(row.platform());
         }
-        // 选定车次时自动带出该车次的晚点类型与分钟数
         applyDelayRowDefaults(this.delayTrainSel);
         refreshWidgets();
     }
 
-    /** 根据选中的车次自动识别晚点原因与晚点时间；选“不指定”时恢复默认值。 */
     private void applyDelayRowDefaults(int trainIndex) {
         if (trainIndex < 1 || trainIndex > this.rows.size()) {
             this.delayReason = this.delayReasons.isEmpty() ? "" : this.delayReasons.get(0);
@@ -811,7 +784,6 @@ public class BroadcastConsoleScreen extends Screen {
                 row.delaySeconds() > 0 ? Math.min(99, row.delaySeconds()) : 5));
     }
 
-    /** CRN 晚点原因翻译键 → 晚点广播的音频原因 token。 */
     private static String delayReasonToken(String key) {
         if (key == null || key.isBlank())
             return "default_delay";
@@ -892,7 +864,6 @@ public class BroadcastConsoleScreen extends Screen {
     }
 
     // ------------------------------------------------------------------
-    // 交互
     // ------------------------------------------------------------------
 
     @Override
@@ -961,7 +932,6 @@ public class BroadcastConsoleScreen extends Screen {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    /** 文本播报的播放区域勾选。 */
     private boolean handleTtsDialogClick(double mouseX, double mouseY) {
         if (!inside(mouseX, mouseY, ttsListX(), ttsListY(), ttsListW(), ttsListH()))
             return false;
@@ -997,7 +967,6 @@ public class BroadcastConsoleScreen extends Screen {
         return Math.max(0, rows - ttsListH() / TTS_ROW_H);
     }
 
-    /** 晚点广播的选择区：车次列表 / 线路列表 / 站台格 / 原因行。 */
     private boolean handleDelayDialogClick(double mouseX, double mouseY) {
         int trainX = delayTrainListX();
         int trainY = delayTrainListY();
@@ -1136,7 +1105,6 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int PRIORITY_GAP = 4;
     private static final int PRIORITY_H = 16;
 
-    /** 第 i 个优先级按钮的宽度（4 个按钮等分右栏）。 */
     private int bcPriorityBtnW() {
         return (bcPriorityW() - PRIORITY_GAP * (PRIORITY_LABELS.length - 1)) / PRIORITY_LABELS.length;
     }
@@ -1146,7 +1114,6 @@ public class BroadcastConsoleScreen extends Screen {
         return Math.max(0, this.beepTokens.size() + 1 - visible);
     }
 
-    /** @return 1/2/3 命中菜单项；0 在菜单内但未命中；-1 在菜单外。 */
     private int contextMenuAction(double mouseX, double mouseY) {
         if (!inside(mouseX, mouseY, this.contextX, this.contextY, CONTEXT_W, CONTEXT_H))
             return -1;
@@ -1162,7 +1129,6 @@ public class BroadcastConsoleScreen extends Screen {
         return 0;
     }
 
-    /** 返回 true 表示点击已被弹窗内部（列表/复选）消费。 */
     private boolean handleBroadcastDialogClick(double mouseX, double mouseY) {
         int listX = this.bcDlgX + 12;
         int listY = this.bcDlgY + 52;
@@ -1326,12 +1292,10 @@ public class BroadcastConsoleScreen extends Screen {
     }
 
     // ------------------------------------------------------------------
-    // 渲染
     // ------------------------------------------------------------------
 
     @Override
     public void renderBackground(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-        // 不使用原版背景模糊，只做一层暗化由 render 负责
     }
 
     @Override
@@ -1383,7 +1347,6 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(this.winX + 2, top, this.winX + this.winW - 2, bottom, TITLE_BG);
         gui.fill(this.winX + 2, top, this.winX + this.winW - 2, top + 6, TITLE_BG2);
 
-        // 红色圆角图标
         int iconX = this.winX + 8;
         int iconY = top + 6;
         gui.fill(iconX + 1, iconY, iconX + 9, iconY + 10, 0xFFC24B4B);
@@ -1396,14 +1359,12 @@ public class BroadcastConsoleScreen extends Screen {
         String title = "全自动铁路客运广播系统 - " + site + " - 自动播放模式";
         gui.drawString(this.font, fit(title, this.winW - 190), iconX + 14, top + 7, TEXT, false);
 
-        // 右上角时钟
         String clock = LocalDateTime.now().format(CLOCK);
         int clockW = 138;
         int clockX = this.winX + this.winW - clockW - 30;
         gui.fill(clockX, top + 3, clockX + clockW, top + 19, CLOCK_BG);
         drawCentered(gui, clock, clockX + clockW / 2, top + 7, 0xFF6FE07A);
 
-        // 关闭按钮
         int closeX = this.winX + this.winW - 18;
         int closeY = top + 7;
         for (int i = 0; i < 7; i++) {
@@ -1438,7 +1399,6 @@ public class BroadcastConsoleScreen extends Screen {
     }
 
     private void drawTable(GuiGraphics gui, int mouseX, int mouseY) {
-        // 表头
         gui.fill(this.tableX, this.headerY, this.tableX + this.tableW, this.headerY + HEADER_H, TABLE_HEADER_BOTTOM);
         gui.fill(this.tableX, this.headerY, this.tableX + this.tableW, this.headerY + 7, TABLE_HEADER_TOP);
         gui.fill(this.tableX, this.headerY + HEADER_H - 1, this.tableX + this.tableW,
@@ -1451,7 +1411,6 @@ public class BroadcastConsoleScreen extends Screen {
             gui.fill(x - 1, this.headerY, x, this.headerY + HEADER_H, GRID);
         }
 
-        // 表体
         gui.fill(this.tableX, this.bodyTop, this.tableX + this.tableW, this.bodyBottom, ROW_A);
         gui.enableScissor(this.tableX, this.bodyTop, this.tableX + this.tableW, this.bodyBottom);
 
@@ -1473,7 +1432,6 @@ public class BroadcastConsoleScreen extends Screen {
         }
         gui.disableScissor();
 
-        // 外框
         gui.fill(this.tableX, this.headerY, this.tableX + 1, this.bodyBottom, WIN_BORDER);
         gui.fill(this.tableX + this.tableW - 1, this.headerY, this.tableX + this.tableW,
             this.bodyBottom, WIN_BORDER);
@@ -1533,9 +1491,6 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(barX, thumbY, barX + 5, thumbY + thumbH, 0xFFB4B8BC);
     }
 
-    /**
-     * 独立的「广播日志」页：整块主区域显示，可滚动，保留最近 200 条。
-     */
     private void drawLogPage(GuiGraphics gui) {
         int x = this.tableX;
         int w = this.tableW;
@@ -1587,7 +1542,6 @@ public class BroadcastConsoleScreen extends Screen {
     }
 
     // ------------------------------------------------------------------
-    // 自动播放页
     // ------------------------------------------------------------------
 
     private void initAutoPlayWidgets() {
@@ -1730,7 +1684,6 @@ public class BroadcastConsoleScreen extends Screen {
         return Math.max(0, this.beepTokens.size() + 1 - visible);
     }
 
-    /** 新条目的默认提示音：优先 fc1，音频库里没有时留空。 */
     private String defaultBeepToken() {
         for (String token : this.beepTokens) {
             if ("fc1".equalsIgnoreCase(token.trim()))
@@ -1739,7 +1692,6 @@ public class BroadcastConsoleScreen extends Screen {
         return "";
     }
 
-    /** 设置当前选中条目的提示音；空串表示不设置。 */
     private void setSelectedAutoPlayPrompt(String promptToken) {
         AutoPlayEntry entry = selectedAutoPlayEntry();
         if (entry == null)
@@ -1892,7 +1844,6 @@ public class BroadcastConsoleScreen extends Screen {
         gui.drawString(this.font, "秒", x + 300, top + 9, TEXT, false);
         gui.fill(x + 8, top + 42, x + w - 8, top + 43, GRID);
 
-        // 左侧：音频库 presets
         int lx = apLeftX();
         int ly = apPresetListY();
         int lw = apLeftW();
@@ -1923,7 +1874,6 @@ public class BroadcastConsoleScreen extends Screen {
         gui.disableScissor();
         drawListScrollbar(gui, lx + lw - 5, ly + 2, lh - 4, this.apPresetScroll, apPresetMaxScroll());
 
-        // 右侧：播放列表 + 区域
         int rx = apRightX();
         int rw = apRightW();
         gui.drawString(this.font, "播放列表（" + this.apEntries.size() + " 条）", rx, apContentTop(), TEXT, false);
@@ -1993,7 +1943,6 @@ public class BroadcastConsoleScreen extends Screen {
                 this.apRegionScroll, apRegionMaxScroll());
         }
 
-        // 右下：提示音（音频库自动同步，无需额外配置）
         int bx = apBeepX();
         int bw = apBeepPanelW();
         drawListFrame(gui, bx, ry, bw, rh);
@@ -2023,7 +1972,6 @@ public class BroadcastConsoleScreen extends Screen {
         }
     }
 
-    /** 自动播放页内的点击：音频库 / 列表条目 / 区域勾选。 */
     private boolean handleAutoPlayPageClick(double mouseX, double mouseY) {
         int lx = apLeftX();
         int ly = apPresetListY();
@@ -2163,10 +2111,6 @@ public class BroadcastConsoleScreen extends Screen {
         }
     }
 
-    /**
-     * 表格下方的「广播日志」：自动换行、裁剪到面板内，绝不超出窗口。
-     * 最新一条在最上面，行数或高度不够时自动截断。
-     */
     private void drawLogPanel(GuiGraphics gui) {
         gui.fill(this.logX, this.logY, this.logX + this.logW, this.logY + this.logH, ROW_A);
         gui.fill(this.logX, this.logY, this.logX + this.logW, this.logY + 1, WIN_BORDER);
@@ -2456,7 +2400,6 @@ public class BroadcastConsoleScreen extends Screen {
         gui.drawString(this.font, "晚点时间(分钟)", rightX, this.delayDlgY + 190, TEXT, false);
     }
 
-    /** 晚点原因 token → 界面中文名。 */
     private static String delayReasonLabel(String key) {
         return switch (key) {
             case "default_delay" -> "其他原因";
@@ -2553,7 +2496,6 @@ public class BroadcastConsoleScreen extends Screen {
         gui.drawString(this.font, "查看详情", x + 8, y + 72, TEXT, false);
     }
 
-    /** 把 CRN 的延误原因翻译键转成本地化文本；键不存在时返回空串。 */
     private static String delayReasonText(String key) {
         if (key == null || key.isBlank())
             return "";
@@ -2609,7 +2551,6 @@ public class BroadcastConsoleScreen extends Screen {
     }
 
     // ------------------------------------------------------------------
-    // 工具按钮
     // ------------------------------------------------------------------
 
     private static final class ToolButton extends Button {
@@ -2652,7 +2593,6 @@ public class BroadcastConsoleScreen extends Screen {
         }
     }
 
-    /** 无阴影居中文字：避免 GUI 文字看起来发粗。 */
     private static void drawCentered(GuiGraphics gui, String text, int centerX, int y, int color) {
         var font = Minecraft.getInstance().font;
         gui.drawString(font, text, centerX - font.width(text) / 2, y, color, false);
@@ -2721,9 +2661,7 @@ public class BroadcastConsoleScreen extends Screen {
                 gui.fill(x + 12, y + 8, x + 15, y + 9, 0xFF2D8A4A);
             }
             default -> {
-                // 无图标
             }
         }
     }
 }
-

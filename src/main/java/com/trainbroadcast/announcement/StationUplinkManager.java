@@ -26,15 +26,11 @@ import org.slf4j.Logger;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-/**
- * Handles uploading station heartbeats and event logs to the remote management server.
- * Implements the Station Uplink API described in API_SYNC_DOC.md.
- */
 public final class StationUplinkManager {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Gson GSON = new Gson();
-    
+
     private static final HttpClient HTTP = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(5))
         .build();
@@ -48,78 +44,81 @@ public final class StationUplinkManager {
     private static Set<String> previousStations = Set.of();
 
     static {
-        // Send heartbeat every 30 seconds
         WORKER.scheduleWithFixedDelay(StationUplinkManager::sendHeartbeats, 15, 30, TimeUnit.SECONDS);
     }
 
     private StationUplinkManager() {}
 
-    /**
-     * Periodically collects all configured stations from the speakers and sends a batch report.
-     * Also detects stations that have been removed and sends offline notifications.
-     */
     private static void sendHeartbeats() {
-        String baseUrl = RemoteAudioIndexManager.sourceUrl();
-        if (baseUrl == null || baseUrl.isBlank()) return;
+        try {
+            String baseUrl = RemoteAudioIndexManager.sourceUrl();
+            if (baseUrl == null || baseUrl.isBlank())
+                return;
 
-        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null) return;
+            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (server == null)
+                return;
 
-        // Collect all distinct stations bound to any speaker
-        Set<String> currentStations = SpeakerRegistry.getConfiguredSpeakers(server).stream()
-            .flatMap(speaker -> speaker.getBoundStations().stream())
-            .filter(s -> !s.isBlank())
-            .collect(Collectors.toSet());
-
-        // Send offline notices for stations that no longer exist
-        for (String oldStation : previousStations) {
-            if (!currentStations.contains(oldStation)) {
-                sendOfflineNotice(baseUrl, oldStation);
-            }
+            server.execute(() -> collectAndReport(server, baseUrl));
+        } catch (Exception e) {
+            LOGGER.debug("Uplink heartbeat skipped: {}", e.toString());
         }
-        previousStations = currentStations;
-
-        if (currentStations.isEmpty()) return;
-
-        // Build batch report
-        JsonArray stationsArray = new JsonArray();
-        long now = System.currentTimeMillis();
-        for (String stationName : currentStations) {
-            JsonObject obj = new JsonObject();
-            obj.addProperty("stationName", stationName);
-            // Default mock properties for now, as we don't hold physical station blocks yet
-            obj.addProperty("stationCode", sanitize(stationName));
-            obj.addProperty("stationVersion", com.trainbroadcast.TrainBroadcast.VERSION);
-            obj.addProperty("hasCreateTarget", true);
-            obj.addProperty("identityMode", "host");
-            obj.addProperty("tickRate", 20);
-            obj.addProperty("syncedAt", now);
-            stationsArray.add(obj);
-        }
-
-        JsonObject payload = new JsonObject();
-        payload.add("stations", stationsArray);
-
-        String endpoint = baseUrl + "/api/mod/station-report/batch";
-        postJson(endpoint, payload.toString());
     }
 
-    /**
-     * Notify the server that a station has gone offline (e.g. all its speakers were broken).
-     */
+    private static void collectAndReport(MinecraftServer server, String baseUrl) {
+        Set<String> currentStations;
+        try {
+            currentStations = SpeakerRegistry.getConfiguredSpeakers(server).stream()
+                .flatMap(speaker -> speaker.getBoundStations().stream())
+                .filter(s -> !s.isBlank())
+                .collect(Collectors.toSet());
+        } catch (Exception e) {
+            LOGGER.debug("Uplink station collection failed: {}", e.toString());
+            return;
+        }
+
+        WORKER.execute(() -> {
+            try {
+                for (String oldStation : previousStations) {
+                    if (!currentStations.contains(oldStation))
+                        sendOfflineNotice(baseUrl, oldStation);
+                }
+                previousStations = currentStations;
+
+                if (currentStations.isEmpty())
+                    return;
+
+                JsonArray stationsArray = new JsonArray();
+                long now = System.currentTimeMillis();
+                for (String stationName : currentStations) {
+                    JsonObject obj = new JsonObject();
+                    obj.addProperty("stationName", stationName);
+                    obj.addProperty("stationCode", sanitize(stationName));
+                    obj.addProperty("stationVersion", com.trainbroadcast.TrainBroadcast.VERSION);
+                    obj.addProperty("hasCreateTarget", true);
+                    obj.addProperty("identityMode", "host");
+                    obj.addProperty("tickRate", 20);
+                    obj.addProperty("syncedAt", now);
+                    stationsArray.add(obj);
+                }
+
+                JsonObject payload = new JsonObject();
+                payload.add("stations", stationsArray);
+
+                String endpoint = baseUrl + "/api/mod/station-report/batch";
+                postJson(endpoint, payload.toString());
+            } catch (Exception e) {
+                LOGGER.debug("Uplink heartbeat failed: {}", e.toString());
+            }
+        });
+    }
+
     private static void sendOfflineNotice(String baseUrl, String stationName) {
         JsonObject obj = new JsonObject();
         obj.addProperty("stationName", stationName);
         postJson(baseUrl + "/api/mod/station-offline", obj.toString());
     }
 
-    /**
-     * Reports a train event (arrived, delayed, etc.) to the remote server for logging.
-     * 
-     * @param stationName The station where the event occurred.
-     * @param event The event type (approaching, arrived, delayed, departing).
-     * @param trainName The name or ID of the train.
-     */
     public static void reportEvent(String stationName, String event, String trainName) {
         String baseUrl = RemoteAudioIndexManager.sourceUrl();
         if (baseUrl == null || baseUrl.isBlank()) return;
@@ -129,7 +128,7 @@ public final class StationUplinkManager {
             obj.addProperty("stationName", stationName);
             obj.addProperty("event", event);
             obj.addProperty("trainNo", trainName);
-            
+
             JsonObject trainObj = new JsonObject();
             trainObj.addProperty("no", trainName);
             obj.add("train", trainObj);
@@ -146,7 +145,6 @@ public final class StationUplinkManager {
                 .header("User-Agent", "TrainBroadcast/" + com.trainbroadcast.TrainBroadcast.VERSION)
                 .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
 
-            // Token auth (if environment variable MOD_API_TOKEN is set)
             String token = System.getenv("MOD_API_TOKEN");
             if (token != null && !token.isBlank()) {
                 builder.header("x-mod-token", token);

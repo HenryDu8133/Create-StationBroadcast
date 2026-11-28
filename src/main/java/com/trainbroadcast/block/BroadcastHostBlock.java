@@ -40,10 +40,8 @@ import org.slf4j.Logger;
 public class BroadcastHostBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    /** 碰撞/轮廓箱贴合模型顶面（6px），不再高出模型 2px。 */
     protected static final VoxelShape SHAPE = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 6.0D, 16.0D);
 
-    /** 是否有任意音箱正在播放，用于正面指示灯/电平表（自动同步到客户端）。 */
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
     public BroadcastHostBlock(Properties properties) {
@@ -113,7 +111,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
     private static void openHost(Level level, BlockPos pos, Player player) {
         if (level.isClientSide || !(player instanceof ServerPlayer serverPlayer))
             return;
-            
+
         String hostStationId = "";
         String hostChineseName = "";
         String sourceUrl = RemoteAudioIndexManager.sourceUrl();
@@ -136,7 +134,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         LOGGER.debug("Opening broadcast host at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
             pos, hostStationId, hostChineseName, sourceUrl, selectedStations.size(), selectedPresetToken);
         RemoteNameMapManager.requestRefresh(sourceUrl);
-        
+
         var entries = SpeakerRegistry.getLoadedSpeakers(serverPlayer.server).stream()
             .map(be -> new BroadcastHostOpenPacket.SpeakerEntry(
                 be.getLevel().dimension().location(), be.getBlockPos(),
@@ -155,8 +153,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
         PacketDistributor.sendToPlayer(serverPlayer, new BroadcastHostOpenPacket(
             pos, entries, consoles, createStations, sourceUrl, serverPlayer.hasPermissions(2),
             hostStationId, hostChineseName, selectedStations, selectedPresetToken, masterVolume, stationTokens));
-            
-        // 自动发送服务端缓存的音频索引，无需等待 HTTP 请求，也让非 OP 玩家能看到 preset 列表
+
         PacketDistributor.sendToPlayer(serverPlayer, new com.trainbroadcast.network.BroadcastHostAudioIndexDataPacket(
             pos, true, sourceUrl, RemoteAudioIndexManager.version(),
             RemoteAudioIndexManager.categorizedTokens(), "已加载缓存的音频清单"));

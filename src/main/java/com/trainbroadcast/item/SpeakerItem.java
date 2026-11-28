@@ -19,11 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * The broadcast speaker item. Stores the pending binding list in the item's
- * {@code custom_data} component; the actual block right-click interactions are
- * routed through {@code SpeakerEvents}.
- */
 public class SpeakerItem extends BlockItem {
 
     private static final String KEY_STATIONS = "BoundStations";

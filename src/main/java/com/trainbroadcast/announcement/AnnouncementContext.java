@@ -3,29 +3,6 @@ package com.trainbroadcast.announcement;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Immutable-ish key/value bag of placeholders passed into the template engine
- * when building an announcement. Any value not set falls back to the empty
- * string so templates can safely reference {@code {next_station}} etc. even
- * when the caller has not populated them.
- *
- * <p>Known placeholders (pack authors are free to invent their own):
- * <ul>
- *   <li>{@code train_name}      – display name of the train</li>
- *   <li>{@code train_id}        – stable numeric/UUID id of the train</li>
- *   <li>{@code current_station} – station the train is stopped at</li>
- *   <li>{@code next_station}    – next destination on the schedule</li>
- *   <li>{@code terminal}        – final terminal of the schedule</li>
- *   <li>{@code line}            – configured line name</li>
- *   <li>{@code platform}        – optional platform number/text</li>
- *   <li>{@code delay_minutes}   – integer delay in minutes</li>
- *   <li>{@code delay_reason}    – string key describing the delay cause</li>
- *   <li>{@code custom_text}     – free-form text for SCHEDULE_MESSAGE</li>
- *   <li>{@code waypoint}        – name of the waypoint being passed</li>
- *   <li>{@code observer}        – name/tag of the Track Observer passed</li>
- *   <li>{@code lang}            – language code from config</li>
- * </ul>
- */
 public final class AnnouncementContext {
 
     private final Map<String, String> values;
@@ -65,10 +42,6 @@ public final class AnnouncementContext {
             return this;
         }
 
-        /**
-         * 车次名：写入模板前先对齐成音频库实际使用的车次号，
-         * 原名保存在 {@code train_name_raw} 里供日志/界面显示。
-         */
         public Builder trainName(String v) {
             String raw = v == null ? "" : v.trim();
             put("train_name_raw", raw);

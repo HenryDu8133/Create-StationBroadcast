@@ -9,20 +9,12 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * 控制台 / 主机界面内的提示弹窗队列。
- *
- * <p>替代原来的动作栏提示：错误红色、成功绿色，自动换行并居中显示在屏幕底部，
- * 到时间自动消失，最多同时显示 3 条。外观跟随宿主界面主题：
- * 控制台是浅色 Windows 风格，主机是深色风格。
- */
 @OnlyIn(Dist.CLIENT)
 public final class ClientToasts {
 
     private static final int MAX_TOASTS = 3;
     private static final int MAX_WIDTH = 380;
     private static final int LINE_HEIGHT = 10;
-    /** 标题栏高度，与界面内其它弹窗保持一致。 */
     private static final int HEADER_H = 16;
 
     private record Toast(String message, boolean error, long expireAt) {
@@ -39,9 +31,6 @@ public final class ClientToasts {
             TOASTS.remove(0);
     }
 
-    /**
-     * @param light 宿主界面是否为浅色主题（控制台 true，主机 false）
-     */
     public static synchronized void render(GuiGraphics gui, Font font, int screenWidth, int screenHeight,
                                            boolean light) {
         if (TOASTS.isEmpty() || font == null)
@@ -54,7 +43,6 @@ public final class ClientToasts {
         int maxWidth = Math.min(MAX_WIDTH, Math.max(160, screenWidth - 60));
         int y = screenHeight - 42;
 
-        // 最新一条在最下面，旧的往上堆
         for (int i = TOASTS.size() - 1; i >= 0; i--) {
             Toast toast = TOASTS.get(i);
             List<String> lines = TextWrap.wrap(font, toast.message(), maxWidth - 20, 3);
@@ -76,7 +64,6 @@ public final class ClientToasts {
         }
     }
 
-    /** 浅色主题：与控制台窗口一致的白底、灰边、蓝色标题栏。 */
     private static void drawLight(GuiGraphics gui, Font font, Toast toast, List<String> lines,
                                   int x, int y, int width, int height) {
         gui.fill(x, y, x + width, y + height, 0xFFF2F2F2);
@@ -95,7 +82,6 @@ public final class ClientToasts {
         }
     }
 
-    /** 深色主题：与主机界面一致的黑底彩边。 */
     private static void drawDark(GuiGraphics gui, Font font, Toast toast, List<String> lines,
                                  int x, int y, int width, int height) {
         int border = toast.error() ? 0xFFD8564F : 0xFF3E9E63;

@@ -18,19 +18,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * Sent server -> client when an announcement should be played. Carries the
- * ordered list of audio tokens (e.g. {@code ["ksts", "ja-fc1", "ch-fc4"]})
- * which the client resolves to local WAV/OGG clips and stitches back together
- * through the vanilla sound engine.
- *
- * <p>{@code session} + {@code elapsedSeconds} form the server timeline: a client
- * that only learns about the broadcast halfway through (walked into a speaker's
- * coverage box, just joined, packet jitter) drops into the matching position
- * instead of restarting from the top. {@code positional} selects between a
- * speaker-anchored 3D sound and a non-positional one for the "no speakers
- * bound" global fallback.
- */
 public record PlayAnnouncementPacket(long session, List<String> tokens, String title, String station,
                                      float volume, float pitch, int priority,
                                      boolean positional, double x, double y, double z,

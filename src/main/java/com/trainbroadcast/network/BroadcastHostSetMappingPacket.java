@@ -13,9 +13,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：设置「站点 -> 音频 token」映射（空 token 表示清除）。
- */
 public record BroadcastHostSetMappingPacket(BlockPos hostPos, String station, String token)
         implements CustomPacketPayload {
 

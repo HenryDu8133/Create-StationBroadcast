@@ -39,15 +39,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Wall-mounted speaker box. {@code FACING} points away from the wall the box is
- * hung on, {@code ENABLED} is the "playing" state shown by the red LED.
- */
 public class SpeakerBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
     public static final BooleanProperty ENABLED = BooleanProperty.create("enabled");
 
-    // Slim wall-mounted soundbar, with the shape kept in sync with speaker.json.
     private static final VoxelShape SHAPE_NORTH = Block.box(5, 0, 14, 11, 16, 16);
     private static final VoxelShape SHAPE_SOUTH = Block.box(5, 0, 0, 11, 16, 2);
     private static final VoxelShape SHAPE_EAST  = Block.box(0, 0, 5, 2, 16, 11);
@@ -70,7 +65,6 @@ public class SpeakerBlock extends HorizontalDirectionalBlock implements EntityBl
         builder.add(FACING, ENABLED);
     }
 
-    /** Only side faces can carry the box; the clicked face is the wall. */
     @Nullable
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
@@ -112,12 +106,6 @@ public class SpeakerBlock extends HorizontalDirectionalBlock implements EntityBl
             be.setBoundStations(SpeakerItem.getBoundStations(stack));
     }
 
-    /**
-     * Right-clicking the speaker with anything other than a speaker item opens
-     * the configuration screen (bound stations + this speaker's volume). Holding
-     * a speaker item keeps the previous behaviour: place another speaker, or -
-     * while sneaking - clear the pending bindings.
-     */
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hitResult) {

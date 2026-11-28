@@ -52,12 +52,11 @@ public class TerminalButton extends Button {
         guiGraphics.fill(right - 1, top, right, bottom, border);
 
         int alphaText = text | Mth.ceil(this.alpha * 255.0F) << 24;
-        
-        // Center text with 2px vertical padding visually adjusted
+
         int textWidth = Minecraft.getInstance().font.width(this.getMessage());
         int textX = left + (this.width - textWidth) / 2;
-        int textY = top + (this.height - 8) / 2 + 1; // +1 to push it down slightly
-        
+        int textY = top + (this.height - 8) / 2 + 1;
+
         guiGraphics.drawString(Minecraft.getInstance().font, this.getMessage(), textX, textY, alphaText, false);
     }
 }

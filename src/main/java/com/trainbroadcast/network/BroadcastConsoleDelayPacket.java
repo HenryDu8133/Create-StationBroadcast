@@ -19,12 +19,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：从控制台发起一次晚点广播。
- *
- * <p>车次、线路、站台、原因和分钟数会填入 delay_signal 模板的占位符，
- * 音频 token 由模板引擎解析后推送到本站全部音箱。
- */
 public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, String platform,
                                           String train, String reason, int minutes)
         implements CustomPacketPayload {

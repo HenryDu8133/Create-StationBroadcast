@@ -6,10 +6,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * Builds the management-console station announcement templates using only
- * fixed audio tokens that exist in a remote audio-index manifest.
- */
 public final class AudioTemplatePresets {
 
     private static final Pattern PLATFORM_JA = Pattern.compile("ja-\\d+");
@@ -159,7 +155,6 @@ public final class AudioTemplatePresets {
         }
     }
 
-    /** 车次名占位符 + “本次列车”提示音；车次音频由服务端按需生成。 */
     private static void addTrainName(List<String> out, Set<String> available, String lang) {
         out.add(lang + "-{train_name}");
         addIfPresent(out, available, lang + "-clc");

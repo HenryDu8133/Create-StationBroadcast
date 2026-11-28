@@ -28,9 +28,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：对控制台选中的车次手动播报「进站预告」或「关门提示」。
- */
 public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainName, String typeId)
         implements CustomPacketPayload {
 
@@ -71,6 +68,8 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
             return;
         if (!(operator.level().getBlockEntity(packet.consolePos())
                 instanceof BroadcastConsoleBlockEntity console))
+            return;
+        if (BroadcastHostPacketSupport.isThrottled(operator, "console_announce", 250L))
             return;
         String stationId = console.getStationId();
         if (stationId == null || stationId.isBlank())
@@ -163,7 +162,6 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         return name;
     }
 
-    /** 在受管站点里找与 CRN 站名对应的那一个（优先比较站码，其次包含匹配）。 */
     private static String matchStation(List<String> managed, String raw) {
         if (raw == null || raw.isBlank() || managed.isEmpty())
             return "";

@@ -20,11 +20,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：保存广播控制台的「空闲自动播放列表」。
- *
- * <p>列表按站点保存（host_profiles.json），同站点所有控制台共享同一份。
- */
 public record BroadcastConsoleAutoPlayPacket(BlockPos consolePos, boolean enabled, int intervalSeconds,
                                              List<Entry> entries) implements CustomPacketPayload {
 
@@ -41,7 +36,6 @@ public record BroadcastConsoleAutoPlayPacket(BlockPos consolePos, boolean enable
         entries = entries == null ? List.of() : List.copyOf(entries);
     }
 
-    /** 一条自动播放内容：音频 token、提示音、目标区域、是否启用。 */
     public record Entry(String token, String promptToken, List<String> regions, boolean enabled) {
         public Entry {
             token = token == null ? "" : token;

@@ -11,11 +11,6 @@ import net.minecraft.client.sounds.FloatSampleSource;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * Discards the first {@code samples} decoded samples before passing audio
- * through. Used to join an announcement that is already in progress at the
- * offset the server reported, instead of replaying it from the top.
- */
 @OnlyIn(Dist.CLIENT)
 final class SampleSkipStream implements FloatSampleSource {
 
@@ -36,8 +31,6 @@ final class SampleSkipStream implements FloatSampleSource {
     public boolean readChunk(FloatConsumer out) throws IOException {
         if (this.remaining <= 0.0F) return this.delegate.readChunk(out);
 
-        // A skip can span many source chunks; keep pulling until the offset is
-        // consumed (and audio starts flowing) or the source really ran dry.
         while (this.remaining > 0.0F) {
             boolean more = this.delegate.readChunk(f -> {
                 if (this.remaining > 0.0F) {

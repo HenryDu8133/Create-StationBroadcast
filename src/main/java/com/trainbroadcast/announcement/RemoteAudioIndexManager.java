@@ -42,11 +42,6 @@ import javax.net.ssl.X509TrustManager;
 
 import net.neoforged.fml.loading.FMLPaths;
 
-/**
- * Server-side client for the management console's {@code /api/mod/audio-index}
- * endpoint. The manifest is metadata only; audio bytes are streamed by listeners
- * from the resolved per-file URLs when a token is played.
- */
 public final class RemoteAudioIndexManager {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -71,7 +66,6 @@ public final class RemoteAudioIndexManager {
     private static volatile long lastRefreshTime = 0;
 
     static {
-        // Automatically fetch the index every 5 minutes if configured
         WORKER.scheduleWithFixedDelay(() -> {
             String url = cache.sourceUrl();
             if (url != null && !url.isBlank()) {
@@ -121,12 +115,6 @@ public final class RemoteAudioIndexManager {
         return Map.copyOf(result);
     }
 
-    /**
-     * 把模板生成的 token 换成音频索引里的实际文件名（模糊匹配命中时）。
-     *
-     * <p>这样客户端后续的本地查找、缓存命名、直连 URL 兜底都用正确名字，
-     * 不会因为车次名带空格/引号而一直播不出来。
-     */
     public static List<String> canonicalTokens(List<String> tokens) {
         if (tokens == null || tokens.isEmpty())
             return tokens;
@@ -149,27 +137,20 @@ public final class RemoteAudioIndexManager {
     }
 
     // ------------------------------------------------------------------
-    // 模糊匹配：车次名/站名带空格、全角、括号等特殊字符时，音频文件名通常已被清洗过
     // ------------------------------------------------------------------
 
-    /** 车次号形态：最多 4 个字母 + 可选分隔符 + 数字（1150 / GMN-350 / K123）。 */
     private static final Pattern TRAIN_CODE =
         Pattern.compile("(?i)[a-z]{0,4}[-_]?\\d{1,6}");
-    /** 字母紧跟数字：GMN350，用于尝试补出连字符。 */
     private static final Pattern LETTERS_DIGITS =
         Pattern.compile("(?i)^([a-z]{1,4})(\\d{1,6})$");
-    /** 字母 + 分隔符 + 数字：GMN-350，用于尝试去掉连字符。 */
     private static final Pattern LETTERS_SEP_DIGITS =
         Pattern.compile("(?i)^([a-z]{1,4})[-_](\\d{1,6})$");
-    /** 清洗音频文件名时通常会被丢弃的字符。 */
     private static final Pattern ILLEGAL_CHARS =
         Pattern.compile("[^\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}A-Za-z0-9\\-_]");
     private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u3000]+");
-    /** 开头的车次号（1210-Q1L奔腾 → 1210；GMN-350 → GMN-350）。 */
     private static final Pattern LEADING_CODE =
         Pattern.compile("(?i)^[a-z]{0,4}[-_]?\\d{1,6}");
 
-    /** 精确匹配失败时按常见清洗规则生成候选，逐个尝试。 */
     private static AudioFile findLooseFile(Cache snapshot, String token) {
         for (String variant : looseVariants(token)) {
             AudioFile hit = findFile(snapshot, variant);
@@ -190,7 +171,6 @@ public final class RemoteAudioIndexManager {
 
         String half = TrainNameTokens.toHalfWidth(body).trim();
         if (!hasSpecialChars(half)) {
-            // 干净 token 只做“分隔符增删”，避免把 ja-CK-02 这类误配到别的音频
             Matcher sep = LETTERS_SEP_DIGITS.matcher(half);
             if (sep.matches())
                 addVariant(out, prefix, sep.group(1) + sep.group(2));
@@ -210,7 +190,6 @@ public final class RemoteAudioIndexManager {
         String stripped = ILLEGAL_CHARS.matcher(half).replaceAll("");
         addVariant(out, prefix, stripped);
         addVariant(out, prefix, stripped.replaceAll("[-_]+", ""));
-        // 有些音频库会保留显示名里的空格（ja-1210 Q1L奔腾）
         addVariant(out, prefix, stripped.replace('-', ' '));
 
         Matcher code = TRAIN_CODE.matcher(noSpace);
@@ -224,10 +203,6 @@ public final class RemoteAudioIndexManager {
         return out;
     }
 
-    /**
-     * 车次显示名常带附加说明（{@code 1210-Q1L奔腾}），而音频库通常只按车次号命名
-     * （{@code ja-1210}）。这里补一个“开头车次号”的候选。
-     */
     private static void addLeadingCodeVariants(List<String> out, String prefix, String body) {
         if (body == null || body.isBlank())
             return;
@@ -243,10 +218,6 @@ public final class RemoteAudioIndexManager {
             addVariant(out, prefix, digits);
     }
 
-    /**
-     * 索引里与给定 token 相近的已存在音频（用于诊断“车次音频为何没匹配上”）。
-     * 只按前缀扫一遍，缺失日志触发时才调用。
-     */
     public static List<String> similarTokens(String token, int limit) {
         List<String> result = new ArrayList<>();
         if (token == null || token.isBlank() || limit <= 0)
@@ -279,7 +250,6 @@ public final class RemoteAudioIndexManager {
             out.add(candidate);
     }
 
-    /** 是否含可能被音频文件名清洗掉的字符（空白、全角符号、括号、斜杠等）。 */
     private static boolean hasSpecialChars(String body) {
         for (int i = 0; i < body.length(); i++) {
             char c = body.charAt(i);
@@ -301,21 +271,12 @@ public final class RemoteAudioIndexManager {
         return false;
     }
 
-    /**
-     * 全名匹配：只有与索引项完整同名（忽略大小写）的 token 才会命中。
-     * 不做任何忽略连字符/下划线的模糊匹配，避免把 schwait1 之类的片段
-     * 误匹配到线路或站码音频。
-     */
     private static AudioFile findFile(Cache snapshot, String token) {
         Map<String, AudioFile> files = snapshot.files();
         String key = token.trim().toLowerCase(Locale.ROOT);
         return files.get(key);
     }
 
-    /**
-     * 把站码补全成索引里的完整站码：CK-02 → CK-02/HC-01、CE-01 → CE-01/CEH-04/TS-01/YH-02。
-     * 这样模板渲染出的 token 就能与音频文件全名精确匹配。
-     */
     public static String fullStationCode(String code) {
         if (code == null || code.isBlank())
             return code;

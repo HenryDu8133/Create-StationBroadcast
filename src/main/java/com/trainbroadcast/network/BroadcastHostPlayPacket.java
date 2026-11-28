@@ -99,6 +99,8 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         if (!(context.player() instanceof ServerPlayer operator)
                 || !BroadcastHostPacketSupport.canUseHost(operator, packet.hostPos()))
             return;
+        if (BroadcastHostPacketSupport.isThrottled(operator, "host_play", 250L))
+            return;
         List<String> stations = packet.stations().stream()
             .map(BroadcastHostPacketSupport::validateStation)
             .filter(Objects::nonNull)
@@ -131,15 +133,12 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
         int blocked = 0;
         int muted = 0;
-        // 手动广播统一加基数，确保任何档位都高于自动播报
         int effectivePriority = TrainBroadcast.MANUAL_PRIORITY_BASE + packet.priority();
         for (SpeakerBlockEntity speaker : resolvedSpeakers.values()) {
-            // 已停用的音箱直接跳过
             if (speaker.isMuted()) {
                 muted++;
                 continue;
             }
-            // 正在播放相同或更高优先级的广播时不打断它，只跳过这个音箱
             if (speaker.isPlayingAudio() && speaker.getActivePriority() >= effectivePriority) {
                 blocked++;
                 continue;
@@ -159,7 +158,6 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         if (!promptToken.isEmpty())
             tokens.add(promptToken);
         tokens.add(audioToken);
-        // 对齐到音频索引里的实际文件名
         tokens = RemoteAudioIndexManager.canonicalTokens(tokens);
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
@@ -177,7 +175,6 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             com.trainbroadcast.BroadcastLog.add(station, "手动播放" + priorityLabel(packet.priority())
                 + " " + audioToken);
 
-        // 主机总音量（控制台没有推子时按站点编号从主机读取）
         float masterVolume = 1.0F;
         if (operator.level().getBlockEntity(packet.hostPos())
                 instanceof com.trainbroadcast.block.entity.BroadcastHostBlockEntity hostBe) {
@@ -187,15 +184,12 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         }
         float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * masterVolume;
 
-        // 记录播放状态到音箱中，方便后续同步
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
             speaker.setActivePlayback(session, tokens, title, stations.get(0), audioSources, startTime,
                 baseVolume * speaker.getVolume(), effectivePriority);
         }
 
-        // 每位听众每场播报只用离自己最近的那只音箱开一个声源：
-        // 重叠区域不会出现两份相同音频，走路换音箱时客户端只移动声源、不重播。
         java.util.Set<java.util.UUID> listeners = new java.util.HashSet<>();
         for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
             SpeakerBlockEntity nearest = null;
@@ -231,7 +225,6 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         UiToastPacket.show(operator, result, failed);
     }
 
-    /** 优先级的中文后缀，用于标题与日志；0 级不显示。 */
     public static String priorityLabel(int priority) {
         return switch (priority) {
             case 1 -> "·重要";

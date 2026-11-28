@@ -12,15 +12,6 @@ import net.minecraft.client.sounds.FloatSampleSource;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * 把任意解码流的采样率/声道数对齐到拼接流的目标格式。
- *
- * <p>一场播报会把多个 token 的音频首尾拼成同一条流，而 OpenAL 只按**第一段**
- * 的格式配置声道。如果后面的片段采样率或声道数不同（例如 48kHz 立体声的 M4A
- * 接在 44.1kHz 单声道的 WAV 后面），原始字节会被按错误的速度解释，表现为
- * 变慢、变调或杂音。这里用线性插值重采样 + 声道混合/复制，把每个片段都转换
- * 到目标格式，保证整条流格式一致。
- */
 @OnlyIn(Dist.CLIENT)
 final class FormatConvertingStream implements FloatSampleSource {
 
@@ -28,13 +19,10 @@ final class FormatConvertingStream implements FloatSampleSource {
     private final AudioFormat target;
     private final int srcChannels;
     private final int dstChannels;
-    /** 每个输出帧对应多少个源帧（srcRate / dstRate）。 */
     private final double step;
 
-    /** 源数据交错采样缓冲；count 为有效采样数（可能包含未凑满一帧的尾部）。 */
     private float[] samples = new float[8192];
     private int count;
-    /** 当前读取位置（以源帧为单位，相对于缓冲起点）。 */
     private double pos;
     private boolean eof;
     private boolean drained;
@@ -50,7 +38,6 @@ final class FormatConvertingStream implements FloatSampleSource {
         this.step = srcRate / dstRate;
     }
 
-    /** 格式一致时直接返回原流，避免多余的重采样开销。 */
     static FloatSampleSource wrap(FloatSampleSource source, AudioFormat target) {
         if (source == null) return null;
         if (target == null) return source;
@@ -95,7 +82,6 @@ final class FormatConvertingStream implements FloatSampleSource {
         }
     }
 
-    /** 从上游再拉取一段交错采样，必要时扩容缓冲。返回是否取得进展。 */
     private boolean fill() throws IOException {
         if (this.pos >= 1024.0) compact();
         int before = this.count;
@@ -105,11 +91,9 @@ final class FormatConvertingStream implements FloatSampleSource {
             this.samples[this.count++] = value;
         });
         if (!more) this.eof = true;
-        // 上游没给采样（可能只是暂时没数据）时报告无进展，避免空转。
         return this.count > before || this.eof;
     }
 
-    /** 丢弃已经读过的整帧，让 pos 回到缓冲起点附近。 */
     private void compact() {
         int dropFrames = (int) this.pos;
         if (dropFrames <= 0) return;

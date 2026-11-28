@@ -8,10 +8,6 @@ import net.minecraft.core.BlockPos;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
-/**
- * 调音台的一条通道：顶部是通道名，下面依次是电平指示灯、竖向推子和百分比。
- * 自身只负责绘制与坐标换算，鼠标命中及拖拽由界面统一处理。
- */
 @OnlyIn(Dist.CLIENT)
 public class MixerChannelStrip {
 
@@ -39,15 +35,12 @@ public class MixerChannelStrip {
     private final boolean master;
 
     private BlockPos speakerPos;
-    /** 分区模式下这一条推子控制的多个音箱。 */
     private java.util.List<BlockPos> group = java.util.List.of();
     private double value = 0.5;
     private boolean playing;
     private int lastSentPercent = -1;
     private boolean hovered;
-    /** 电平表当前显示值：起音快、回落慢，模拟机械表头。 */
     private float meterLevel;
-    /** 让每条通道的模拟波形错开。 */
     private final double phase;
 
     public MixerChannelStrip(int x, int y, int width, int height, String name, String label, boolean master) {
@@ -118,7 +111,6 @@ public class MixerChannelStrip {
         return Math.max(1, this.trackBottom() - CAP_HEIGHT - this.trackTop());
     }
 
-    /** 根据鼠标纵向位置换算出 0.0 ~ 1.0 的推子值。 */
     public double valueAt(double mouseY) {
         double center = this.trackBottom() - CAP_HEIGHT / 2.0;
         double v = (center - mouseY) / this.travel();
@@ -129,7 +121,6 @@ public class MixerChannelStrip {
         this.hovered = contains(mouseX, mouseY);
         Font font = Minecraft.getInstance().font;
 
-        // 模拟音频电平：播放时按多段正弦起伏，停止后归零
         float target = 0.0F;
         if (this.playing) {
             double t = (System.currentTimeMillis() % 60_000L) / 1000.0;
@@ -148,14 +139,12 @@ public class MixerChannelStrip {
         int border = this.master ? ACCENT : this.playing ? PLAYING : BORDER;
         gui.renderOutline(this.x, this.y, this.width, this.height, border);
 
-        // 通道名称
         String shown = font.plainSubstrByWidth(this.name, this.width - 6);
         gui.drawString(font, shown, this.x + (this.width - font.width(shown)) / 2, this.y + 4,
             this.master ? ACCENT : TEXT_MAIN, false);
         String sub = font.plainSubstrByWidth(this.label, this.width - 6);
         gui.drawString(font, sub, this.x + (this.width - font.width(sub)) / 2, this.y + 15, TEXT_DIM, false);
 
-        // 播放中在右上角点一颗绿灯
         if (this.playing)
             gui.fill(this.x + this.width - 7, this.y + 4, this.x + this.width - 4, this.y + 7, PLAYING);
 
@@ -165,11 +154,9 @@ public class MixerChannelStrip {
 
         renderMeter(gui, this.x + 7, top, bottom, this.meterLevel);
 
-        // 推子槽
         gui.fill(cx - 2, top - 2, cx + 2, bottom + 2, TRACK_BG);
         gui.fill(cx - 1, top - 1, cx + 1, bottom + 1, 0xFF262A32);
 
-        // 刻度：0 dB 在顶部，向下为负值（1.0 / 0.5 / 0.25 / 0.125 / 0.0625 → 0/-6/-12/-18/-24 dB）
         int travel = travel();
         for (int i = 0; i <= 10; i++) {
             int tickY = bottom - CAP_HEIGHT / 2 - travel * i / 10;
@@ -178,7 +165,6 @@ public class MixerChannelStrip {
             gui.fill(cx - (major ? 9 : 7), tickY, cx - 4, tickY + 1, TICK_COLOR);
         }
 
-        // 推子帽
         int capWidth = Math.min(this.width - 12, 26);
         int capX = cx - capWidth / 2;
         int capY = bottom - CAP_HEIGHT - (int) Math.round(travel * this.value);
@@ -187,23 +173,19 @@ public class MixerChannelStrip {
         gui.fill(capX, capY + CAP_HEIGHT / 2 - 1, capX + capWidth, capY + CAP_HEIGHT / 2 + 1,
             this.master ? ACCENT : 0xFF3A3F4A);
 
-        // dB 读数：0 dB 为最大，向下为负值
         String db = dbText(this.value);
         gui.drawString(font, db, this.x + (this.width - font.width(db)) / 2, this.y + this.height - 11,
             this.master ? ACCENT : TEXT_MAIN, false);
     }
 
-    /** 推子行程对应的最小增益（dB）。顶部 0 dB，底部 -40 dB。 */
     private static final double MIN_DB = -40.0;
 
-    /** 推子位置 0~1 → 线性增益。 */
     public static float faderToVolume(double value) {
         double clamped = Math.max(0.0, Math.min(1.0, value));
         double db = MIN_DB * (1.0 - clamped);
         return (float) Math.pow(10.0, db / 20.0);
     }
 
-    /** 线性增益 → 推子位置（用于把已保存的音量还原到推子行程）。 */
     public static double volumeToFader(float volume) {
         if (volume <= 0.0001F)
             return 0.0;
@@ -211,7 +193,6 @@ public class MixerChannelStrip {
         return Math.max(0.0, Math.min(1.0, (db - MIN_DB) / -MIN_DB));
     }
 
-    /** 线性增益 → 调音台 dB 读数（0 dB 为满值，向下为负）。 */
     private static String dbText(double value) {
         if (value <= 0.002)
             return "-∞ dB";
@@ -219,12 +200,10 @@ public class MixerChannelStrip {
         return String.format(java.util.Locale.ROOT, "%.1f dB", Math.min(0.0, db));
     }
 
-    /** 当前电平表读数（0~100）。 */
     public int meterPercent() {
         return Math.max(0, Math.min(100, Math.round(this.meterLevel * 100.0F)));
     }
 
-    /** 竖向电平灯：底部为绿，中段黄，顶部红，按实时电平点亮。 */
     private void renderMeter(GuiGraphics gui, int meterX, int top, int bottom, float level) {
         int zone = bottom - top;
         if (zone < 20)

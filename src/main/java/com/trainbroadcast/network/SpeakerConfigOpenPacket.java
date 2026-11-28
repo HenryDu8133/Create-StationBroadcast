@@ -15,14 +15,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * Server -> client: hands the speaker's current configuration to the player who
- * right-clicked it so the configuration screen can open with the existing
- * values filled in.
- *
- * <p>{@code stations} are the bound station names, which double as the
- * "channels" the speaker listens to.
- */
 public record SpeakerConfigOpenPacket(BlockPos pos, String customName, List<String> stations, float volume)
         implements CustomPacketPayload {
 

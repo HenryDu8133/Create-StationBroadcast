@@ -21,11 +21,6 @@ import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * Client -> server: writes the edited speaker configuration back. This is the
- * only thing the speaker GUI does - binding station names (channels) and
- * setting this speaker's volume multiplier.
- */
 public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> stations, float volume)
         implements CustomPacketPayload {
 
@@ -35,7 +30,6 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
     private static final StreamCodec<ByteBuf, List<String>> STATIONS =
         ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
 
-    /** Edits are only accepted while the player is still near the speaker. */
     private static final double MAX_DISTANCE_SQR = 64.0 * 64.0;
     private static final int MAX_STATIONS = 32;
     private static final int MAX_NAME_LENGTH = 128;

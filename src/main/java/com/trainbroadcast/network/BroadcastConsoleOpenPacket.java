@@ -15,9 +15,6 @@ import net.minecraft.resources.ResourceLocation;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 服务端 -> 客户端：打开广播控制台并下发该站点的监控数据。
- */
 public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, String chineseName,
                                          List<String> coveredStations, List<String> lines,
                                          List<String> presets, List<String> beepTokens,
@@ -32,7 +29,6 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
     private static final int MAX_AUTO_PLAY_ENTRIES = 128;
     private static final int MAX_AUTO_PLAY_REGIONS = 64;
 
-    /** 自动播放列表中的一条音频及其目标区域、提示音。 */
     public record AutoPlayEntry(String token, String promptToken, List<String> regions, boolean enabled) {
         public AutoPlayEntry {
             token = token == null ? "" : token;

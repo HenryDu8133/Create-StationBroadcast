@@ -21,12 +21,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：停止该站点当前的所有广播。
- *
- * <p>控制台的操作者可能不在音箱覆盖范围内，因此必须由服务端统一清理音箱状态，
- * 并通知所有正在收听的客户端立即停止播放。
- */
 public record BroadcastConsoleStopPacket(BlockPos consolePos) implements CustomPacketPayload {
 
     public static final Type<BroadcastConsoleStopPacket> TYPE =

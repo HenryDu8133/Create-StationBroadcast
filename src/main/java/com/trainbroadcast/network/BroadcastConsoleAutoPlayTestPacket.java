@@ -19,9 +19,6 @@ import net.minecraft.server.level.ServerPlayer;
 
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/**
- * 客户端 -> 服务端：立即试播自动播放列表中的某一条（使用最低优先级，目标区域忙碌时跳过）。
- */
 public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String token, String promptToken,
                                                  List<String> regions)
         implements CustomPacketPayload {
@@ -80,6 +77,8 @@ public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String tok
             if (!BroadcastHostPacketSupport.canUseHost(player, packet.consolePos()))
                 return;
             if (!(player.level().getBlockEntity(packet.consolePos()) instanceof BroadcastConsoleBlockEntity console))
+                return;
+            if (BroadcastHostPacketSupport.isThrottled(player, "autoplay_test", 500L))
                 return;
             String stationId = console.getStationId() == null ? "" : console.getStationId().trim();
             if (stationId.isEmpty())

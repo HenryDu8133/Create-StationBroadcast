@@ -13,7 +13,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** Requests a server-side fetch of a trusted audio-index URL. */
 public record BroadcastHostAudioIndexRequestPacket(BlockPos hostPos, String sourceUrl)
         implements CustomPacketPayload {
 
@@ -45,6 +44,11 @@ public record BroadcastHostAudioIndexRequestPacket(BlockPos hostPos, String sour
             if (!player.hasPermissions(2)) {
                 send(player, packet.hostPos(), new RemoteAudioIndexManager.RefreshResult(
                     false, false, packet.sourceUrl(), "", java.util.Map.of(), "只有管理员可以设置远程音频地址"));
+                return;
+            }
+            if (BroadcastHostPacketSupport.isThrottled(player, "audio_index", 3000L)) {
+                send(player, packet.hostPos(), new RemoteAudioIndexManager.RefreshResult(
+                    false, false, packet.sourceUrl(), "", java.util.Map.of(), "刷新过于频繁，请稍后再试"));
                 return;
             }
 

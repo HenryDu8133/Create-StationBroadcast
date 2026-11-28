@@ -29,49 +29,33 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
-/**
- * 广播主机：正面显示屏 + 凸起指示灯 + 双列 LED 电平柱。
- *
- * <p>模型正面并不在方块中心：朝北/朝西时面板在 0.5/16 处，朝南/朝东时
- * 模型旋转 180° 后落在 15.5/16 处，所以所有面板坐标必须按朝向分别取。
- *
- * <p>发光效果用 {@code entityTranslucentEmissive} 在每颗灯珠外围叠一圈
- * 半透明同色光晕（核心用不透明色块），看起来有“亮起来”的感觉。
- */
 @OnlyIn(Dist.CLIENT)
 public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<BroadcastHostBlockEntity> {
 
     private static final ResourceLocation PANEL_TEXTURE =
         ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "textures/block/panel_white.png");
 
-    /** 正面向外的表面坐标（0~1 的方块局部坐标）。 */
     private static final float FRONT_MIN = 0.5F / 16.0F;
     private static final float FRONT_MAX = 15.5F / 16.0F;
 
-    /** 正面显示屏（深色底）范围。 */
     private static final float PANEL_U0 = 2.2F / 16.0F;
     private static final float PANEL_U1 = 10.4F / 16.0F;
     private static final float PANEL_Y0 = 1.1F / 16.0F;
     private static final float PANEL_Y1 = 5.0F / 16.0F;
 
-    /** 屏幕文字：字号是原来的一半，可放 4 行。 */
     private static final float TEXT_U0 = 2.45F / 16.0F;
     private static final float TEXT_U1 = 10.15F / 16.0F;
     private static final float TEXT_Y = 4.75F / 16.0F;
     private static final float TEXT_SCALE = 1.0F / 192.0F;
     private static final float TEXT_LINE_PITCH = 9.0F;
-    /** 屏幕文字最大宽度（像素）：由面板宽度换算，超长自动换行/省略。 */
     private static final int TEXT_MAX_PX = Math.round((TEXT_U1 - TEXT_U0) * 192.0F) - 2;
-    /** 屏幕最多显示 5 行，正好落在深色面板内。 */
     private static final int TEXT_MAX_LINES = 5;
 
-    /** 凸起指示灯（屏幕左上角）。 */
     private static final float LAMP_U0 = 1.3F / 16.0F;
     private static final float LAMP_U1 = 1.95F / 16.0F;
     private static final float LAMP_Y0 = 4.9F / 16.0F;
     private static final float LAMP_Y1 = 5.55F / 16.0F;
 
-    /** 右侧双列 LED 电平柱（细条）。 */
     private static final int SEGMENTS = 12;
     private static final float SEG_HEIGHT = 0.11F / 16.0F;
     private static final float SEG_PITCH = 0.17F / 16.0F;
@@ -81,7 +65,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         {12.55F / 16.0F, 13.15F / 16.0F}
     };
 
-    /** 未点亮的灯格：压得很暗，才能衬出亮着的部分在发光。 */
     private static final int[] OFF_COLOR = {0x14, 0x18, 0x1E, 255};
 
     private static final int TEXT_MAIN = 0xFFE7B0;
@@ -90,10 +73,8 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     private static final int TEXT_TIME = 0x9FD8FF;
     private static final int TEXT_DIM = 0x9AA6B2;
 
-    /** 电平表滞后秒数：抵消声音引擎提前读取缓冲区造成的“抢拍”。 */
     private static final float METER_LAG_SECONDS = 0.20F;
 
-    /** 渲染线程上的电平缓冲，按主机分别保存，不同主机的电平柱才不会同步跳动。 */
     private final java.util.Map<BroadcastHostBlockEntity, Float> meterLevels =
         new java.util.WeakHashMap<>();
 
@@ -106,8 +87,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         var state = be.getBlockState();
         if (!state.hasProperty(BroadcastHostBlock.FACING))
             return;
-        // 只跟随本机实际出声、且属于本站的播报：
-        // 服务端 ACTIVE 在发包时就亮，比声音早；全局播放状态也会让别站主机一起亮。
         boolean lit = ownsCurrentBroadcast(be) && AnnouncementSequencer.isAudible();
 
         float master = Math.max(0.0F, Math.min(2.0F, be.getMasterVolume()));
@@ -124,19 +103,14 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         float level = meter;
         Direction facing = state.getValue(BroadcastHostBlock.FACING);
 
-        // 注意：同一个 BufferSource 上切换 RenderType 会结束上一批，
-        // 所以实体层全部画完后再取发光层，否则会抛 "Not building!"。
         VertexConsumer vc = buffer.getBuffer(RenderType.entitySolid(PANEL_TEXTURE));
         Matrix4f pose = poseStack.last().pose();
 
-        // 正面深色显示屏
         faceQuad(vc, pose, facing, PANEL_U0, PANEL_U1, PANEL_Y0, PANEL_Y1, 0.0010F,
             new int[]{0x08, 0x0A, 0x0E, 255});
-        // 屏内顶部高光，让屏幕有“亮着”的感觉
         faceQuad(vc, pose, facing, PANEL_U0, PANEL_U1, PANEL_Y1 - 0.06F / 16.0F, PANEL_Y1,
             0.0016F, new int[]{0x1B, 0x26, 0x30, 255});
 
-        // 凸起指示灯：深色底座 + 发光灯芯 + 光晕
         int[] lampColor = lit
             ? new int[]{0x46, 0xF0, 0x76}
             : new int[]{0x55, 0x22, 0x22};
@@ -145,7 +119,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         frontBox(vc, pose, facing, LAMP_U0 + 0.12F / 16.0F, LAMP_U1 - 0.12F / 16.0F,
             LAMP_Y0 + 0.12F / 16.0F, LAMP_Y1 - 0.12F / 16.0F, 0.0090F, 0.0190F, lampColor);
 
-        // 右侧双列 LED 电平柱
         int litSeg = litSegments(level);
         for (float[] column : COLUMNS) {
             for (int i = 0; i < SEGMENTS; i++) {
@@ -158,7 +131,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         drawPanelText(be, poseStack, buffer, facing, lit);
     }
 
-    /** 这台主机是否管理当前正在播放的站点（避免不同范围的主机一起亮）。 */
     private static boolean ownsCurrentBroadcast(BroadcastHostBlockEntity be) {
         String scope = AnnouncementSequencer.getCurrentStation();
         if (scope.isBlank())
@@ -171,7 +143,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         return !name.isEmpty() && scope.equalsIgnoreCase(name);
     }
 
-    /** 屏幕文字：站点名 / 状态 / 时间 / 正在播放的内容。 */
     private static void drawPanelText(BroadcastHostBlockEntity be, PoseStack poseStack,
                                       MultiBufferSource buffer, Direction facing, boolean lit) {
         Minecraft mc = Minecraft.getInstance();
@@ -197,7 +168,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         colors.add(lit ? TEXT_LIVE : TEXT_IDLE);
         lines.add(timeText(be));
         colors.add(TEXT_TIME);
-        // 正在播放的标题放在剩余行里，太长自动换行，最多补满 5 行
         for (String line : TextWrap.wrap(font, "> " + content,
                 TEXT_MAX_PX, TEXT_MAX_LINES - lines.size())) {
             lines.add(line);
@@ -230,12 +200,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         poseStack.popPose();
     }
 
-    /**
-     * 主机面板时钟 HH:mm:ss（世界起点为 06:00）。
-     *
-     * <p>用 {@code gameTime} 而不是 {@code dayTime}：后者在服务器关闭昼夜循环时
-     * 会完全停住，导致秒数不走；gameTime 每 tick 都推进，换算成 20 tick/秒即可真正读秒。
-     */
     private static String timeText(BroadcastHostBlockEntity be) {
         var level = be.getLevel();
         if (level == null)
@@ -251,13 +215,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         return Math.max(0, Math.min(SEGMENTS, Math.round(level * SEGMENTS)));
     }
 
-    /**
-     * 在方块正面上绘制一个矩形。
-     *
-     * @param u0/u1  沿正面的横向范围（0~1，左到右）
-     * @param y0/y1  垂直范围（0~1，方块底部到顶部）
-     * @param offset 从正面表面再向外偏移的距离（越大越靠外，用来分层）
-     */
     private static void faceQuad(VertexConsumer vc, Matrix4f pose, Direction facing,
                                  float u0, float u1, float y0, float y1, float offset, int[] c) {
         faceQuad(vc, pose, facing, u0, u1, y0, y1, offset, c, c.length > 3 ? c[3] : 255);
@@ -318,7 +275,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         }
     }
 
-    /** 正面凸起的小方块（指示灯用）：外侧正面 + 四个侧面。 */
     private static void frontBox(VertexConsumer vc, Matrix4f pose, Direction facing,
                                  float u0, float u1, float y0, float y1,
                                  float dIn, float dOut, int[] c) {
@@ -331,11 +287,11 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         float[] a1y0o = frontPoint(facing, u1, y0, dOut);
         float[] a1y1o = frontPoint(facing, u1, y1, dOut);
 
-        panelQuad(vc, pose, a0y0o, a0y1o, a1y1o, a1y0o, c);   // 正面
-        panelQuad(vc, pose, a0y1i, a1y1i, a1y1o, a0y1o, c);   // 顶面
-        panelQuad(vc, pose, a0y0o, a1y0o, a1y0i, a0y0i, c);   // 底面
-        panelQuad(vc, pose, a0y0i, a0y1i, a0y1o, a0y0o, c);   // 左侧
-        panelQuad(vc, pose, a1y0o, a1y1o, a1y1i, a1y0i, c);   // 右侧
+        panelQuad(vc, pose, a0y0o, a0y1o, a1y1o, a1y0o, c);
+        panelQuad(vc, pose, a0y1i, a1y1i, a1y1o, a0y1o, c);
+        panelQuad(vc, pose, a0y0o, a1y0o, a1y0i, a0y0i, c);
+        panelQuad(vc, pose, a0y0i, a0y1i, a0y1o, a0y0o, c);
+        panelQuad(vc, pose, a1y0o, a1y1o, a1y1i, a1y0i, c);
     }
 
     private static float[] frontPoint(Direction facing, float a, float y, float depth) {
@@ -370,7 +326,6 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
             .setNormal(0.0F, 0.0F, -1.0F);
     }
 
-    /** 正面电平柱配色：高亮度荧光色，本身就像发光的 LED。 */
     private static int[] segmentColor(int index) {
         if (index >= SEGMENTS - 2)
             return new int[]{0xFF, 0x6B, 0x5E};
