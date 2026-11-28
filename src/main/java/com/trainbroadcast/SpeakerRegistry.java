@@ -30,6 +30,11 @@ public final class SpeakerRegistry {
     private static final Set<SpeakerBlockEntity> PLAYING =
         java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /** 同一个游戏刻内复用同一份“正在播放”列表，避免每位玩家各扫一遍。 */
+    private static ServerLevel playingLevel;
+    private static long playingTick = Long.MIN_VALUE;
+    private static List<SpeakerBlockEntity> playingSnapshot = List.of();
+
     public static void register(SpeakerBlockEntity be) {
         ALL.add(be);
         index(be);
@@ -55,12 +60,18 @@ public final class SpeakerRegistry {
     public static List<SpeakerBlockEntity> getPlaying(ServerLevel level) {
         if (level == null)
             return List.of();
+        long now = level.getGameTime();
+        if (level == playingLevel && now == playingTick)
+            return playingSnapshot;
         List<SpeakerBlockEntity> result = new ArrayList<>();
         for (SpeakerBlockEntity be : PLAYING) {
             if (!be.isRemoved() && be.getLevel() == level && be.isPlayingAudio())
                 result.add(be);
         }
-        return result;
+        playingLevel = level;
+        playingTick = now;
+        playingSnapshot = result.isEmpty() ? List.of() : List.copyOf(result);
+        return playingSnapshot;
     }
 
     /** 本服务器所有维度中正在播放的音箱。 */
@@ -197,6 +208,9 @@ public final class SpeakerRegistry {
         ALL.clear();
         PLAYING.clear();
         BY_STATION.clear();
+        playingLevel = null;
+        playingTick = Long.MIN_VALUE;
+        playingSnapshot = List.of();
     }
 
     private SpeakerRegistry() {

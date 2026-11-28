@@ -21,6 +21,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -91,8 +92,13 @@ public class SpeakerEvents {
         if (player.tickCount % 5 != 0)
             return;
 
-        Map<Long, Listening> tracked =
-            PLAYER_SESSIONS.computeIfAbsent(player.getUUID(), key -> new HashMap<>());
+        Map<Long, Listening> tracked = PLAYER_SESSIONS.get(player.getUUID());
+        List<SpeakerBlockEntity> playing = SpeakerRegistry.getPlaying(player.serverLevel());
+        // 没有任何音箱在播、该玩家也没有收听记录：直接返回，避免每 5 tick 白跑一遍
+        if (playing.isEmpty() && (tracked == null || tracked.isEmpty()))
+            return;
+        if (tracked == null)
+            tracked = PLAYER_SESSIONS.computeIfAbsent(player.getUUID(), key -> new HashMap<>());
 
         // 每场播报只挑一只音箱：默认最近，当前跟着的那只享受 3 格迟滞
         Map<Long, SpeakerBlockEntity> chosen = new HashMap<>();
@@ -100,7 +106,7 @@ public class SpeakerEvents {
         double px = player.getX();
         double py = player.getY();
         double pz = player.getZ();
-        for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(player.serverLevel())) {
+        for (SpeakerBlockEntity speaker : playing) {
             if (speaker.isMuted())
                 continue;
             if (speaker.hearingFactor(px, py, pz) <= 0.0F)

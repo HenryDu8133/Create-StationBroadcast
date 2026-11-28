@@ -604,13 +604,12 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 baseVolume * speaker.getVolume(), priority);
         }
 
-        long now = server.getTickCount();
         ActiveBroadcast broadcast = new ActiveBroadcast(
             session, tokens, audioSources,
             baseVolume,
             TrainBroadcastConfig.PITCH.get().floatValue(),
-            speakers, now,
-            maxTicks);
+            speakers, startMs,
+            maxTicks * 50L);
         broadcasts.put(broadcast.session, broadcast);
     }
 
@@ -633,7 +632,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
     /** Drops expired broadcasts so the speakers stop reporting as active. */
     private void tickBroadcasts(MinecraftServer server) {
         if (broadcasts.isEmpty()) return;
-        long now = server.getTickCount();
+        // 用真实时间而不是游戏刻：服务器 TPS 掉下来时，播报时长不会跟着被拉长
+        long now = System.currentTimeMillis();
         Iterator<Map.Entry<Long, ActiveBroadcast>> it = broadcasts.entrySet().iterator();
         while (it.hasNext()) {
             ActiveBroadcast broadcast = it.next().getValue();
@@ -657,23 +657,23 @@ public class AnnouncementDetector implements RailwayBackendListener {
         final float pitch;
         /** Speakers relaying this announcement; empty means the global fallback. */
         final List<SpeakerBlockEntity> speakers;
-        final long startTick;
-        final long maxTicks;
+        final long startMs;
+        final long maxMs;
 
         ActiveBroadcast(long session, List<String> tokens, Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch,
-                        List<SpeakerBlockEntity> speakers, long startTick, long maxTicks) {
+                        List<SpeakerBlockEntity> speakers, long startMs, long maxMs) {
             this.session = session;
             this.tokens = tokens;
             this.audioSources = audioSources;
             this.volume = volume;
             this.pitch = pitch;
             this.speakers = speakers;
-            this.startTick = startTick;
-            this.maxTicks = maxTicks;
+            this.startMs = startMs;
+            this.maxMs = maxMs;
         }
 
         boolean expired(long now) {
-            return now - this.startTick > this.maxTicks;
+            return now - this.startMs > this.maxMs;
         }
     }
 

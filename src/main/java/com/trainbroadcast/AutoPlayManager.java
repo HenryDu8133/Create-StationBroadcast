@@ -35,13 +35,16 @@ public final class AutoPlayManager {
     private static final class StationPlayback {
         Phase phase = Phase.IDLE;
         int nextIndex;
-        int idleTicks;
+        /** 已空闲的真实时长（毫秒），不受服务器 TPS 影响。 */
+        long idleMs;
         boolean interrupted;
         long session = -1;
     }
 
     private static final Map<String, StationPlayback> STATES = new HashMap<>();
     private static int tickCounter;
+    /** 上一次检查的真实时刻，用于按墙钟累计空闲时间。 */
+    private static long lastCheckMs;
 
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
@@ -50,6 +53,10 @@ public final class AutoPlayManager {
         if (++tickCounter < CHECK_INTERVAL_TICKS)
             return;
         tickCounter = 0;
+
+        long nowMs = System.currentTimeMillis();
+        long elapsedMs = lastCheckMs <= 0L ? 0L : Math.min(5_000L, nowMs - lastCheckMs);
+        lastCheckMs = nowMs;
 
         Set<String> stations = new LinkedHashSet<>();
         for (BroadcastConsoleBlockEntity console : BroadcastConsoleRegistry.allLoaded(server)) {
@@ -72,18 +79,17 @@ public final class AutoPlayManager {
             if (entries.isEmpty())
                 continue;
             StationPlayback state = STATES.computeIfAbsent(stationId, key -> new StationPlayback());
-            tickStation(server, stationId, profile, entries, state);
+            tickStation(server, stationId, profile, entries, state, elapsedMs);
         }
     }
 
     private static void tickStation(MinecraftServer server, String stationId,
                                     BroadcastHostProfileManager.HostProfile profile,
                                     List<BroadcastHostProfileManager.AutoPlayEntry> entries,
-                                    StationPlayback state) {
+                                    StationPlayback state, long elapsedMs) {
         if (state.nextIndex < 0 || state.nextIndex >= entries.size())
             state.nextIndex = 0;
-        int intervalTicks = BroadcastHostProfileManager.clampAutoPlayInterval(profile.autoPlayIntervalSeconds)
-            * CHECK_INTERVAL_TICKS;
+        long intervalMs = BroadcastHostProfileManager.clampAutoPlayInterval(profile.autoPlayIntervalSeconds) * 1000L;
 
         if (state.phase == Phase.PLAYING) {
             HostProfileEntry entry = entryAt(entries, state.nextIndex);
@@ -117,17 +123,17 @@ public final class AutoPlayManager {
         HostProfileEntry entry = entryAt(entries, state.nextIndex);
         List<SpeakerBlockEntity> speakers = speakersFor(entry.regions());
         if (speakers.isEmpty()) {
-            state.idleTicks = 0;
+            state.idleMs = 0;
             return;
         }
         for (SpeakerBlockEntity speaker : speakers) {
             if (speaker.isPlayingAudio()) {
-                state.idleTicks = 0;
+                state.idleMs = 0;
                 return;
             }
         }
-        state.idleTicks += CHECK_INTERVAL_TICKS;
-        if (state.idleTicks < intervalTicks)
+        state.idleMs += elapsedMs;
+        if (state.idleMs < intervalMs)
             return;
 
         List<String> tokens = new ArrayList<>(2);
@@ -136,7 +142,7 @@ public final class AutoPlayManager {
         tokens.add(entry.token());
         ConsoleAnnouncementDispatcher.DispatchResult result = ConsoleAnnouncementDispatcher.autoPlay(
             server, entry.regions(), tokens, "空闲播放 · " + entry.token());
-        state.idleTicks = 0;
+        state.idleMs = 0;
         if (result.speakers() > 0) {
             state.phase = Phase.PLAYING;
             state.session = result.session();
@@ -150,7 +156,7 @@ public final class AutoPlayManager {
     private static void resetToIdle(StationPlayback state, boolean interrupted) {
         state.phase = Phase.IDLE;
         state.session = -1;
-        state.idleTicks = 0;
+        state.idleMs = 0;
         state.interrupted = interrupted;
     }
 
@@ -201,6 +207,7 @@ public final class AutoPlayManager {
     public static void clear() {
         STATES.clear();
         tickCounter = 0;
+        lastCheckMs = 0L;
     }
 
     /** 只取调度需要的字段，避免整份配置在每 tick 中被反复引用。 */
