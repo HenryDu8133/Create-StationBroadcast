@@ -103,11 +103,16 @@ public final class ConsoleAnnouncementDispatcher {
 
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
         List<String> regions = new ArrayList<>(stations);
-        if (includeHall && !regions.contains(StationDirectory.HALL_REGION))
+        if (includeHall && regions.stream().noneMatch(StationDirectory::isHallRegion))
             regions.add(StationDirectory.HALL_REGION);
         // 未点名大厅时，同时绑定站点与大厅的音箱也不参与（大厅只播进近提示）
-        boolean hallRequested = regions.contains(StationDirectory.HALL_REGION);
+        boolean hallRequested = regions.stream().anyMatch(StationDirectory::isHallRegion);
         for (String station : regions) {
+            if (StationDirectory.isHallRegion(station)) {
+                // 大厅已按主机编号分区：用本次覆盖的站点换算出对应的大厅音箱
+                addHallSpeakers(speakers, stations);
+                continue;
+            }
             for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(station)) {
                 if (!hallRequested && speaker.isHallSpeaker())
                     continue;
@@ -185,12 +190,28 @@ public final class ConsoleAnnouncementDispatcher {
     private static List<SpeakerBlockEntity> resolveSpeakers(List<String> stations) {
         List<SpeakerBlockEntity> speakers = new ArrayList<>();
         for (String station : stations) {
+            if (StationDirectory.isHallRegion(station)) {
+                addHallSpeakers(speakers, stations);
+                continue;
+            }
             for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(station)) {
                 if (!speakers.contains(speaker))
                     speakers.add(speaker);
             }
         }
         return speakers;
+    }
+
+    /** 把覆盖站点对应的大厅音箱加入结果（大厅按主机编号分区）。 */
+    private static void addHallSpeakers(List<SpeakerBlockEntity> out, List<String> coverage) {
+        for (String station : coverage) {
+            if (StationDirectory.isHallRegion(station))
+                continue;
+            for (SpeakerBlockEntity hall : SpeakerRegistry.getHallSpeakersFor(station)) {
+                if (!out.contains(hall))
+                    out.add(hall);
+            }
+        }
     }
 
     private static DispatchResult dispatch(ServerPlayer operator, List<String> stations, List<String> tokens,

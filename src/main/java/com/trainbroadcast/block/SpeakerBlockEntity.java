@@ -118,9 +118,12 @@ public class SpeakerBlockEntity extends BlockEntity {
         return false;
     }
 
-    /** 是否绑定到「大厅」区域（大厅只播放进近提示）。 */
+    /** 是否绑定到「大厅」区域（含分区大厅 大厅@CK-01；大厅只播放进近提示）。 */
     public boolean isHallSpeaker() {
-        return isBoundTo(com.trainbroadcast.StationDirectory.HALL_REGION);
+        for (String station : boundStations)
+            if (com.trainbroadcast.StationDirectory.isHallRegion(station))
+                return true;
+        return false;
     }
 
     // --- 听觉范围 ---

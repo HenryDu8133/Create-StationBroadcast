@@ -620,7 +620,8 @@ public class BroadcastHostScreen extends Screen {
                     .map(BroadcastHostOpenPacket.SpeakerEntry::pos)
                     .toList();
                 MixerChannelStrip strip = new MixerChannelStrip(stripX, this.mixerStripY,
-                    this.mixerStripW, this.mixerStripH, zone, "ZONE " + (index + 1), false);
+                    this.mixerStripW, this.mixerStripH, StationDirectory.regionDisplayName(zone),
+                    "ZONE " + (index + 1), false);
                 strip.setGroup(targets);
                 float sum = 0.0F;
                 boolean playing = false;
@@ -1221,7 +1222,7 @@ public class BroadcastHostScreen extends Screen {
         for (String stationName : stations) {
             TopologyNode stationNode = new TopologyNode();
             stationNode.id = "station_" + stationName;
-            stationNode.name = stationName;
+            stationNode.name = StationDirectory.regionDisplayName(stationName);
             stationNode.icon = null;
 
             for (BroadcastHostOpenPacket.SpeakerEntry speaker : this.speakers) {
@@ -1562,7 +1563,8 @@ public class BroadcastHostScreen extends Screen {
         if (isP1) {
             this.p1StationPage = clampPage(this.p1StationPage, stations.size(), PAGE_SIZE);
             applyTextPage(this.p1StationBtns, stations, this.p1StationPage, PAGE_SIZE,
-                station -> Component.literal((station.equals(this.selectedStationPage1) ? ">> " : "   ") + station));
+                station -> Component.literal((station.equals(this.selectedStationPage1) ? ">> " : "   ")
+                    + StationDirectory.regionDisplayName(station)));
             setPager(this.p1StationPrev, this.p1StationNext, this.p1StationPage, stations.size(), PAGE_SIZE);
 
             List<BroadcastHostOpenPacket.SpeakerEntry> bound = this.speakers.stream()
@@ -1583,7 +1585,8 @@ public class BroadcastHostScreen extends Screen {
         if (isP2) {
             this.p2StationPage = clampPage(this.p2StationPage, stations.size(), PAGE_SIZE);
             applyTextPage(this.p2StationBtns, stations, this.p2StationPage, PAGE_SIZE,
-                station -> Component.literal((this.selectedStationsPage2.contains(station) ? "[x] " : "[ ] ") + station));
+                station -> Component.literal((this.selectedStationsPage2.contains(station) ? "[x] " : "[ ] ")
+                    + StationDirectory.regionDisplayName(station)));
             setPager(this.p2StationPrev, this.p2StationNext, this.p2StationPage, stations.size(), PAGE_SIZE);
 
             this.audioUrlBox.visible = true;
@@ -1662,8 +1665,8 @@ public class BroadcastHostScreen extends Screen {
             return List.of();
         String lowerFilter = filter.toLowerCase(java.util.Locale.ROOT);
         List<String> stations = new ArrayList<>();
-        // 大厅是独立播放区域，与列车站一起参与选区和音箱绑定
-        stations.add(StationDirectory.HALL_REGION);
+        // 大厅是独立播放区域，按主机编号分区后与列车站一起参与选区和音箱绑定
+        stations.add(StationDirectory.hallRegionFor(filter));
         this.allCreateStations.stream()
             .filter(station -> station.toLowerCase(java.util.Locale.ROOT).contains(lowerFilter))
             .filter(station -> !StationDirectory.HALL_REGION.equals(station))
@@ -1865,7 +1868,9 @@ public class BroadcastHostScreen extends Screen {
         if (this.selectedStationsPage2.isEmpty())
             return "未选择";
         if (this.selectedStationsPage2.size() <= 3)
-            return String.join(", ", this.selectedStationsPage2);
+            return this.selectedStationsPage2.stream()
+                .map(StationDirectory::regionDisplayName)
+                .collect(java.util.stream.Collectors.joining(", "));
         return this.selectedStationsPage2.size() + " 个站点";
     }
 

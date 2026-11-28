@@ -82,6 +82,17 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
             return;
         }
 
+        // 大厅按主机编号分区落库：客户端没带编号时补上本主机的编号
+        BroadcastHostBlockEntity hostBe = operator.level().getBlockEntity(packet.hostPos())
+            instanceof BroadcastHostBlockEntity be ? be : null;
+        if (com.trainbroadcast.StationDirectory.isHallRegion(station)) {
+            String hostId = com.trainbroadcast.StationDirectory.hallStationId(station);
+            if (hostId.isEmpty())
+                station = com.trainbroadcast.StationDirectory.hallRegionFor(
+                    hostBe == null ? "" : hostBe.getStationId());
+        }
+        final String binding = station;
+
         int changed = 0;
         Set<String> seen = new HashSet<>();
         for (BroadcastHostPlayPacket.SpeakerTarget target : packet.targets()) {
@@ -93,23 +104,22 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
                 continue;
 
             List<String> stations = new ArrayList<>(speaker.getBoundStations());
-            boolean had = stations.stream().anyMatch(s -> s.equalsIgnoreCase(station));
+            boolean had = stations.stream().anyMatch(s -> s.equalsIgnoreCase(binding));
             if (packet.remove()) {
                 if (had) {
-                    stations.removeIf(s -> s.equalsIgnoreCase(station));
+                    stations.removeIf(s -> s.equalsIgnoreCase(binding));
                     speaker.setBoundStations(stations);
                     changed++;
                 }
             } else if (!had) {
-                stations.add(station);
+                stations.add(binding);
                 speaker.setBoundStations(stations);
                 changed++;
             }
         }
 
         String action = packet.remove() ? "解绑" : "绑定";
-        if (operator.level().getBlockEntity(packet.hostPos()) instanceof BroadcastHostBlockEntity hostBe
-                && !hostBe.getStationId().isBlank()) {
+        if (hostBe != null && !hostBe.getStationId().isBlank()) {
             BroadcastHostProfileManager.HostProfile profile =
                 BroadcastHostProfileManager.INSTANCE.getProfile(hostBe.getStationId());
             BroadcastHostProfileManager.INSTANCE.saveSnapshot(
@@ -118,6 +128,7 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
                 hostBe.getSelectedStations(), hostBe.getSelectedPresetToken());
         }
         UiToastPacket.show(operator,
-            action + "完成：已处理 " + changed + " 个音箱，目标站点 " + station, false);
+            action + "完成：已处理 " + changed + " 个音箱，目标站点 "
+                + com.trainbroadcast.StationDirectory.regionDisplayName(binding), false);
     }
 }

@@ -484,9 +484,9 @@ public class AnnouncementDetector implements RailwayBackendListener {
 
         long startMs = System.currentTimeMillis();
         List<SpeakerBlockEntity> speakers = new ArrayList<>(SpeakerRegistry.getSpeakersFor(stationName));
-        // 大厅区域只参与进近（进站预告）播报
+        // 大厅区域只参与进近（进站预告）播报；大厅按主机编号分区，只取本站在用的大厅音箱
         if (type == AnnouncementType.APPROACHING) {
-            for (SpeakerBlockEntity hall : SpeakerRegistry.getSpeakersFor(StationDirectory.HALL_REGION)) {
+            for (SpeakerBlockEntity hall : SpeakerRegistry.getHallSpeakersFor(stationName)) {
                 if (!speakers.contains(hall))
                     speakers.add(hall);
             }

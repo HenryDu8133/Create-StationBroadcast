@@ -40,6 +40,8 @@ public final class StationDirectory {
 
     /** 虚拟播放区域：绑定到该区域的音箱视为大厅音箱。 */
     public static final String HALL_REGION = "大厅";
+    /** 分区大厅的键分隔符：{@code 大厅@CK-01} 表示只属于编号 CK-01 的大厅。 */
+    private static final char HALL_SEPARATOR = '@';
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Pattern STATION_CODE =
@@ -52,6 +54,40 @@ public final class StationDirectory {
     private static List<String> lineDisplayNames = List.of();
     private static long lastCheck;
     private static long lastStamp = -1L;
+
+    /**
+     * 按主机编号分区的大厅区域键，例如 {@code 大厅@CK-01}。
+     *
+     * <p>编号为空时退回全局「大厅」，用于没有编号的历史主机。
+     */
+    public static String hallRegionFor(String stationId) {
+        String id = stationId == null ? "" : stationId.trim();
+        return id.isEmpty() ? HALL_REGION : HALL_REGION + HALL_SEPARATOR + id;
+    }
+
+    /** 是否是「大厅」区域（含分区大厅 {@code 大厅@CK-01}）。 */
+    public static boolean isHallRegion(String region) {
+        if (region == null)
+            return false;
+        String trimmed = region.trim();
+        return trimmed.equals(HALL_REGION)
+            || trimmed.startsWith(HALL_REGION + HALL_SEPARATOR);
+    }
+
+    /** 分区大厅键里绑定的主机编号；全局「大厅」返回空串。 */
+    public static String hallStationId(String region) {
+        if (region == null)
+            return "";
+        String trimmed = region.trim();
+        if (!trimmed.startsWith(HALL_REGION + HALL_SEPARATOR))
+            return "";
+        return trimmed.substring(HALL_REGION.length() + 1).trim();
+    }
+
+    /** 界面显示名：分区大厅统一显示为「大厅」，避免编号挤占按钮宽度。 */
+    public static String regionDisplayName(String region) {
+        return isHallRegion(region) ? HALL_REGION : region;
+    }
 
     /** 站名里可识别的站码：CK-02 / CE-13 / CH-01 这类。 */
     public static String stationCode(String stationName) {

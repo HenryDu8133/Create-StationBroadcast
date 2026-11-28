@@ -60,6 +60,29 @@ public final class SpeakerRegistry {
         return result;
     }
 
+    /**
+     * 「大厅」按主机编号分区后的音箱：只返回分区编号出现在给定站点名里的大厅音箱。
+     *
+     * <p>例如站点名 {@code CK-01 深圳站} 只会命中 {@code 大厅@CK-01}，不会再串到别站大厅。
+     */
+    public static List<SpeakerBlockEntity> getHallSpeakersFor(String stationName) {
+        if (stationName == null || stationName.isBlank())
+            return List.of();
+        String lower = stationName.toLowerCase(java.util.Locale.ROOT);
+        List<SpeakerBlockEntity> result = new ArrayList<>();
+        for (Map.Entry<String, Set<SpeakerBlockEntity>> entry : BY_STATION.entrySet()) {
+            String hostId = StationDirectory.hallStationId(entry.getKey());
+            if (hostId.isEmpty() || !lower.contains(hostId.toLowerCase(java.util.Locale.ROOT)))
+                continue;
+            for (SpeakerBlockEntity be : entry.getValue()) {
+                if (!be.isRemoved() && be.getLevel() != null && !be.getLevel().isClientSide
+                        && !result.contains(be))
+                    result.add(be);
+            }
+        }
+        return result;
+    }
+
     /** All configured speakers currently loaded in any dimension of this server. */
     public static List<SpeakerBlockEntity> getConfiguredSpeakers(MinecraftServer server) {
         if (server == null)
