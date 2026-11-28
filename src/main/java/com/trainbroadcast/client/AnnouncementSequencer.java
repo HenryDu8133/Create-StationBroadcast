@@ -336,9 +336,8 @@ public final class AnnouncementSequencer {
             while (start < this.tokens.size()) {
                 float d = this.durations[start];
                 if (d <= 0.0F) {
-                    // 时长还没探测出来（后台探测中）：无法精确对齐，
-                    // 从该 token 开头播，避免把这一段截掉一截。
-                    remaining = 0.0F;
+                    // 时长未知（流式文件头不可信）：不要清零后从该段开头重播，
+                    // 把剩余时间交给拼接流按真实音频连续跳过（可跨片段）。
                     break;
                 }
                 if (remaining < d) break;
@@ -365,6 +364,10 @@ public final class AnnouncementSequencer {
                 }
                 openers.add(opener);
             }
+
+            // 起始 token 本身没有音频：没有可跳过的内容，直接从下一个可播片段接上
+            if (remaining > 0.0F && openers.get(start) == null)
+                remaining = 0.0F;
 
             AnnouncementSoundInstance created = new AnnouncementSoundInstance(
                 openers, this.volume, this.pitch, this.positional,

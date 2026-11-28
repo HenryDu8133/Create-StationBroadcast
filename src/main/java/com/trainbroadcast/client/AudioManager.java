@@ -1,6 +1,7 @@
 package com.trainbroadcast.client;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -258,17 +259,113 @@ public class AudioManager {
     }
 
     private static float probeDuration(String token) {
-        float value = -1.0F;
         Path path = resolveToken(token);
-        if (path != null) {
-            try (AudioInputStream in = AudioSystem.getAudioInputStream(path.toFile())) {
-                long frames = in.getFrameLength();
-                float rate = in.getFormat().getSampleRate();
-                if (frames > 0 && rate > 0.0F) value = frames / rate;
-            } catch (Exception ignored) {
-                // Ogg (and anything else javax.sound cannot read) stays unknown.
-            }
+        if (path == null)
+            return -1.0F;
+        // WAV 自己解析：活字印刷术里有不少流式写入的文件，头部长度字段是占位值
+        // （0xFFFFFF00 / 极小值），直接用 javax.sound 的 frameLength 会得到
+        // 十几小时或 0 秒，导致中途进入播报时定位错乱。
+        float wav = probeWavDuration(path);
+        if (wav > 0.0F)
+            return wav;
+        try (AudioInputStream in = AudioSystem.getAudioInputStream(path.toFile())) {
+            long frames = in.getFrameLength();
+            float rate = in.getFormat().getSampleRate();
+            if (frames > 0 && rate > 0.0F)
+                return frames / rate;
+        } catch (Exception ignored) {
+            // Ogg（以及 javax.sound 读不了的格式）保持未知
         }
-        return value;
+        return -1.0F;
+    }
+
+    /** 扫描 WAV 的 fmt/data chunk，把 data 长度收敛到文件实际大小后算出时长。 */
+    private static float probeWavDuration(Path path) {
+        try (InputStream in = Files.newInputStream(path)) {
+            byte[] head = in.readNBytes(12);
+            if (head.length < 12
+                    || head[0] != 'R' || head[1] != 'I' || head[2] != 'F' || head[3] != 'F'
+                    || head[8] != 'W' || head[9] != 'A' || head[10] != 'V' || head[11] != 'E')
+                return -1.0F;
+            long fileSize = Files.size(path);
+            int channels = 0;
+            int bits = 0;
+            long rate = 0;
+            long dataOffset = -1;
+            long declaredData = -1;
+            long pos = 12;
+            byte[] chunk = new byte[8];
+            while (pos + 8 <= fileSize) {
+                int read = 0;
+                while (read < 8) {
+                    int n = in.read(chunk, read, 8 - read);
+                    if (n < 0)
+                        break;
+                    read += n;
+                }
+                if (read < 8)
+                    break;
+                long size = u32(chunk, 4);
+                boolean fmtChunk = chunk[0] == 'f' && chunk[1] == 'm' && chunk[2] == 't' && chunk[3] == ' ';
+                boolean dataChunk = chunk[0] == 'd' && chunk[1] == 'a' && chunk[2] == 't' && chunk[3] == 'a';
+                if (fmtChunk && size >= 16) {
+                    byte[] fmt = in.readNBytes(16);
+                    if (fmt.length < 16)
+                        break;
+                    channels = (int) u16(fmt, 2);
+                    rate = u32(fmt, 4);
+                    bits = (int) u16(fmt, 14);
+                    long padded = size + (size & 1);
+                    if (!skipFully(in, padded - 16))
+                        break;
+                    pos += 8 + padded;
+                    continue;
+                }
+                if (dataChunk) {
+                    dataOffset = pos + 8;
+                    declaredData = size;
+                    break;
+                }
+                long padded = size + (size & 1);
+                if (padded < 0 || padded > fileSize - pos - 8)
+                    break;
+                if (!skipFully(in, padded))
+                    break;
+                pos += 8 + padded;
+            }
+            if (dataOffset < 0 || channels <= 0 || rate <= 0 || bits <= 0)
+                return -1.0F;
+            long available = fileSize - dataOffset;
+            long dataBytes = declaredData > 0 ? Math.min(declaredData, available) : available;
+            float bytesPerFrame = channels * (bits / 8.0F);
+            if (dataBytes <= 0 || bytesPerFrame <= 0.0F)
+                return -1.0F;
+            return (float) (dataBytes / bytesPerFrame / rate);
+        } catch (IOException e) {
+            return -1.0F;
+        }
+    }
+
+    private static long u32(byte[] b, int off) {
+        return (b[off] & 0xFFL) | ((b[off + 1] & 0xFFL) << 8)
+            | ((b[off + 2] & 0xFFL) << 16) | ((b[off + 3] & 0xFFL) << 24);
+    }
+
+    private static int u16(byte[] b, int off) {
+        return (b[off] & 0xFF) | ((b[off + 1] & 0xFF) << 8);
+    }
+
+    private static boolean skipFully(InputStream in, long count) throws IOException {
+        long remaining = count;
+        while (remaining > 0) {
+            long skipped = in.skip(remaining);
+            if (skipped <= 0) {
+                if (in.read() < 0)
+                    return false;
+                skipped = 1;
+            }
+            remaining -= skipped;
+        }
+        return true;
     }
 }

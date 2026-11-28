@@ -42,13 +42,11 @@ final class ConcatAudioStream implements FloatSampleSource {
     private static final long MAX_PENDING_SILENCE_FRAMES = 2_646_000L;
 
     private final List<AnnouncementSoundInstance.ClipSource> openers;
-    private final float firstSkipSeconds;
     private final AudioFormat format;
 
     private EofTrackingStream current;
     private volatile int segment;
     private int nextIndex;
-    private boolean firstOpened;
 
     private CompletableFuture<EofTrackingStream> prefetch;
     private int prefetchIndex = -1;
@@ -67,7 +65,6 @@ final class ConcatAudioStream implements FloatSampleSource {
 
     ConcatAudioStream(List<AnnouncementSoundInstance.ClipSource> openers, float firstSkipSeconds) throws IOException {
         this.openers = openers;
-        this.firstSkipSeconds = Math.max(0.0F, firstSkipSeconds);
 
         Opened opened = openFrom(0, null);
         if (opened == null)
@@ -77,7 +74,55 @@ final class ConcatAudioStream implements FloatSampleSource {
         this.nextIndex = opened.index() + 1;
         // 第一段的格式定义整条拼接流的格式，后续片段都要对齐到它。
         this.format = this.current.getFormat();
+        skipPrefix(firstSkipSeconds);
         schedulePrefetch();
+    }
+
+    /**
+     * 丢弃开头 {@code seconds} 秒的音频（中途进入音箱范围时用于对齐进度）。
+     *
+     * <p>按真实解码样本计数，因此可以跨片段，也不依赖文件头里的时长信息
+     * （活字印刷术的音频有很多是流式写入的，头部长度字段不可信）。
+     */
+    private void skipPrefix(float seconds) throws IOException {
+        int channels = Math.max(1, this.format.getChannels());
+        double remaining = Math.max(0.0, seconds) * this.format.getFrameRate() * channels;
+        if (remaining < 1.0)
+            return;
+        while (remaining >= 1.0) {
+            EofTrackingStream stream = this.current;
+            if (stream == null)
+                return;
+            long[] left = {(long) Math.ceil(remaining)};
+            long[] consumed = {0};
+            boolean more;
+            try {
+                more = stream.readChunk(value -> {
+                    consumed[0]++;
+                    if (left[0] > 0)
+                        left[0]--;
+                });
+            } catch (IOException e) {
+                more = false;
+            }
+            remaining -= consumed[0];
+            if (more)
+                return; // 已停在目标位置，后续从当前片段继续播放
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+                // 关闭失败不影响继续跳段
+            }
+            this.current = null;
+            Opened next = openFrom(this.nextIndex, this.format);
+            if (next == null) {
+                this.eof = true;
+                return;
+            }
+            this.current = next.stream();
+            this.segment = next.index();
+            this.nextIndex = next.index() + 1;
+        }
     }
 
     private record Opened(int index, EofTrackingStream stream) {}
@@ -94,9 +139,7 @@ final class ConcatAudioStream implements FloatSampleSource {
             AnnouncementSoundInstance.ClipSource opener = this.openers.get(i);
             if (opener == null) continue;
             try {
-                float skip = this.firstOpened ? 0.0F : this.firstSkipSeconds;
-                EofTrackingStream stream = DecodedAudioStream.open(opener.open(), skip, target);
-                this.firstOpened = true;
+                EofTrackingStream stream = DecodedAudioStream.open(opener.open(), 0.0F, target);
                 return new Opened(i, stream);
             } catch (IOException ignored) {
                 // 单个片段不可用：跳过，继续拼下一段
