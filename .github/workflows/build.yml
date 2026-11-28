@@ -13,7 +13,7 @@ on:
         type: boolean
         default: true
       notes:
-        description: 'Release 说明（可留空：优先用 docs/release-notes/v<版本>.md，否则按提交自动生成）'
+        description: 'Release 说明（可留空，改为在构建前写 docs/release-notes/unreleased.md）'
         type: string
         required: false
         default: ''
@@ -97,10 +97,15 @@ jobs:
       - name: Commit version bump
         if: inputs.bump != 'none' && inputs.release
         run: |
+          version="${{ steps.version.outputs.version }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add gradle.properties
-          git commit -m "chore(release): v${{ steps.version.outputs.version }}"
+          # 构建前写的草稿说明随手一并归档成正式版本文件
+          if [ -f docs/release-notes/unreleased.md ] && [ ! -f "docs/release-notes/v$version.md" ]; then
+            git mv docs/release-notes/unreleased.md "docs/release-notes/v$version.md"
+          fi
+          git commit -m "chore(release): v$version"
           git push
 
       - name: Create GitHub Release
@@ -116,12 +121,15 @@ jobs:
             tag="build-$tag-$(date +%Y%m%d%H%M%S)"
           fi
 
-          # 说明优先级：docs/release-notes/v<版本>.md > 手动填写的 notes > 按提交自动生成
+          # 说明优先级：docs/release-notes/v<版本>.md > docs/release-notes/unreleased.md > notes 输入 > 按提交自动生成
           notes_args=()
           notes_file="docs/release-notes/v$version.md"
           if [ -f "$notes_file" ]; then
             echo "使用 $notes_file 作为 Release 说明"
             notes_args+=(--notes-file "$notes_file")
+          elif [ -f docs/release-notes/unreleased.md ]; then
+            echo "使用 docs/release-notes/unreleased.md 作为 Release 说明"
+            notes_args+=(--notes-file docs/release-notes/unreleased.md)
           elif [ -n "$NOTES_INPUT" ]; then
             notes_args+=(--notes "$NOTES_INPUT")
           else
