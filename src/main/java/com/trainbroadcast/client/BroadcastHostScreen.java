@@ -1248,14 +1248,12 @@ public class BroadcastHostScreen extends Screen {
 
     /** 根据音箱方块类型取对应的物品图标。 */
     private static net.minecraft.world.level.ItemLike speakerIcon(net.minecraft.world.level.block.Block block) {
-        if (block == com.trainbroadcast.ModBlocks.CEILING_SPEAKER.get())
-            return com.trainbroadcast.ModBlocks.CEILING_SPEAKER_ITEM.get();
+        if (block == com.trainbroadcast.ModBlocks.INTERCOM_SPEAKER.get())
+            return com.trainbroadcast.ModBlocks.INTERCOM_SPEAKER_ITEM.get();
         if (block == com.trainbroadcast.ModBlocks.HORN_SPEAKER.get())
             return com.trainbroadcast.ModBlocks.HORN_SPEAKER_ITEM.get();
         if (block == com.trainbroadcast.ModBlocks.WALL_HORN_SPEAKER.get())
             return com.trainbroadcast.ModBlocks.WALL_HORN_SPEAKER_ITEM.get();
-        if (block == com.trainbroadcast.ModBlocks.WALL_INTERCOM_SPEAKER.get())
-            return com.trainbroadcast.ModBlocks.WALL_INTERCOM_SPEAKER_ITEM.get();
         return com.trainbroadcast.ModBlocks.SPEAKER_ITEM.get();
     }
 

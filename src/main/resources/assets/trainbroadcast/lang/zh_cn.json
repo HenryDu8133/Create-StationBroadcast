@@ -6,12 +6,10 @@
   "item.trainbroadcast.broadcast_console": "广播控制台",
   "block.trainbroadcast.speaker": "音柱",
   "item.trainbroadcast.speaker": "音柱",
-  "block.trainbroadcast.ceiling_speaker": "吸顶扬声器",
-  "item.trainbroadcast.ceiling_speaker": "吸顶扬声器",
+  "block.trainbroadcast.intercom_speaker": "对讲音箱",
+  "item.trainbroadcast.intercom_speaker": "对讲音箱",
   "block.trainbroadcast.horn_speaker": "吊挂式号角喇叭",
   "item.trainbroadcast.horn_speaker": "吊挂式号角喇叭",
   "block.trainbroadcast.wall_horn_speaker": "挂壁式号角喇叭",
-  "item.trainbroadcast.wall_horn_speaker": "挂壁式号角喇叭",
-  "block.trainbroadcast.wall_intercom_speaker": "壁挂式对讲音箱",
-  "item.trainbroadcast.wall_intercom_speaker": "壁挂式对讲音箱"
+  "item.trainbroadcast.wall_horn_speaker": "挂壁式号角喇叭"
 }

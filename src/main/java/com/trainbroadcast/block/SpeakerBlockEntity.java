@@ -49,19 +49,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     private static final long ACTIVE_SAFETY_MS = 10 * 60 * 1000L;
 
     public SpeakerBlockEntity(BlockPos pos, BlockState state) {
-        this(resolveType(state), pos, state);
-    }
-
-    public SpeakerBlockEntity(net.minecraft.world.level.block.entity.BlockEntityType<?> type,
-                              BlockPos pos, BlockState state) {
-        super(type, pos, state);
-    }
-
-    /** 壁挂与吸顶音箱共用同一套逻辑，但方块实体类型不同。 */
-    private static net.minecraft.world.level.block.entity.BlockEntityType<?> resolveType(BlockState state) {
-        return state.getBlock() instanceof CeilingSpeakerBlock
-            ? ModBlocks.CEILING_SPEAKER_BE.get()
-            : ModBlocks.SPEAKER_BE.get();
+        super(ModBlocks.SPEAKER_BE.get(), pos, state);
     }
 
     // --- bindings ---

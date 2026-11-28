@@ -24,11 +24,11 @@ public class WallHornSpeakerBlock extends SpeakerBlock {
         Block.box(6.4, 9.6, 0, 9.6, 13, 6.2),
         Block.box(5, 6.53, 4.13, 11, 12.55, 11.9));
     private static final VoxelShape SHAPE_EAST = Shapes.or(
-        Block.box(9.8, 9.6, 6.4, 16, 13, 9.6),
-        Block.box(4.1, 6.53, 5, 11.87, 12.55, 11));
-    private static final VoxelShape SHAPE_WEST = Shapes.or(
         Block.box(0, 9.6, 6.4, 6.2, 13, 9.6),
         Block.box(4.13, 6.53, 5, 11.9, 12.55, 11));
+    private static final VoxelShape SHAPE_WEST = Shapes.or(
+        Block.box(9.8, 9.6, 6.4, 16, 13, 9.6),
+        Block.box(4.1, 6.53, 5, 11.87, 12.55, 11));
 
     public WallHornSpeakerBlock(Properties properties) {
         super(properties);

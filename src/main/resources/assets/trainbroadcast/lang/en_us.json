@@ -6,12 +6,10 @@
   "item.trainbroadcast.broadcast_console": "Broadcast Console",
   "block.trainbroadcast.speaker": "Broadcast Speaker",
   "item.trainbroadcast.speaker": "Broadcast Speaker",
-  "block.trainbroadcast.ceiling_speaker": "Ceiling Speaker",
-  "item.trainbroadcast.ceiling_speaker": "Ceiling Speaker",
+  "block.trainbroadcast.intercom_speaker": "Intercom Speaker",
+  "item.trainbroadcast.intercom_speaker": "Intercom Speaker",
   "block.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
   "item.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
   "block.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker",
-  "item.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker",
-  "block.trainbroadcast.wall_intercom_speaker": "Wall Intercom Speaker",
-  "item.trainbroadcast.wall_intercom_speaker": "Wall Intercom Speaker"
+  "item.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker"
 }
