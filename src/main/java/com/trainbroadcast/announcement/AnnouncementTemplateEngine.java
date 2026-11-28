@@ -37,6 +37,14 @@ public final class AnnouncementTemplateEngine {
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     /** 空白（含全角空格）：占位符值里的空白会把一个 token 拆成多个。 */
     private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u3000]+");
+    /**
+     * 占位符值里的空白在分词前替换成这个哨兵字符，分词后再还原成空格。
+     *
+     * <p>这样 {@code ja-{train_name}} 遇到 {@code "1210 Q1L“奔腾”"} 时仍然是一个 token，
+     * 而且最终 token 里保留真实空格——音频库文件名本身就可能带空格
+     * （{@code ch-1210 Q1L“奔腾”.wav}）。
+     */
+    private static final char SPACE_SENTINEL = '\u0001';
 
     private AnnouncementTemplateEngine() {}
 
@@ -58,6 +66,9 @@ public final class AnnouncementTemplateEngine {
         for (String pipeSegment : working.split("\\|")) {
             List<String> tokens = new ArrayList<>();
             tokenizeSegment(pipeSegment, tokens);
+            // 还原占位符里的空格：分词阶段用哨兵保护，避免被拆成多个 token
+            for (int i = 0; i < tokens.size(); i++)
+                tokens.set(i, tokens.get(i).replace(SPACE_SENTINEL, ' '));
             // 每个管道段（语言轨道）单独推断语言：段里出现 ja-* 就是日语轨，
             // 出现 ch-* 就是中文轨。这样同一个 {next_station} 能分别变成
             // ja-CK-02 / ch-CK-02，而不是两段都拿到裸 "CK-02"。
@@ -175,15 +186,16 @@ public final class AnnouncementTemplateEngine {
     /**
      * 站名等原样通过，这样形如 "中央駅" 的 token 直接对应文件名中的 CJK 字符。
      *
-     * <p>非引号字面量里的空白必须消掉：{@code ja-{train_name}} 遇到
-     * {@code train_name = "GMN 350"} 时，若保留空格会被分词成
-     * {@code ja-GMN} 和 {@code 350} 两个 token，车次音频就丢了。
+     * <p>非引号字面量里的空白先用哨兵字符保护起来（分词后再还原成空格）：
+     * {@code ja-{train_name}} 遇到 {@code train_name = "1210 Q1L“奔腾”"} 时，
+     * 若直接保留空格会被分词成 {@code ja-1210} 和 {@code Q1L“奔腾”} 两个 token，
+     * 车次音频就丢了。
      */
     private static String sanitizeForToken(String raw, boolean quoted) {
         if (raw == null) return "";
         String trimmed = raw.trim();
         if (quoted) return trimmed;
-        return WHITESPACE.matcher(trimmed).replaceAll("-");
+        return WHITESPACE.matcher(trimmed).replaceAll(String.valueOf(SPACE_SENTINEL));
     }
 
     /**

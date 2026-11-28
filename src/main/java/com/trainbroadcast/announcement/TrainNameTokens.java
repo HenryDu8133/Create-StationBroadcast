@@ -28,20 +28,18 @@ public final class TrainNameTokens {
 
     private static final Map<String, String> ALIASES = new ConcurrentHashMap<>();
 
-    /** 车次号形态：最多 4 个字母 + 可选分隔符 + 数字，例如 1150 / GMN-350 / K123。 */
-    private static final Pattern TRAIN_CODE =
-        Pattern.compile("(?i)[a-z]{0,4}[-_ ]?\\d{1,6}");
-
-    /** 车次号 + 中文后缀（1150次 / GMN350号 / 1150 车），提取时只保留车次号。 */
+    /**
+     * 车次号 + 中文后缀（1150次 / GMN350号 / 1150 车），提取时只保留车次号。
+     */
     private static final Pattern CODE_WITH_SUFFIX = Pattern.compile(
         "^([a-zA-Z]{0,4}[-_]?\\d{1,6})[\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}号次车班]+$");
 
-    /** 空白（含全角空格）。 */
-    private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u3000]+");
-
-    /** token 里允许保留的字符：字母、数字、连字符、下划线，以及中日文站名。 */
-    private static final Pattern ILLEGAL = Pattern.compile(
-        "[^\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}A-Za-z0-9\\-_]");
+    /**
+     * 文件名非法字符（Windows/跨平台）。注意全角引号 “ ”、空格本身是合法字符，
+     * 音频库里真的可能叫 {@code ch-1210 Q1L“奔腾”.wav}，不能删。
+     */
+    private static final Pattern ILLEGAL_FILENAME =
+        Pattern.compile("[\\\\/:*?\"<>|\\x00-\\x1F]");
 
     private TrainNameTokens() {}
 
@@ -85,19 +83,21 @@ public final class TrainNameTokens {
     }
 
     /**
-     * 保守清洗：全角转半角 → 空白转连字符 → 去掉文件名非法字符 → 提取“车次号 + 中文后缀”。
+     * 保守清洗：只去掉文件名非法字符，并处理“车次号 + 中文后缀”的情况。
      *
-     * <p>不确定的情况保持原样（例如纯中文车次名），交给音频索引的模糊匹配兜底。
+     * <p>空格、全角引号等一律保留——音频库文件名可能就是 {@code 1210 Q1L“奔腾”}
+     * 这种原样形式；如果库里改用 {@code -} 或去掉符号，交给音频索引的模糊匹配兜底。
      */
     public static String normalizeForToken(String name) {
-        String half = toHalfWidth(name).trim();
-        if (half.isEmpty())
+        if (name == null)
+            return "";
+        String trimmed = name.trim();
+        if (trimmed.isEmpty())
             return "";
 
-        String spaced = WHITESPACE.matcher(half).replaceAll("-");
-        String cleaned = ILLEGAL.matcher(spaced).replaceAll("");
+        String cleaned = ILLEGAL_FILENAME.matcher(trimmed).replaceAll("").trim();
         if (cleaned.isEmpty())
-            cleaned = half;
+            return "";
 
         // "1150次" / "1150(回送)" → 1150
         Matcher suffix = CODE_WITH_SUFFIX.matcher(cleaned);
@@ -122,10 +122,5 @@ public final class TrainNameTokens {
             }
         }
         return sb.toString();
-    }
-
-    /** 暴露给其它包做 loose 匹配时复用。 */
-    public static boolean looksLikeTrainCode(String value) {
-        return value != null && TRAIN_CODE.matcher(value.trim()).matches();
     }
 }
