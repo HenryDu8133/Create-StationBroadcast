@@ -22,6 +22,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -111,10 +113,110 @@ public final class RemoteAudioIndexManager {
             if (token == null || token.isBlank())
                 continue;
             AudioFile file = findFile(snapshot, token);
+            if (file == null)
+                file = findLooseFile(snapshot, token);
             if (file != null)
                 result.put(token, new RemoteClip(file.url(), file.hash()));
         }
         return Map.copyOf(result);
+    }
+
+    // ------------------------------------------------------------------
+    // 模糊匹配：车次名/站名带空格、全角、括号等特殊字符时，音频文件名通常已被清洗过
+    // ------------------------------------------------------------------
+
+    /** 车次号形态：最多 4 个字母 + 可选分隔符 + 数字（1150 / GMN-350 / K123）。 */
+    private static final Pattern TRAIN_CODE =
+        Pattern.compile("(?i)[a-z]{0,4}[-_]?\\d{1,6}");
+    /** 字母紧跟数字：GMN350，用于尝试补出连字符。 */
+    private static final Pattern LETTERS_DIGITS =
+        Pattern.compile("(?i)^([a-z]{1,4})(\\d{1,6})$");
+    /** 字母 + 分隔符 + 数字：GMN-350，用于尝试去掉连字符。 */
+    private static final Pattern LETTERS_SEP_DIGITS =
+        Pattern.compile("(?i)^([a-z]{1,4})[-_](\\d{1,6})$");
+    /** 清洗音频文件名时通常会被丢弃的字符。 */
+    private static final Pattern ILLEGAL_CHARS =
+        Pattern.compile("[^\\p{IsHan}\\p{IsHiragana}\\p{IsKatakana}A-Za-z0-9\\-_]");
+    private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u3000]+");
+
+    /** 精确匹配失败时按常见清洗规则生成候选，逐个尝试。 */
+    private static AudioFile findLooseFile(Cache snapshot, String token) {
+        for (String variant : looseVariants(token)) {
+            AudioFile hit = findFile(snapshot, variant);
+            if (hit != null)
+                return hit;
+        }
+        return null;
+    }
+
+    private static List<String> looseVariants(String token) {
+        List<String> out = new ArrayList<>();
+        String trimmed = token.trim();
+        int dash = trimmed.indexOf('-');
+        String prefix = dash > 0 ? trimmed.substring(0, dash + 1) : "";
+        String body = dash > 0 ? trimmed.substring(dash + 1) : trimmed;
+        if (body.isEmpty())
+            return out;
+
+        String half = TrainNameTokens.toHalfWidth(body).trim();
+        if (!hasSpecialChars(half)) {
+            // 干净 token 只做“分隔符增删”，避免把 ja-CK-02 这类误配到别的音频
+            Matcher sep = LETTERS_SEP_DIGITS.matcher(half);
+            if (sep.matches())
+                addVariant(out, prefix, sep.group(1) + sep.group(2));
+            Matcher plain = LETTERS_DIGITS.matcher(half);
+            if (plain.matches())
+                addVariant(out, prefix, plain.group(1) + "-" + plain.group(2));
+            addVariant(out, prefix, half.replace("-", "").replace("_", ""));
+            return out;
+        }
+
+        String noSpace = WHITESPACE.matcher(half).replaceAll("");
+        addVariant(out, prefix, noSpace);
+        addVariant(out, prefix, WHITESPACE.matcher(half).replaceAll("-"));
+        addVariant(out, prefix, WHITESPACE.matcher(half).replaceAll("_"));
+        String stripped = ILLEGAL_CHARS.matcher(half).replaceAll("");
+        addVariant(out, prefix, stripped);
+        addVariant(out, prefix, stripped.replaceAll("[-_]+", ""));
+
+        Matcher code = TRAIN_CODE.matcher(noSpace);
+        if (code.find()) {
+            addVariant(out, prefix, code.group());
+            String digits = code.group().replaceAll("\\D+", "");
+            if (!digits.isEmpty() && !digits.equals(code.group()))
+                addVariant(out, prefix, digits);
+        }
+        return out;
+    }
+
+    private static void addVariant(List<String> out, String prefix, String body) {
+        if (body == null || body.isBlank())
+            return;
+        String candidate = prefix + body;
+        if (!out.contains(candidate))
+            out.add(candidate);
+    }
+
+    /** 是否含可能被音频文件名清洗掉的字符（空白、全角符号、括号、斜杠等）。 */
+    private static boolean hasSpecialChars(String body) {
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (c == '-' || c == '_')
+                continue;
+            if (c >= '0' && c <= '9')
+                continue;
+            if (c >= 'a' && c <= 'z')
+                continue;
+            if (c >= 'A' && c <= 'Z')
+                continue;
+            Character.UnicodeScript script = Character.UnicodeScript.of(c);
+            if (script == Character.UnicodeScript.HAN
+                    || script == Character.UnicodeScript.HIRAGANA
+                    || script == Character.UnicodeScript.KATAKANA)
+                continue;
+            return true;
+        }
+        return false;
     }
 
     /**

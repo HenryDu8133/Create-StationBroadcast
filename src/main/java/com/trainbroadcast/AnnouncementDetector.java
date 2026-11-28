@@ -488,7 +488,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
                                                AnnouncementContext ctx) {
         StringBuilder sb = new StringBuilder("自动播报 ")
             .append(type.displayName()).append(" @ ").append(stationName);
-        appendCtx(sb, "车次", ctx.get("train_name"));
+        appendCtx(sb, "车次", ctx.has("train_name_raw") ? ctx.get("train_name_raw") : ctx.get("train_name"));
         appendCtx(sb, "线路", ctx.get("line"));
         appendCtx(sb, "站台", ctx.get("platform"));
         appendCtx(sb, "下一站", ctx.get("next_station"));
@@ -522,6 +522,16 @@ public class AnnouncementDetector implements RailwayBackendListener {
         Map<String, PlayAnnouncementPacket.AudioSource> audioSources = new java.util.LinkedHashMap<>();
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
+        // 缺少音频的 token 会被客户端静默跳过；日志里点名，方便确认是不是车次名对不上
+        if (audioSources.size() < tokens.size()) {
+            List<String> missing = new ArrayList<>();
+            for (String token : tokens)
+                if (!audioSources.containsKey(token))
+                    missing.add(token);
+            LOGGER.info("TrainBroadcast 缺少音频 {} @ {} 车次={} 缺失tokens={}",
+                type.displayName(), stationName,
+                ctx.has("train_name_raw") ? ctx.get("train_name_raw") : ctx.get("train_name"), missing);
+        }
 
         long startMs = System.currentTimeMillis();
         List<SpeakerBlockEntity> speakers = new ArrayList<>(SpeakerRegistry.getSpeakersFor(stationName));

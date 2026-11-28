@@ -16,9 +16,11 @@ import org.slf4j.Logger;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 import com.trainbroadcast.announcement.RemoteAudioIndexManager;
+import com.trainbroadcast.announcement.TrainNameTokens;
 
 import de.mrjulsen.crn.api.core.RailwayBackendApi;
 import de.mrjulsen.crn.api.core.snapshot.TrainSnapshot;
@@ -123,6 +125,8 @@ public final class TrainAudioReporter {
                 return;
             }
             LOGGER.info("TrainBroadcast 已上报 {} 个车次名：{}", names.size(), shorten(response.body()));
+            // 服务端会返回 trainName → trainNo / tokens，记下来供播报时对齐车次名
+            registerTrainTokens(response.body());
 
             // 服务端 TTS 是排队异步生成的，稍后再拉一次清单
             String base = RemoteAudioIndexManager.sourceUrl();
@@ -132,6 +136,67 @@ public final class TrainAudioReporter {
             }
         } catch (Exception e) {
             LOGGER.debug("TrainBroadcast 车次上报异常：{}", e.toString());
+        }
+    }
+
+    /**
+     * 解析 {@code /api/mod/train-report} 的返回，记录 trainName → 实际车次号的映射。
+     *
+     * <p>服务端为每个车次生成 {@code ch-<trainNo>} / {@code ja-<trainNo>}，
+     * 但游戏里的车次显示名可能带空格、全角符号或后缀；播报前用这份映射
+     * 把显示名换成 trainNo，才能命中音频。
+     */
+    private static void registerTrainTokens(String body) {
+        try {
+            JsonObject root = GSON.fromJson(body, JsonObject.class);
+            if (root == null || !root.has("results") || !root.get("results").isJsonArray())
+                return;
+            for (JsonElement element : root.getAsJsonArray("results")) {
+                if (!element.isJsonObject())
+                    continue;
+                JsonObject row = element.getAsJsonObject();
+                String trainName = stringValue(row, "trainName");
+                String trainNo = stringValue(row, "trainNo");
+                String canonical = !trainNo.isBlank() ? trainNo : stripLangPrefix(tokenValue(row, "tokens"));
+                if (canonical.isBlank())
+                    canonical = trainName;
+                if (canonical.isBlank())
+                    continue;
+                TrainNameTokens.register(trainName, canonical);
+                // 车次号本身也登记一次，兼容显示名就是车次号的情况
+                TrainNameTokens.register(trainNo, canonical);
+            }
+        } catch (Exception e) {
+            LOGGER.debug("TrainBroadcast 解析车次映射失败：{}", e.toString());
+        }
+    }
+
+    private static String tokenValue(JsonObject row, String field) {
+        if (row == null || !row.has(field) || !row.get(field).isJsonObject())
+            return "";
+        JsonObject tokens = row.getAsJsonObject(field);
+        String ch = stringValue(tokens, "ch");
+        return ch.isBlank() ? stringValue(tokens, "ja") : ch;
+    }
+
+    /** {@code ch-1150} → {@code 1150}；没有语言前缀时原样返回。 */
+    private static String stripLangPrefix(String token) {
+        if (token == null)
+            return "";
+        String value = token.trim();
+        int dash = value.indexOf('-');
+        if (dash > 0 && dash <= 3)
+            return value.substring(dash + 1);
+        return value;
+    }
+
+    private static String stringValue(JsonObject object, String key) {
+        if (object == null || !object.has(key) || object.get(key).isJsonNull())
+            return "";
+        try {
+            return object.get(key).getAsString().trim();
+        } catch (RuntimeException e) {
+            return "";
         }
     }
 

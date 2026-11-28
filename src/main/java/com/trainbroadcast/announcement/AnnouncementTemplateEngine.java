@@ -35,6 +35,8 @@ public final class AnnouncementTemplateEngine {
     private static final Pattern STATION_CODE = Pattern.compile("(?i)[a-z]{1,4}(-[a-z0-9]+)+");
     /** 纯数字：站台号、分钟数等。 */
     private static final Pattern NUMBER = Pattern.compile("\\d+");
+    /** 空白（含全角空格）：占位符值里的空白会把一个 token 拆成多个。 */
+    private static final Pattern WHITESPACE = Pattern.compile("[\\s\\u3000]+");
 
     private AnnouncementTemplateEngine() {}
 
@@ -121,11 +123,22 @@ public final class AnnouncementTemplateEngine {
         while (m.find()) {
             sb.append(text, last, m.start());
             String key = m.group(1);
-            sb.append(sanitizeForToken(ctx.get(key)));
+            sb.append(sanitizeForToken(ctx.get(key), isInsideQuotes(text, m.start())));
             last = m.end();
         }
         sb.append(text, last, text.length());
         return sb.toString();
+    }
+
+    /** 判断该位置是否处在 {@code "..."} 引号字面量内部（引号内的空格需要保留）。 */
+    private static boolean isInsideQuotes(String text, int index) {
+        int quotes = 0;
+        int end = Math.min(index, text.length());
+        for (int i = 0; i < end; i++) {
+            if (text.charAt(i) == '"')
+                quotes++;
+        }
+        return (quotes & 1) == 1;
     }
 
     private static void tokenizeSegment(String segment, List<String> out) {
@@ -159,10 +172,18 @@ public final class AnnouncementTemplateEngine {
             out.add(tok.toString());
     }
 
-    /** 站名等原样通过，这样形如 "中央駅" 的 token 直接对应文件名中的 CJK 字符。 */
-    private static String sanitizeForToken(String raw) {
+    /**
+     * 站名等原样通过，这样形如 "中央駅" 的 token 直接对应文件名中的 CJK 字符。
+     *
+     * <p>非引号字面量里的空白必须消掉：{@code ja-{train_name}} 遇到
+     * {@code train_name = "GMN 350"} 时，若保留空格会被分词成
+     * {@code ja-GMN} 和 {@code 350} 两个 token，车次音频就丢了。
+     */
+    private static String sanitizeForToken(String raw, boolean quoted) {
         if (raw == null) return "";
-        return raw.trim();
+        String trimmed = raw.trim();
+        if (quoted) return trimmed;
+        return WHITESPACE.matcher(trimmed).replaceAll("-");
     }
 
     /**

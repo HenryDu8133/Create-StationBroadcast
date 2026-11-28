@@ -65,7 +65,15 @@ public final class AnnouncementContext {
             return this;
         }
 
-        public Builder trainName(String v)        { return put("train_name", v); }
+        /**
+         * 车次名：写入模板前先对齐成音频库实际使用的车次号，
+         * 原名保存在 {@code train_name_raw} 里供日志/界面显示。
+         */
+        public Builder trainName(String v) {
+            String raw = v == null ? "" : v.trim();
+            put("train_name_raw", raw);
+            return put("train_name", TrainNameTokens.canonical(raw));
+        }
         public Builder trainId(Object v)          { return put("train_id", v); }
         public Builder currentStation(String v)   { return put("current_station", v); }
         public Builder nextStation(String v)      { return put("next_station", v); }
