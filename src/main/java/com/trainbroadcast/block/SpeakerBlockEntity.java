@@ -1,5 +1,6 @@
 package com.trainbroadcast.block;
 
+import com.trainbroadcast.DeferredAnnouncements;
 import com.trainbroadcast.ModBlocks;
 import com.trainbroadcast.SpeakerRegistry;
 import com.trainbroadcast.TrainBroadcastConfig;
@@ -33,6 +34,8 @@ public class SpeakerBlockEntity extends BlockEntity {
     /** 停用后不再参与任何播报（类似调音台静音，但状态会持久保存）。 */
     private boolean muted;
     private int playingTicks;
+    /** 区块刚加载：等下一个服务端 tick 再检查是否要接上正在进行的播报。 */
+    private boolean adoptPending;
 
     // Transient playback state for synchronization
     private long activeSession = -1;
@@ -159,6 +162,11 @@ public class SpeakerBlockEntity extends BlockEntity {
     public void serverTick() {
         if (level == null)
             return;
+        // 区块可能是在播报开始之后才被加载的（玩家刚走进来），这里按原始进度接上
+        if (adoptPending) {
+            adoptPending = false;
+            DeferredAnnouncements.adopt(this);
+        }
         // 客户端没有上报结束时的兜底：到期立即清理，避免“正在播放”索引长期挂着死条目。
         if (activeSession != -1 && System.currentTimeMillis() >= activeExpireMs)
             clearActivePlayback();
@@ -269,8 +277,10 @@ public class SpeakerBlockEntity extends BlockEntity {
     @Override
     public void onLoad() {
         super.onLoad();
-        if (level != null && !level.isClientSide)
+        if (level != null && !level.isClientSide) {
             SpeakerRegistry.register(this);
+            adoptPending = true;
+        }
     }
 
     @Override

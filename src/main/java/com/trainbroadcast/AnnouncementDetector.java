@@ -164,6 +164,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
     public void clear() {
         states.clear();
         broadcasts.clear();
+        DeferredAnnouncements.clear();
         tickCounter = 0;
         pruneCounter = STATE_PRUNE_INTERVAL;
     }
@@ -538,6 +539,10 @@ public class AnnouncementDetector implements RailwayBackendListener {
         }
 
         long startMs = System.currentTimeMillis();
+        // 预计时长：在这段时间内走进区域的玩家会按当前进度接上播报
+        long maxTicks = Math.max(200L, 200L + (long) tokens.size() * ASSUMED_CLIP_TICKS);
+        long session = NEXT_SESSION.getAndIncrement();
+        boolean hallAllowed = type == AnnouncementType.APPROACHING;
         List<SpeakerBlockEntity> speakers = new ArrayList<>(SpeakerRegistry.getSpeakersFor(stationName));
         // 大厅区域只参与进近（进站预告）播报；大厅按主机编号分区，只取本站在用的大厅音箱
         if (type == AnnouncementType.APPROACHING) {
@@ -567,12 +572,25 @@ public class AnnouncementDetector implements RailwayBackendListener {
             allowed.add(speaker);
         }
         if (allowed.isEmpty()) {
-            if (blocked > 0)
+            if (blocked > 0) {
                 LOGGER.info("TrainBroadcast 跳过自动播报 {} @ {}：正在播放相同或更高优先级广播 blocked={}",
                     type.displayName(), stationName, blocked);
+                return;
+            }
+            // 目标区域的音箱区块还没加载（附近没有玩家）：登记待补播，
+            // 等有人走进来、区块加载后按当前进度接上。
+            BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));
+            DeferredAnnouncements.add(session, stationName, type.displayName(), tokens, audioSources,
+                priority, startMs, startMs + maxTicks * 50L, hallAllowed);
+            LOGGER.info("TrainBroadcast 区域暂无人收听，已登记待补播 {} @ {} tokens={}",
+                type.displayName(), stationName, tokens);
             return;
         }
         speakers = allowed;
+        // 现在有人收听也照样登记：若播放途中听众全部离开导致区块卸载，
+        // 之后重新进入的人仍能按进度接着听。
+        DeferredAnnouncements.add(session, stationName, type.displayName(), tokens, audioSources,
+            priority, startMs, startMs + maxTicks * 50L, hallAllowed);
         BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));
         // 总输出推子直接参与最终音量：取管理该站点的主机总音量
         float master = 1.0F;
@@ -580,7 +598,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 && speakers.get(0).getLevel() instanceof net.minecraft.server.level.ServerLevel speakerLevel)
             master = BroadcastHostRegistry.masterVolumeFor(speakerLevel, stationName);
         float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
-        long session = NEXT_SESSION.getAndIncrement();
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
             speaker.setActivePlayback(session, tokens, type.displayName(), stationName, audioSources, startMs,
@@ -593,7 +610,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
             baseVolume,
             TrainBroadcastConfig.PITCH.get().floatValue(),
             speakers, now,
-            Math.max(200L, 200L + (long) tokens.size() * ASSUMED_CLIP_TICKS));
+            maxTicks);
         broadcasts.put(broadcast.session, broadcast);
     }
 
