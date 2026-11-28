@@ -62,6 +62,8 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 - 手动播放预设音频与提示音
 - 配置「空闲自动播放」列表：站点音箱空闲达到设定秒数后按顺序循环播放
 
+<img src="docs/images/broadcast-console.png" width="440" alt="广播控制台">
+
 ### 音箱
 
 提供 4 种外观共用同一方块实体与逻辑：音柱、对讲音箱、吊挂式号角喇叭、挂壁式号角喇叭。
@@ -81,11 +83,6 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 | --- | --- |
 | ![吊挂式号角喇叭](docs/images/speaker-horn.png) | ![挂壁式号角喇叭](docs/images/speaker-wall-horn.png) |
 
-### SVG 立体图
-
-| 音柱 | 广播主机 |
-| --- | --- |
-| ![音柱 SVG](docs/images/speaker-pillar.svg) | ![广播主机 SVG](docs/images/broadcast-host.svg) |
 
 ### 活字印刷术音频系统（Live-Typesetting）
 
