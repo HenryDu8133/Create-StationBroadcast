@@ -1206,7 +1206,10 @@ public class BroadcastHostScreen extends Screen {
         root.name = this.hostChineseName.isEmpty() ? "广播主机" : this.hostChineseName;
         root.icon = new net.minecraft.world.item.ItemStack(com.trainbroadcast.ModBlocks.BROADCAST_HOST.get());
 
+        List<String> stations = getFilteredStations();
         for (BroadcastHostOpenPacket.ConsoleEntry console : this.consoles) {
+            if (!consoleBelongsToHost(console, stations))
+                continue;
             TopologyNode consoleNode = new TopologyNode();
             consoleNode.id = "console_" + console.pos().toShortString();
             String consoleName = console.chineseName() == null ? "" : console.chineseName().trim();
@@ -1219,7 +1222,6 @@ public class BroadcastHostScreen extends Screen {
             root.children.add(consoleNode);
         }
 
-        List<String> stations = getFilteredStations();
         for (String stationName : stations) {
             TopologyNode stationNode = new TopologyNode();
             stationNode.id = "station_" + stationName;
@@ -1660,8 +1662,29 @@ public class BroadcastHostScreen extends Screen {
         return Math.max(0, Math.min(page, (total - 1) / pageSize));
     }
 
+    /** 控制台是否属于本主机管理范围：它的站点编号要能覆盖到本主机的站点。 */
+    private boolean consoleBelongsToHost(BroadcastHostOpenPacket.ConsoleEntry console, List<String> hostStations) {
+        String consoleId = console.stationId() == null ? "" : console.stationId().trim();
+        if (consoleId.isEmpty())
+            return false;
+        String lowerId = consoleId.toLowerCase(java.util.Locale.ROOT);
+        for (String station : hostStations) {
+            if (station != null && station.toLowerCase(java.util.Locale.ROOT).contains(lowerId))
+                return true;
+        }
+        // Create 里还没有对应车站时，退回按编号互相包含判断
+        String hostFilter = hostStationFilter().toLowerCase(java.util.Locale.ROOT);
+        return !hostFilter.isEmpty()
+            && (hostFilter.contains(lowerId) || lowerId.contains(hostFilter));
+    }
+
+    private String hostStationFilter() {
+        String filter = this.hostStationIdBox != null ? this.hostStationIdBox.getValue() : this.hostStationId;
+        return filter == null ? "" : filter.trim();
+    }
+
     private List<String> getFilteredStations() {
-        String filter = this.hostStationIdBox != null ? this.hostStationIdBox.getValue().trim() : this.hostStationId;
+        String filter = hostStationFilter();
         if (filter.isEmpty())
             return List.of();
         String lowerFilter = filter.toLowerCase(java.util.Locale.ROOT);

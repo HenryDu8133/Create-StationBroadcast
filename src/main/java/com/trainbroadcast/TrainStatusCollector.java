@@ -54,13 +54,12 @@ public final class TrainStatusCollector {
     }
 
     public static List<Row> collect(MinecraftServer server, ServerLevel level, List<String> managedStations) {
-        if (server == null || !RailwayBackendApi.isActive())
+        if (server == null || !RailwayBackendApi.isActive()
+                || managedStations == null || managedStations.isEmpty())
             return List.of();
-        boolean managed = managedStations != null && !managedStations.isEmpty();
 
         long now = RailwayBackendApi.getCurrentTime();
         List<Row> matched = new ArrayList<>();
-        List<Row> all = new ArrayList<>();
 
         for (TrainSnapshot train : RailwayBackendApi.getAllTrains()) {
             Optional<JourneySnapshot> journeyOpt = RailwayBackendApi.getJourney(train.trainId());
@@ -105,9 +104,12 @@ public final class TrainStatusCollector {
                     continue;
                 if (stop.station().displayName() != null)
                     stopNames.add(stop.station().displayName());
-                if (managed && !related)
+                if (!related)
                     related = stationRelated(stop.station().name(), managedStations);
             }
+            // 与受管站点无关的列车不展示
+            if (!related)
+                continue;
             String detectedLine = StationDirectory.resolveLineName(stopNames);
             String line = detectedLine.isEmpty() ? crnLine : detectedLine;
             String fromStation = StationDirectory.chineseName(rawCurrent);
@@ -125,20 +127,10 @@ public final class TrainStatusCollector {
             Row row = new Row(name, state, route, eta, delay, distance, anomaly, delayReason,
                 category, line, fromStation, toStation, terminal, platform,
                 arrivalClock, departureClock, changeNote);
-            if (!managed) {
-                all.add(row);
-            } else if (related) {
-                matched.add(row);
-            } else if (matched.isEmpty()) {
-                // 只保留“出现第一辆匹配列车之前”的行，供完全无匹配时回退显示
-                all.add(row);
-            }
+            matched.add(row);
         }
 
-        // 主机编号没有匹配到任何站点/列车时回退显示全部列车，避免整页空白
-        List<Row> rows = managed && !matched.isEmpty() ? matched : all;
-
-        rows.sort((a, b) -> {
+        matched.sort((a, b) -> {
             if (a.anomaly() != b.anomaly())
                 return a.anomaly() ? -1 : 1;
             if (a.etaSeconds() < 0 && b.etaSeconds() >= 0)
@@ -147,7 +139,7 @@ public final class TrainStatusCollector {
                 return -1;
             return Integer.compare(a.etaSeconds(), b.etaSeconds());
         });
-        return rows;
+        return matched;
     }
 
     /** 站点名是否属于受管站点集合（互为包含即视为相关）。 */
