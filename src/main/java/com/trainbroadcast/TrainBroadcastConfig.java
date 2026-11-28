@@ -43,8 +43,6 @@ public class TrainBroadcastConfig {
 
     // ----- Speaker -----
     public static final ModConfigSpec.IntValue SPEAKER_ACTIVE_TICKS;
-    /** 相隔多少格以内的音箱视为同一区域（同场播报只从其中一只出声）；0 = 不合并。 */
-    public static final ModConfigSpec.DoubleValue SPEAKER_MERGE_DISTANCE;
 
     // ----- Audio directory / line -----
     public static final ModConfigSpec.ConfigValue<String> AUDIO_DIR;
@@ -152,10 +150,6 @@ public class TrainBroadcastConfig {
         SPEAKER_ACTIVE_TICKS = b
             .comment("How many ticks the speaker LED stays red after an announcement.")
             .defineInRange("activeTicks", 60, 10, 400);
-        SPEAKER_MERGE_DISTANCE = b
-            .comment("相隔不超过该距离（格）的音箱视为同一区域，同场播报只从其中一只出声，\n" +
-                     "避免重叠区域出现两份相同音频（更响/轻微回声）。0 = 不合并。")
-            .defineInRange("mergeDistance", 8.0, 0.0, 64.0);
         b.pop();
 
         b.push("audio");

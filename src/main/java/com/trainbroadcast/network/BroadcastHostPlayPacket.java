@@ -194,29 +194,31 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 baseVolume * speaker.getVolume(), effectivePriority);
         }
 
-        // 按音箱下发：每只音箱对它覆盖范围内的玩家各开一个定位声源。
-        // 覆盖区域重叠（相距不超过合并距离）的音箱会被合并，只从其中一只出声。
+        // 每位听众每场播报只用离自己最近的那只音箱开一个声源：
+        // 重叠区域不会出现两份相同音频，走路换音箱时客户端只移动声源、不重播。
         java.util.Set<java.util.UUID> listeners = new java.util.HashSet<>();
         for (ServerPlayer player : operator.server.getPlayerList().getPlayers()) {
-            List<SpeakerBlockEntity> audible = new ArrayList<>();
+            SpeakerBlockEntity nearest = null;
+            double bestDistance = Double.MAX_VALUE;
             for (SpeakerBlockEntity speaker : speakers) {
                 if (speaker.getLevel() != player.level())
                     continue;
                 if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
                     continue;
-                audible.add(speaker);
+                double distance = speaker.distanceSq(player.getX(), player.getY(), player.getZ());
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    nearest = speaker;
+                }
             }
-            if (audible.isEmpty())
+            if (nearest == null)
                 continue;
-            for (SpeakerBlockEntity speaker : com.trainbroadcast.SpeakerZones.representatives(
-                    player, audible, java.util.Set.of())) {
-                BlockPos pos = speaker.getBlockPos();
-                float volume = baseVolume * speaker.getVolume();
-                PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
-                    session, tokens, title, stations.get(0), volume,
-                    TrainBroadcastConfig.PITCH.get().floatValue(), effectivePriority,
-                    true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources, pos));
-            }
+            BlockPos pos = nearest.getBlockPos();
+            float volume = baseVolume * nearest.getVolume();
+            PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
+                session, tokens, title, stations.get(0), volume,
+                TrainBroadcastConfig.PITCH.get().floatValue(), effectivePriority,
+                true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources, pos));
             listeners.add(player.getUUID());
         }
 

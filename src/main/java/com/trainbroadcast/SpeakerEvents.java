@@ -19,42 +19,42 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import com.trainbroadcast.block.SpeakerBlockEntity;
 
 /**
- * 服务端收听逻辑（按音箱多声源）。
+ * 服务端收听逻辑（每位听众每场播报只跟一只音箱）。
  *
- * <p>每只正在播放的音箱就是一个独立声源：玩家进入它的可听范围就下发一次播放包
- * （带上音箱坐标与已播进度），走出去就停掉这一只。玩家在重叠区域会同时收到多只
- * 音箱的声源，距离衰减由声音引擎负责，因此“从一个音箱区域走到另一个”不需要任何
- * 切换判断。
+ * <p>同一场播报对所有听众是同步的，但每位听众只需要一条音频流：始终跟着离自己
+ * 最近、且在可听范围内的那只音箱。换音箱时客户端只是把声源移过去，不重新开始播放，
+ * 因此不会重播、也不会在重叠区域听到两份错位的声音。
  *
  * <p>另外负责音箱物品的右键交互。
  */
 public class SpeakerEvents {
 
-    /** 玩家正在收听的某只音箱：session + 上次下发的音量。 */
+    /** 玩家正在收听的某场播报：当前跟着的音箱 + 上次下发的音量。 */
     private static final class Listening {
         final long session;
+        BlockPos pos;
         float lastVolume;
 
-        Listening(long session, float lastVolume) {
+        Listening(long session, BlockPos pos, float lastVolume) {
             this.session = session;
+            this.pos = pos;
             this.lastVolume = lastVolume;
         }
     }
 
-    /** 玩家 → (音箱坐标 → 收听状态)。 */
-    private static final Map<UUID, Map<BlockPos, Listening>> PLAYER_SOURCES =
+    /** 换音箱的迟滞（3 格）：新音箱要明显更近才切换，避免在边界处来回跳。 */
+    private static final double SWITCH_HYSTERESIS_SQ = 9.0;
+
+    /** 玩家 → (session → 收听状态)。 */
+    private static final Map<UUID, Map<Long, Listening>> PLAYER_SESSIONS =
         new java.util.concurrent.ConcurrentHashMap<>();
 
     /** 播放中调整音量时，把该音箱的新音量同步给正在收听它的玩家。 */
@@ -66,10 +66,10 @@ public class SpeakerEvents {
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             if (player.level() != level)
                 continue;
-            Map<BlockPos, Listening> tracked = PLAYER_SOURCES.get(player.getUUID());
-            Listening listening = tracked == null ? null : tracked.get(pos);
-            // 只有真正在听这只音箱的玩家才需要同步音量（重叠区域合并后可能已换用别的音箱）
-            if (listening == null || listening.session != session)
+            Map<Long, Listening> tracked = PLAYER_SESSIONS.get(player.getUUID());
+            Listening listening = tracked == null ? null : tracked.get(session);
+            // 只有当前正跟着这只音箱的玩家才需要同步音量
+            if (listening == null || !pos.equals(listening.pos))
                 continue;
             listening.lastVolume = activeVolume;
             PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(session, pos, activeVolume));
@@ -78,7 +78,7 @@ public class SpeakerEvents {
 
     @SubscribeEvent
     public void onPlayerLogOut(PlayerEvent.PlayerLoggedOutEvent event) {
-        PLAYER_SOURCES.remove(event.getEntity().getUUID());
+        PLAYER_SESSIONS.remove(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -91,34 +91,41 @@ public class SpeakerEvents {
         if (player.tickCount % 5 != 0)
             return;
 
-        Map<BlockPos, Listening> tracked =
-            PLAYER_SOURCES.computeIfAbsent(player.getUUID(), key -> new HashMap<>());
+        Map<Long, Listening> tracked =
+            PLAYER_SESSIONS.computeIfAbsent(player.getUUID(), key -> new HashMap<>());
 
-        List<SpeakerBlockEntity> audible = new ArrayList<>();
-        Set<BlockPos> keep = new HashSet<>();
+        // 每场播报只挑一只音箱：默认最近，当前跟着的那只享受 3 格迟滞
+        Map<Long, SpeakerBlockEntity> chosen = new HashMap<>();
+        Map<Long, Double> chosenScore = new HashMap<>();
+        double px = player.getX();
+        double py = player.getY();
+        double pz = player.getZ();
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(player.serverLevel())) {
             if (speaker.isMuted())
                 continue;
-            if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
+            if (speaker.hearingFactor(px, py, pz) <= 0.0F)
                 continue;
-            audible.add(speaker);
-            // 已经在收听这只音箱、且还是同一场播报：合并时优先保留，避免边界处反复重开音频
-            Listening known = tracked.get(speaker.getBlockPos());
-            if (known != null && known.session == speaker.getActiveSession())
-                keep.add(speaker.getBlockPos());
+            long session = speaker.getActiveSession();
+            double distance = speaker.distanceSq(px, py, pz);
+            Listening known = tracked.get(session);
+            boolean current = known != null && known.pos.equals(speaker.getBlockPos());
+            double score = current ? distance - SWITCH_HYSTERESIS_SQ : distance;
+            Double best = chosenScore.get(session);
+            if (best == null || score < best) {
+                chosen.put(session, speaker);
+                chosenScore.put(session, score);
+            }
         }
 
-        // 重叠区域的音箱合并成一只出声，避免同一份音频从多只音箱叠出
-        Set<BlockPos> seen = new HashSet<>();
-        for (SpeakerBlockEntity speaker : SpeakerZones.representatives(player, audible, keep)) {
+        for (Map.Entry<Long, SpeakerBlockEntity> entry : chosen.entrySet()) {
+            long session = entry.getKey();
+            SpeakerBlockEntity speaker = entry.getValue();
             BlockPos pos = speaker.getBlockPos();
-            long session = speaker.getActiveSession();
             float volume = speaker.getActiveVolume();
-            seen.add(pos);
+            Listening known = tracked.get(session);
 
-            Listening known = tracked.get(pos);
-            if (known != null && known.session == session) {
-                // 同一只音箱、同一场播报：只有音量变化才发包
+            if (known != null && known.pos.equals(pos)) {
+                // 还是同一只音箱：只有音量变化才发包
                 if (Float.compare(known.lastVolume, volume) != 0) {
                     known.lastVolume = volume;
                     PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(session, pos, volume));
@@ -126,8 +133,13 @@ public class SpeakerEvents {
                 continue;
             }
 
-            // 新进入这只音箱的范围（或它开始了新一场播报）：下发播放包，按已播进度对齐
-            tracked.put(pos, new Listening(session, volume));
+            // 新进入范围，或走到了另一只更近的音箱：让客户端把声源移过去（带已播进度）
+            if (known == null)
+                tracked.put(session, new Listening(session, pos, volume));
+            else {
+                known.pos = pos;
+                known.lastVolume = volume;
+            }
             float elapsedSeconds =
                 (System.currentTimeMillis() - speaker.getPlaybackStartTime()) / 1000.0f;
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
@@ -137,31 +149,30 @@ public class SpeakerEvents {
                 speaker.getActiveAudioSources(), pos));
         }
 
-        // 走远 / 音箱停止 / 被停用：停掉这一只声源
-        Iterator<Map.Entry<BlockPos, Listening>> it = tracked.entrySet().iterator();
+        // 走远 / 播报结束 / 音箱被停用：停掉该场播报
+        Iterator<Map.Entry<Long, Listening>> it = tracked.entrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<BlockPos, Listening> entry = it.next();
-            if (seen.contains(entry.getKey()))
+            Map.Entry<Long, Listening> entry = it.next();
+            if (chosen.containsKey(entry.getKey()))
                 continue;
             PacketDistributor.sendToPlayer(player,
-                new AnnouncementStopPacket(entry.getValue().session, entry.getKey()));
+                new AnnouncementStopPacket(entry.getKey(), entry.getValue().pos));
             it.remove();
         }
     }
 
     /** 客户端报告某场播报播放完毕：清掉该 session 的收听记录，便于重新进入时续播。 */
     public static void onSessionFinished(UUID playerId, long session) {
-        Map<BlockPos, Listening> tracked = PLAYER_SOURCES.get(playerId);
+        Map<Long, Listening> tracked = PLAYER_SESSIONS.get(playerId);
         if (tracked != null)
-            tracked.values().removeIf(listening -> listening.session == session);
+            tracked.remove(session);
     }
 
     /** 是否还有玩家在听这场播报（用于决定能否清空音箱的播放状态）。 */
     public static boolean anyTracking(long session) {
-        for (Map<BlockPos, Listening> tracked : PLAYER_SOURCES.values()) {
-            for (Listening listening : tracked.values())
-                if (listening.session == session)
-                    return true;
+        for (Map<Long, Listening> tracked : PLAYER_SESSIONS.values()) {
+            if (tracked.containsKey(session))
+                return true;
         }
         return false;
     }

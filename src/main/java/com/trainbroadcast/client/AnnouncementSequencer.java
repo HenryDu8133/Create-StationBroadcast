@@ -20,16 +20,15 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 /**
- * 客户端播报播放器（按音箱多声源）。
+ * 客户端播报播放器。
  *
  * <p>一场播报由一串 token 组成（例如 {@code ksts ja-1 ja-zt ja-CE ...}）。
- * 一只音箱 = 一个定位声源：所有 token 的音频在客户端被拼成**一条连续的 PCM 流**
- * 交给声音引擎，段与段之间不重建声音实例，因此没有逐句停顿/重复起音。
+ * 所有 token 的音频在客户端被拼成**一条连续的 PCM 流**交给声音引擎，段与段之间
+ * 不重建声音实例，因此没有逐句停顿/重复起音。
  *
- * <p>同一场播报（session 相同）会在多只音箱上各开一个声源，玩家在重叠区域能同时
- * 听到多只音箱，走出某只音箱的范围就停掉那一只。这样“从一个音箱区域走到另一个”
- * 完全由距离衰减自然完成，不需要任何“切换音箱”的逻辑——与《讲解石与颂美铃》
- * 的“多台音响按公共时间轴同步播放”模型一致。
+ * <p>同一场播报（session 相同）在客户端始终只有一条音频流：服务端为每位听众挑
+ * 离自己最近的一只音箱，玩家走到另一片区域时这里只把声源位置移过去，音频继续播放。
+ * 因此既不会重播，也不会在重叠区域听到两份错位的声音。
  *
  * <p>没有音频来源的 token 直接跳过（不会中断整场播报）；服务端仍会异步补下载，
  * 下次播放即可命中本地缓存。
@@ -47,11 +46,11 @@ public final class AnnouncementSequencer {
      */
     private static final int MAX_EOF_WAIT_TICKS = 20 * 10;
 
-    /** 同一玩家最多同时播放几只音箱，避免极端情况下同时解码过多音频流。 */
+    /** 同一玩家最多同时播放几场不同的播报，避免极端情况下同时解码过多音频流。 */
     private static final int MAX_SOURCES = 8;
 
-    /** 当前这一组播报的音箱声源：key = 音箱坐标。 */
-    private static final Map<BlockPos, Job> JOBS = new LinkedHashMap<>();
+    /** 当前在播的每一场播报：key = session。同一场播报始终只有一条音频流，换音箱只移动声源。 */
+    private static final Map<Long, Job> JOBS = new LinkedHashMap<>();
     /** 当前这一组播报的 session / 优先级；-1 表示没有在播。 */
     private static long groupSession = -1L;
     private static int groupPriority = -1;
@@ -90,25 +89,21 @@ public final class AnnouncementSequencer {
             groupPriority = priority;
         }
 
-        Job existing = JOBS.get(speakerPos);
+        Job existing = JOBS.get(session);
         if (existing != null && !existing.isFinished()) {
-            // 同一只音箱的同场播报：只更新音量/标题，不重播
-            existing.volume = volume;
-            existing.title = title == null ? "" : title;
-            existing.station = station == null ? "" : station;
-            if (existing.instance != null)
-                existing.instance.setVolume(volume);
+            // 同一场播报：不重开音频流，只把声源移到新音箱（走路换区域时声音保持连续）
+            existing.follow(speakerPos, x, y, z, volume, title, station);
             return;
         }
         if (JOBS.size() >= MAX_SOURCES) {
-            LOGGER.debug("TrainBroadcast 同时播放的音箱已达上限 {}，忽略音箱 {}", MAX_SOURCES, speakerPos);
+            LOGGER.debug("TrainBroadcast 同时播放的播报已达上限 {}，忽略 session={}", MAX_SOURCES, session);
             return;
         }
 
         Job fresh = new Job(mc, session, speakerPos, tokens, title, station, audioSources,
             volume, pitch, priority, positional, x, y, z);
         fresh.start(elapsedSeconds);
-        JOBS.put(speakerPos, fresh);
+        JOBS.put(session, fresh);
         LOGGER.debug("TrainBroadcast 开始播报 session={} 音箱={} 声源数={}", session, speakerPos, JOBS.size());
     }
 
@@ -119,7 +114,7 @@ public final class AnnouncementSequencer {
         if (mc == null) return;
 
         boolean removed = false;
-        Iterator<Map.Entry<BlockPos, Job>> it = JOBS.entrySet().iterator();
+        Iterator<Map.Entry<Long, Job>> it = JOBS.entrySet().iterator();
         while (it.hasNext()) {
             Job job = it.next().getValue();
             if (job.isFinished()) {
@@ -183,34 +178,28 @@ public final class AnnouncementSequencer {
 
     /** 播放中收到某只音箱的音量调整。 */
     public static synchronized void updateVolume(long session, BlockPos speakerPos, float volume) {
-        if (groupSession != session || speakerPos == null)
-            return;
-        Job job = JOBS.get(speakerPos);
+        Job job = JOBS.get(session);
         if (job == null)
+            return;
+        // 声源可能已经移动到别的音箱，忽略旧音箱的迟到音量包
+        if (speakerPos != null && !BlockPos.ZERO.equals(speakerPos)
+                && !speakerPos.equals(job.speakerPos()))
             return;
         job.volume = volume;
         if (job.instance != null)
             job.instance.setVolume(volume);
     }
 
-    /** 停止指定 session / 音箱（由服务端下发）；speakerPos 为 ZERO 时停整场。 */
+    /** 停止指定 session；speakerPos 为 ZERO 时停整场，否则只停还停留在这只音箱上的那一条。 */
     public static synchronized void stopSession(long session, BlockPos speakerPos) {
-        if (groupSession != session)
+        Job job = JOBS.get(session);
+        if (job == null)
             return;
-        if (speakerPos == null || BlockPos.ZERO.equals(speakerPos)) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc != null) {
-                stopAll(mc, "session-stop");
-            } else {
-                JOBS.clear();
-                groupSession = -1L;
-                groupPriority = -1;
-            }
-            return;
-        }
-        Job job = JOBS.remove(speakerPos);
-        if (job != null)
-            job.stopClip("stop-source");
+        if (speakerPos != null && !BlockPos.ZERO.equals(speakerPos)
+                && !speakerPos.equals(job.speakerPos()))
+            return; // 过期的“旧音箱”停止指令
+        JOBS.remove(session);
+        job.stopClip("session-stop");
         if (JOBS.isEmpty()) {
             groupSession = -1L;
             groupPriority = -1;
@@ -268,7 +257,7 @@ public final class AnnouncementSequencer {
 
         private final Minecraft mc;
         private final long session;
-        private final BlockPos speakerPos;
+        private BlockPos speakerPos;
         private final List<String> tokens;
         private final Map<String, PlayAnnouncementPacket.AudioSource> audioSources;
         private String title;
@@ -413,6 +402,27 @@ public final class AnnouncementSequencer {
             } else {
                 this.eofTailTicks = -1;
                 this.eofWaitTicks = 0;
+            }
+        }
+
+        BlockPos speakerPos() {
+            return this.speakerPos;
+        }
+
+        /**
+         * 换到另一只音箱：只移动声源位置并更新音量/标题，音频流本身继续播放，
+         * 因此不会重播、也不会产生两份错位的声音。
+         */
+        void follow(BlockPos pos, double nx, double ny, double nz, float newVolume,
+                    String newTitle, String newStation) {
+            this.speakerPos = pos;
+            this.volume = newVolume;
+            this.title = newTitle == null ? "" : newTitle;
+            this.station = newStation == null ? "" : newStation;
+            AnnouncementSoundInstance current = this.instance;
+            if (current != null) {
+                current.moveTo(nx, ny, nz);
+                current.setVolume(newVolume);
             }
         }
 
