@@ -18,7 +18,7 @@
     }
   },
   "result": {
-    "id": "trainbroadcast:broadcast_console",
+    "id": "create_stationbroadcast:broadcast_console",
     "count": 1
   }
 }

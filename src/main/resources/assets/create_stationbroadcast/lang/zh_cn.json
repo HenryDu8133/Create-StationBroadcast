@@ -1,15 +1,15 @@
 {
-  "itemGroup.trainbroadcast": "车站广播系统",
-  "block.trainbroadcast.broadcast_host": "广播主机",
-  "item.trainbroadcast.broadcast_host": "广播主机",
-  "block.trainbroadcast.broadcast_console": "广播控制台",
-  "item.trainbroadcast.broadcast_console": "广播控制台",
-  "block.trainbroadcast.speaker": "音柱",
-  "item.trainbroadcast.speaker": "音柱",
-  "block.trainbroadcast.intercom_speaker": "对讲音箱",
-  "item.trainbroadcast.intercom_speaker": "对讲音箱",
-  "block.trainbroadcast.horn_speaker": "吊挂式号角喇叭",
-  "item.trainbroadcast.horn_speaker": "吊挂式号角喇叭",
-  "block.trainbroadcast.wall_horn_speaker": "挂壁式号角喇叭",
-  "item.trainbroadcast.wall_horn_speaker": "挂壁式号角喇叭"
+  "itemGroup.create_stationbroadcast": "车站广播系统",
+  "block.create_stationbroadcast.broadcast_host": "广播主机",
+  "item.create_stationbroadcast.broadcast_host": "广播主机",
+  "block.create_stationbroadcast.broadcast_console": "广播控制台",
+  "item.create_stationbroadcast.broadcast_console": "广播控制台",
+  "block.create_stationbroadcast.speaker": "音柱",
+  "item.create_stationbroadcast.speaker": "音柱",
+  "block.create_stationbroadcast.intercom_speaker": "对讲音箱",
+  "item.create_stationbroadcast.intercom_speaker": "对讲音箱",
+  "block.create_stationbroadcast.horn_speaker": "吊挂式号角喇叭",
+  "item.create_stationbroadcast.horn_speaker": "吊挂式号角喇叭",
+  "block.create_stationbroadcast.wall_horn_speaker": "挂壁式号角喇叭",
+  "item.create_stationbroadcast.wall_horn_speaker": "挂壁式号角喇叭"
 }

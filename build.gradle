@@ -14,10 +14,8 @@ version = mod_version
 group = mod_group_id
 
 repositories {
-    // 本地预播种仓库
     maven { url = "libs-maven" }
     mavenLocal()
-    // 阿里云镜像，加速基础依赖下载
     maven { url = "https://maven.aliyun.com/repository/public" }
     mavenCentral()
     maven { url = "https://maven.minecraftforge.net" }
@@ -44,14 +42,10 @@ base {
     archivesName = mod_id
 }
 
-// Mojang 自 1.20.5 起要求 Java 21；toolchain 会自动找系统里的 JDK21 或下载 EAP 构建。
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-// =============================================================================
-// 性能：runs（runClient / runServer）启动加速
-// - JVM: 4G 堆 + ZGC 低延迟收集器 + CDS 类共享 + AOT Graal JIT 预热
-// - 日志：从 debug 改 info，砍掉 REGISTRIES 这种几 MB 的无用 marker
-// =============================================================================
+
 runs {
     configureEach {
         // ===== 运行时 JVM 参数（最能提速的部分）=====
@@ -67,8 +61,6 @@ runs {
         )
 
         // ===== 日志降噪 =====
-        // 原 debug 级 + REGISTRIES markers 会在启动时把几万条注册表 dump 打到控制台，
-        // 不仅慢还会让你想看的日志全被刷没。这里改成 info 并禁用 REGISTRIES。
         systemProperty 'forge.logging.console.level', 'info'
 
         modSource project.sourceSets.main
@@ -108,15 +100,14 @@ dependencies {
     implementation "net.neoforged:neoforge:${neo_version}"
     implementation files('libs/jaad-0.8.8.jar')
 
-    // Create slim（用 transitive=false 避免拉入 JEI/FTB Chunks 等一大堆可选传递依赖）
-    // 以下三个是 Create slim 的 mods.toml 声明的强制依赖（MANDATORY），必须显式声明且坐标完全匹配
+
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}") { transitive = false }
     implementation("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
     implementation("dev.engine-room.vanillin:vanillin-neoforge-${minecraft_version}:${vanillin_version}")
     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
 
-    // Create Railways Navigator (Local Lib to bypass maven issues)
+
     implementation files('libs/createrailwaysnavigator-neoforge-1.21.1-beta-0.10.0-C6.jar')
     implementation files('libs/dragonlib-neoforge-1.21.1-beta-3.0.28.jar')
 }
@@ -133,7 +124,8 @@ tasks.withType(ProcessResources).configureEach {
             mod_license            : mod_license,
             mod_version            : mod_version,
             mod_authors            : mod_authors,
-            mod_description        : mod_description
+            mod_description        : mod_description,
+            crn_version_range      : "[${crn_version},)".toString()
     ]
     inputs.properties replaceProperties
 
@@ -157,7 +149,7 @@ publishing {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-    // 编译优化：加快增量编译 + 启用方法句柄内联提示
+
     options.forkOptions.jvmArgs?.addAll([
         '-Xmx2G',
         '-XX:+UseG1GC'

@@ -18,7 +18,7 @@
     }
   },
   "result": {
-    "id": "trainbroadcast:intercom_speaker",
+    "id": "create_stationbroadcast:intercom_speaker",
     "count": 1
   }
 }

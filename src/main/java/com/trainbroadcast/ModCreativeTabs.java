@@ -14,7 +14,7 @@ public final class ModCreativeTabs {
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TRAIN_BROADCAST =
         TABS.register("train_broadcast", () -> CreativeModeTab.builder()
-            .title(Component.translatable("itemGroup.trainbroadcast"))
+            .title(Component.translatable("itemGroup.create_stationbroadcast"))
             .icon(() -> new ItemStack(ModBlocks.SPEAKER_ITEM.get()))
             .displayItems((parameters, output) -> {
                 output.accept(ModBlocks.SPEAKER_ITEM.get());

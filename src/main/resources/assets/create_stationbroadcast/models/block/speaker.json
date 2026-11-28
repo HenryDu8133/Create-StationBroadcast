@@ -2,8 +2,8 @@
   "parent": "minecraft:block/block",
   "textures": {
     "particle": "#body",
-    "body": "trainbroadcast:block/speaker_body",
-    "front": "trainbroadcast:block/speaker_front"
+    "body": "create_stationbroadcast:block/speaker_body",
+    "front": "create_stationbroadcast:block/speaker_front"
   },
   "elements": [
     {

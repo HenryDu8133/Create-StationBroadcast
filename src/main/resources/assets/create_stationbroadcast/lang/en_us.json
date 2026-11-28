@@ -1,15 +1,15 @@
 {
-  "itemGroup.trainbroadcast": "Train Broadcast",
-  "block.trainbroadcast.broadcast_host": "Broadcast Host",
-  "item.trainbroadcast.broadcast_host": "Broadcast Host",
-  "block.trainbroadcast.broadcast_console": "Broadcast Console",
-  "item.trainbroadcast.broadcast_console": "Broadcast Console",
-  "block.trainbroadcast.speaker": "Broadcast Speaker",
-  "item.trainbroadcast.speaker": "Broadcast Speaker",
-  "block.trainbroadcast.intercom_speaker": "Intercom Speaker",
-  "item.trainbroadcast.intercom_speaker": "Intercom Speaker",
-  "block.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
-  "item.trainbroadcast.horn_speaker": "Hanging Horn Speaker",
-  "block.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker",
-  "item.trainbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker"
+  "itemGroup.create_stationbroadcast": "Train Broadcast",
+  "block.create_stationbroadcast.broadcast_host": "Broadcast Host",
+  "item.create_stationbroadcast.broadcast_host": "Broadcast Host",
+  "block.create_stationbroadcast.broadcast_console": "Broadcast Console",
+  "item.create_stationbroadcast.broadcast_console": "Broadcast Console",
+  "block.create_stationbroadcast.speaker": "Broadcast Speaker",
+  "item.create_stationbroadcast.speaker": "Broadcast Speaker",
+  "block.create_stationbroadcast.intercom_speaker": "Intercom Speaker",
+  "item.create_stationbroadcast.intercom_speaker": "Intercom Speaker",
+  "block.create_stationbroadcast.horn_speaker": "Hanging Horn Speaker",
+  "item.create_stationbroadcast.horn_speaker": "Hanging Horn Speaker",
+  "block.create_stationbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker",
+  "item.create_stationbroadcast.wall_horn_speaker": "Wall Mounted Horn Speaker"
 }

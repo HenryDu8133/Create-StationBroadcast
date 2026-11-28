@@ -21,7 +21,7 @@
     }
   },
   "result": {
-    "id": "trainbroadcast:broadcast_host",
+    "id": "create_stationbroadcast:broadcast_host",
     "count": 1
   }
 }

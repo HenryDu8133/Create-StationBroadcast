@@ -10,9 +10,9 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 ![四种音箱模型](docs/images/speakers-showcase.png)
 
 - 显示名称：`Create: StationBroadcast`
-- 模组 ID：`trainbroadcast`
+- 模组 ID：`create_stationbroadcast`
 - 作者：`Henry_Du`
-- 版本：`0.2.1`
+- 版本：`2.3.2`
 - 运行环境：NeoForge 21.1.219+ / Minecraft 1.21.1 / Java 21
 
 ***
@@ -116,9 +116,9 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 1. **摆放音箱**：手持音箱物品右键可绑定站点名（Shift+右键清除），放下后右键音箱可继续编辑绑定与音量。
 2. **放置广播主机**：右键打开界面，填写站点编号（如 `CK`）与中文名，保存后会自动扫描并关联该编号下的 Create 车站。
 3. **放置广播控制台**：绑定同一站点编号后即可查看列车、手动播报与配置自动播放。
-4. **配置音频来源**：在客户端执行 `/trainbroadcast audio repo save <URL> [分支]`，或在
-   `config/trainbroadcast-common.toml` 的 `audioRepo` 段填写远端地址。没有远端也可以把音频直接放进
-   `config/trainbroadcast/audio/` 下的分类目录。
+4. **配置音频来源**：在客户端执行 `/create_stationbroadcast audio repo save <URL> [分支]`，或在
+   `config/create_stationbroadcast-common.toml` 的 `audioRepo` 段填写远端地址。没有远端也可以把音频直接放进
+   `config/create_stationbroadcast/audio/` 下的分类目录。
 
 ***
 
@@ -137,12 +137,12 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 ### 本地目录结构
 
 ```
-config/trainbroadcast/audio/
+config/create_stationbroadcast/audio/
 ├── custom/          玩家自定义覆盖（最高优先级）
 ├── Music/ Voice/ Beep/ Station/   资源包默认音频（Station 优先级最高）
 ```
 
-HTTP 缓存位于 `config/trainbroadcast/cache/audio/<类别>/`，与远端目录结构保持一致，可直接相互拷贝。
+HTTP 缓存位于 `config/create_stationbroadcast/cache/audio/<类别>/`，与远端目录结构保持一致，可直接相互拷贝。
 
 ### 可选：伴生管理端接口
 
@@ -164,8 +164,8 @@ HTTP 缓存位于 `config/trainbroadcast/cache/audio/<类别>/`，与远端目�
 
 播报内容由模板决定，按以下顺序取第一个命中项：
 
-1. `config/trainbroadcast/stations/<站点>.json` —— 站点覆盖
-2. 数据包 `data/<命名空间>/trainbroadcast/templates/<类型>.json` 或内置 `all.json`
+1. `config/create_stationbroadcast/stations/<站点>.json` —— 站点覆盖
+2. 数据包 `data/<命名空间>/create_stationbroadcast/templates/<类型>.json` 或内置 `all.json`
 3. 代码内置的默认序列
 
 模板示例：
@@ -186,14 +186,14 @@ HTTP 缓存位于 `config/trainbroadcast/cache/audio/<类别>/`，与远端目�
 
 | 路径                                             | 说明                           |
 | ---------------------------------------------- | ---------------------------- |
-| `config/trainbroadcast-common.toml`            | 探测阈值、音量、音高、音频仓库、事件开关等        |
-| `config/trainbroadcast/host_profiles.json`     | 广播主机/控制台配置：站点、预设、音箱绑定、自动播放列表 |
-| `config/trainbroadcast/overrides.json`         | 通过命令持久化的音频仓库设置               |
-| `config/trainbroadcast/stations/*.json`        | 站点级模板与开关覆盖                   |
-| `config/trainbroadcast/audio-index-cache.json` | 音频清单缓存                       |
-| `config/trainbroadcast/name-map-cache.json`    | 站名映射缓存                       |
-| `config/trainbroadcast/list.txt`、`line.txt`    | 站码 → 中文名、站码前缀 → 线路名          |
-| `config/trainbroadcast/cache/audio/`           | 下载的音频缓存                      |
+| `config/create_stationbroadcast-common.toml`            | 探测阈值、音量、音高、音频仓库、事件开关等        |
+| `config/create_stationbroadcast/host_profiles.json`     | 广播主机/控制台配置：站点、预设、音箱绑定、自动播放列表 |
+| `config/create_stationbroadcast/overrides.json`         | 通过命令持久化的音频仓库设置               |
+| `config/create_stationbroadcast/stations/*.json`        | 站点级模板与开关覆盖                   |
+| `config/create_stationbroadcast/audio-index-cache.json` | 音频清单缓存                       |
+| `config/create_stationbroadcast/name-map-cache.json`    | 站名映射缓存                       |
+| `config/create_stationbroadcast/list.txt`、`line.txt`    | 站码 → 中文名、站码前缀 → 线路名          |
+| `config/create_stationbroadcast/cache/audio/`           | 下载的音频缓存                      |
 
 主要配置段：`detection`（探测阈值与冷却）、`announcement`（语言、音量、音高）、`audioRepo`（远端音频）、
 `speaker`（指示灯时长）、`audio`（本地音频目录、线路名）、`events`（各播报类型总开关）。
@@ -203,15 +203,15 @@ HTTP 缓存位于 `config/trainbroadcast/cache/audio/<类别>/`，与远端目�
 ## 客户端命令
 
 ```
-/trainbroadcast tb                       查看版本与命令帮助
-/trainbroadcast audio status             查看音频仓库与下载统计
-/trainbroadcast audio rescan             重建本地音频索引
-/trainbroadcast audio clear              清空 HTTP 音频缓存
-/trainbroadcast audio get <token>        后台下载指定音频
-/trainbroadcast audio repo show          查看当前音频仓库设置
-/trainbroadcast audio repo open          打开配置目录
-/trainbroadcast audio repo set <URL> [分支]    仅本次会话生效
-/trainbroadcast audio repo save <URL> [分支]   写入 overrides.json 永久保存
+/create_stationbroadcast tb                       查看版本与命令帮助
+/create_stationbroadcast audio status             查看音频仓库与下载统计
+/create_stationbroadcast audio rescan             重建本地音频索引
+/create_stationbroadcast audio clear              清空 HTTP 音频缓存
+/create_stationbroadcast audio get <token>        后台下载指定音频
+/create_stationbroadcast audio repo show          查看当前音频仓库设置
+/create_stationbroadcast audio repo open          打开配置目录
+/create_stationbroadcast audio repo set <URL> [分支]    仅本次会话生效
+/create_stationbroadcast audio repo save <URL> [分支]   写入 overrides.json 永久保存
 ```
 
 ***
@@ -239,7 +239,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-产物位于 `build/libs/trainbroadcast-0.2.1.jar`。开发环境可直接运行：
+产物位于 `build/libs/create_stationbroadcast-2.3.2.jar`。开发环境可直接运行：
 
 ```bash
 gradlew.bat runClient
@@ -259,8 +259,8 @@ src/main/java/com/trainbroadcast/
 ├── item/           音箱物品与绑定 NBT
 └── network/        全部网络包（播放、配置、状态、TTS 等）
 src/main/resources/
-├── assets/trainbroadcast/   模型、贴图、语言文件
-└── data/trainbroadcast/     战利品表、内置模板
+├── assets/create_stationbroadcast/   模型、贴图、语言文件
+└── data/create_stationbroadcast/     战利品表、内置模板
 ```
 
 ***

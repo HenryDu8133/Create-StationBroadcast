@@ -49,7 +49,7 @@ public final class RemoteAudioIndexManager {
     private static final int MAX_FILES = 20_000;
     private static final int MAX_CLIENT_TOKENS = 8_192;
     private static final Path CACHE_FILE = FMLPaths.CONFIGDIR.get()
-        .resolve("trainbroadcast").resolve("audio-index-cache.json");
+        .resolve("create_stationbroadcast").resolve("audio-index-cache.json");
     private static final ScheduledExecutorService WORKER = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread thread = new Thread(r, "TrainBroadcast-AudioIndex");
         thread.setDaemon(true);

@@ -31,7 +31,7 @@ public final class BroadcastHostProfileManager {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path PROFILE_FILE = FMLPaths.CONFIGDIR.get()
-        .resolve("trainbroadcast").resolve("host_profiles.json");
+        .resolve("create_stationbroadcast").resolve("host_profiles.json");
 
     public static final int DEFAULT_AUTO_PLAY_INTERVAL_SECONDS = 15;
     public static final int MIN_AUTO_PLAY_INTERVAL_SECONDS = 5;

@@ -43,7 +43,7 @@ public final class TrainBroadcastClientCommands {
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
-            Commands.literal("trainbroadcast")
+            Commands.literal("create_stationbroadcast")
                 .then(Commands.literal("tb")
                     .executes(ctx -> {
                         ctx.getSource().sendSuccess(() -> Component.literal(
@@ -106,7 +106,7 @@ public final class TrainBroadcastClientCommands {
                             return Command.SINGLE_SUCCESS;
                         }))
                         .then(Commands.literal("open").executes(ctx -> {
-                            Path audio = FMLPaths.CONFIGDIR.get().resolve("trainbroadcast");
+                            Path audio = FMLPaths.CONFIGDIR.get().resolve("create_stationbroadcast");
                             try { Files.createDirectories(audio); } catch (Exception ignored) {}
                             Util.getPlatform().openUri(audio.toUri());
                             ctx.getSource().sendSuccess(() -> Component.literal("已在系统文件管理器打开：" + audio), false);
@@ -150,7 +150,7 @@ public final class TrainBroadcastClientCommands {
         String msg;
         if (persist) {
             Path overrides = FMLPaths.CONFIGDIR.get()
-                .resolve("trainbroadcast").resolve("overrides.json");
+                .resolve("create_stationbroadcast").resolve("overrides.json");
             try {
                 Files.createDirectories(overrides.getParent());
                 JsonObject root = new JsonObject();

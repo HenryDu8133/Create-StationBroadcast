@@ -2,9 +2,9 @@
   "parent": "minecraft:block/block",
   "textures": {
     "particle": "#shell",
-    "shell": "trainbroadcast:block/spk_shell",
-    "grille": "trainbroadcast:block/spk_grille",
-    "metal": "trainbroadcast:block/spk_bracket"
+    "shell": "create_stationbroadcast:block/spk_shell",
+    "grille": "create_stationbroadcast:block/spk_grille",
+    "metal": "create_stationbroadcast:block/spk_bracket"
   },
   "elements": [
     {"from": [6.8, 8.1329, 7.5506], "to": [9.2, 10.3329, 10.3506],

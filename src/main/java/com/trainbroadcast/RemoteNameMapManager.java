@@ -37,7 +37,7 @@ public final class RemoteNameMapManager {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CACHE_FILE = FMLPaths.CONFIGDIR.get()
-        .resolve("trainbroadcast").resolve("name-map-cache.json");
+        .resolve("create_stationbroadcast").resolve("name-map-cache.json");
     private static final long RETRY_INTERVAL_MS = 30_000L;
 
     private static final ScheduledExecutorService WORKER = Executors.newSingleThreadScheduledExecutor(r -> {

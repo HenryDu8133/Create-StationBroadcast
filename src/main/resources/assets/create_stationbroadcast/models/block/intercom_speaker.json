@@ -2,9 +2,9 @@
   "parent": "minecraft:block/block",
   "textures": {
     "particle": "#shell",
-    "shell": "trainbroadcast:block/spk_shell",
-    "face": "trainbroadcast:block/spk_intercom_face",
-    "metal": "trainbroadcast:block/spk_bracket"
+    "shell": "create_stationbroadcast:block/spk_shell",
+    "face": "create_stationbroadcast:block/spk_intercom_face",
+    "metal": "create_stationbroadcast:block/spk_bracket"
   },
   "elements": [
     {

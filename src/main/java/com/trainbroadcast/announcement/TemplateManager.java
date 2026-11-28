@@ -33,7 +33,7 @@ public class TemplateManager {
     public static final TemplateManager INSTANCE = new TemplateManager();
 
     private static final Gson GSON = new GsonBuilder().setLenient().create();
-    private static final String PACK_DIR = "trainbroadcast/templates";
+    private static final String PACK_DIR = "create_stationbroadcast/templates";
 
     private final Map<AnnouncementType, String> globalTemplates = new EnumMap<>(AnnouncementType.class);
     private final Map<AnnouncementType, Boolean> globalEnabled = new EnumMap<>(AnnouncementType.class);
@@ -106,7 +106,7 @@ public class TemplateManager {
     // -------------------------------
 
     private static Path stationDir() {
-        return FMLPaths.CONFIGDIR.get().resolve("trainbroadcast").resolve("stations");
+        return FMLPaths.CONFIGDIR.get().resolve("create_stationbroadcast").resolve("stations");
     }
 
     private static String sanitizeStation(String name) {

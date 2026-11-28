@@ -6,7 +6,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "trainbroadcast:broadcast_host"
+          "name": "create_stationbroadcast:broadcast_host"
         }
       ],
       "conditions": [
@@ -16,5 +16,5 @@
       ]
     }
   ],
-  "random_sequence": "trainbroadcast:blocks/broadcast_host"
+  "random_sequence": "create_stationbroadcast:blocks/broadcast_host"
 }

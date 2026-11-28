@@ -1,20 +1,20 @@
 {
   "variants": {
-    "mount=wall,facing=north,enabled=false": { "model": "trainbroadcast:block/intercom_speaker", "y": 0 },
-    "mount=wall,facing=north,enabled=true": { "model": "trainbroadcast:block/intercom_speaker", "y": 0 },
-    "mount=wall,facing=east,enabled=false": { "model": "trainbroadcast:block/intercom_speaker", "y": 90 },
-    "mount=wall,facing=east,enabled=true": { "model": "trainbroadcast:block/intercom_speaker", "y": 90 },
-    "mount=wall,facing=south,enabled=false": { "model": "trainbroadcast:block/intercom_speaker", "y": 180 },
-    "mount=wall,facing=south,enabled=true": { "model": "trainbroadcast:block/intercom_speaker", "y": 180 },
-    "mount=wall,facing=west,enabled=false": { "model": "trainbroadcast:block/intercom_speaker", "y": 270 },
-    "mount=wall,facing=west,enabled=true": { "model": "trainbroadcast:block/intercom_speaker", "y": 270 },
-    "mount=ceiling,facing=north,enabled=false": { "model": "trainbroadcast:block/intercom_speaker_ceiling", "y": 0 },
-    "mount=ceiling,facing=north,enabled=true": { "model": "trainbroadcast:block/intercom_speaker_ceiling", "y": 0 },
-    "mount=ceiling,facing=east,enabled=false": { "model": "trainbroadcast:block/intercom_speaker_ceiling", "y": 0 },
-    "mount=ceiling,facing=east,enabled=true": { "model": "trainbroadcast:block/intercom_speaker_ceiling", "y": 0 },
-    "mount=ceiling,facing=south,enabled=false": { "model": "trainbroadcast:block/intercom_speaker_ceiling", "y": 0 },
-    "mount=ceiling,facing=south,enabled=true": { "model": "trainbroadcast:block/intercom_speaker_ceiling", "y": 0 },
-    "mount=ceiling,facing=west,enabled=false": { "model": "trainbroadcast:block/intercom_speaker_ceiling", "y": 0 },
-    "mount=ceiling,facing=west,enabled=true": { "model": "trainbroadcast:block/intercom_speaker_ceiling", "y": 0 }
+    "mount=wall,facing=north,enabled=false": { "model": "create_stationbroadcast:block/intercom_speaker", "y": 0 },
+    "mount=wall,facing=north,enabled=true": { "model": "create_stationbroadcast:block/intercom_speaker", "y": 0 },
+    "mount=wall,facing=east,enabled=false": { "model": "create_stationbroadcast:block/intercom_speaker", "y": 90 },
+    "mount=wall,facing=east,enabled=true": { "model": "create_stationbroadcast:block/intercom_speaker", "y": 90 },
+    "mount=wall,facing=south,enabled=false": { "model": "create_stationbroadcast:block/intercom_speaker", "y": 180 },
+    "mount=wall,facing=south,enabled=true": { "model": "create_stationbroadcast:block/intercom_speaker", "y": 180 },
+    "mount=wall,facing=west,enabled=false": { "model": "create_stationbroadcast:block/intercom_speaker", "y": 270 },
+    "mount=wall,facing=west,enabled=true": { "model": "create_stationbroadcast:block/intercom_speaker", "y": 270 },
+    "mount=ceiling,facing=north,enabled=false": { "model": "create_stationbroadcast:block/intercom_speaker_ceiling", "y": 0 },
+    "mount=ceiling,facing=north,enabled=true": { "model": "create_stationbroadcast:block/intercom_speaker_ceiling", "y": 0 },
+    "mount=ceiling,facing=east,enabled=false": { "model": "create_stationbroadcast:block/intercom_speaker_ceiling", "y": 0 },
+    "mount=ceiling,facing=east,enabled=true": { "model": "create_stationbroadcast:block/intercom_speaker_ceiling", "y": 0 },
+    "mount=ceiling,facing=south,enabled=false": { "model": "create_stationbroadcast:block/intercom_speaker_ceiling", "y": 0 },
+    "mount=ceiling,facing=south,enabled=true": { "model": "create_stationbroadcast:block/intercom_speaker_ceiling", "y": 0 },
+    "mount=ceiling,facing=west,enabled=false": { "model": "create_stationbroadcast:block/intercom_speaker_ceiling", "y": 0 },
+    "mount=ceiling,facing=west,enabled=true": { "model": "create_stationbroadcast:block/intercom_speaker_ceiling", "y": 0 }
   }
 }

@@ -6,7 +6,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "trainbroadcast:broadcast_console"
+          "name": "create_stationbroadcast:broadcast_console"
         }
       ],
       "conditions": [
@@ -16,5 +16,5 @@
       ]
     }
   ],
-  "random_sequence": "trainbroadcast:blocks/broadcast_console"
+  "random_sequence": "create_stationbroadcast:blocks/broadcast_console"
 }

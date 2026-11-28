@@ -15,7 +15,7 @@
     }
   },
   "result": {
-    "id": "trainbroadcast:horn_speaker",
+    "id": "create_stationbroadcast:horn_speaker",
     "count": 1
   }
 }

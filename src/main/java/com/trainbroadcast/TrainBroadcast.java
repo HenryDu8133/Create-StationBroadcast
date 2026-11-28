@@ -45,7 +45,7 @@ import de.mrjulsen.crn.api.event.RailwayBackendEvents;
 @Mod(TrainBroadcast.MODID)
 public class TrainBroadcast {
 
-    public static final String MODID = "trainbroadcast";
+    public static final String MODID = "create_stationbroadcast";
     public static final int MANUAL_PRIORITY_BASE = 100;
 
     public static final AnnouncementDetector DETECTOR = new AnnouncementDetector();
@@ -230,7 +230,7 @@ public class TrainBroadcast {
     // -------- Override persistence (supports repo set/save commands) --------
 
     private static final Path OVERRIDES_JSON = FMLPaths.CONFIGDIR.get()
-        .resolve("trainbroadcast").resolve("overrides.json");
+        .resolve("create_stationbroadcast").resolve("overrides.json");
 
     static void onConfigLoaded(ModConfigEvent.Loading event) {
         if (event.getConfig().getModId().equals(MODID))

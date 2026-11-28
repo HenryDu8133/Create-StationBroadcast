@@ -1,13 +1,13 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "bezel": "trainbroadcast:block/console_bezel",
-    "screen": "trainbroadcast:block/console_screen",
-    "dark": "trainbroadcast:block/rh_dark",
-    "metal": "trainbroadcast:block/rh_metal",
-    "vent": "trainbroadcast:block/rh_vent",
-    "green": "trainbroadcast:block/rh_green",
-    "particle": "trainbroadcast:block/console_bezel"
+    "bezel": "create_stationbroadcast:block/console_bezel",
+    "screen": "create_stationbroadcast:block/console_screen",
+    "dark": "create_stationbroadcast:block/rh_dark",
+    "metal": "create_stationbroadcast:block/rh_metal",
+    "vent": "create_stationbroadcast:block/rh_vent",
+    "green": "create_stationbroadcast:block/rh_green",
+    "particle": "create_stationbroadcast:block/console_bezel"
   },
   "elements": [
     {"from": [4.5, 1.4, 5.425], "to": [11.5, 2, 9.425],
