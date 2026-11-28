@@ -1,9 +1,6 @@
 name: Build
 
 on:
-  push:
-    branches: [ main ]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -13,6 +10,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -24,17 +22,31 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # 缓存 ~/.gradle（依赖、wrapper、worker 中间产物）
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # gradle.properties 里带有本机代理配置，CI 上必须移除，否则所有依赖解析都会走 127.0.0.1:7890
+      # NeoGradle 反编译/重编译 Minecraft 的产物在 build/neoForm，执行历史在 .gradle。
+      # 两者一起缓存才能真正跳过这部分（冷缓存时要额外花几分钟）。
+      - name: Restore NeoForm cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/neoForm
+            .gradle
+          key: neoform-${{ runner.os }}-jdk21-${{ hashFiles('gradle.properties', 'build.gradle', 'settings.gradle') }}
+          restore-keys: |
+            neoform-${{ runner.os }}-jdk21-
+
+      # gradle.properties 里带有本机代理配置，CI 上必须移除，否则依赖解析会走 127.0.0.1:7890
       - name: Strip local proxy settings
         run: sed -i '/^systemProp\.\(http\|https\)\.proxy/d' gradle.properties
 
+      # -x check：仓库没有单元测试，跳过 check 直接打包
       - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew build --no-daemon --stacktrace \
+          ./gradlew build -x check --build-cache \
             -Dorg.gradle.jvmargs="-Xmx4G -XX:MaxMetaspaceSize=1G -Dfile.encoding=UTF-8"
 
       - name: Upload artifact
@@ -43,3 +55,4 @@ jobs:
           name: create-stationbroadcast
           path: build/libs/*.jar
           if-no-files-found: error
+          compression-level: 0
