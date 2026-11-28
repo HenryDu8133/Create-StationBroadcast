@@ -32,12 +32,14 @@ import net.neoforged.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 final class ConcatAudioStream implements FloatSampleSource {
 
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
     /** 电平历史长度（每次 readChunk 记一条，够回查约 1 秒）。 */
     private static final int LEVEL_HISTORY = 256;
     /** 下一段还没预打开好时，先输出这么多帧静音，避免在声音线程上等待网络。 */
     private static final int SILENCE_FRAMES = 512;
-    /** 等待下一段的最长时间（约 10 秒 @44.1kHz），超时按播放结束处理，避免永远挂着。 */
-    private static final long MAX_PENDING_SILENCE_FRAMES = 441_000L;
+    /** 等待下一段的最长时间（约 60 秒 @44.1kHz），超时按播放结束处理，避免永远挂着。 */
+    private static final long MAX_PENDING_SILENCE_FRAMES = 2_646_000L;
 
     private final List<AnnouncementSoundInstance.ClipSource> openers;
     private final float firstSkipSeconds;
@@ -54,6 +56,8 @@ final class ConcatAudioStream implements FloatSampleSource {
     private long pendingSilenceFrames;
 
     private volatile boolean eof;
+    /** 被持有方主动关闭（抢占/停止），此时不再继续拼接后续片段。 */
+    private volatile boolean closed;
 
     /** 已读取的音频帧数，用于把电平历史换算成时间轴。 */
     private volatile long framesRead;
@@ -175,16 +179,35 @@ final class ConcatAudioStream implements FloatSampleSource {
     @Override
     public boolean readChunk(FloatConsumer out) throws IOException {
         while (true) {
+            if (this.closed) {
+                this.eof = true;
+                return false;
+            }
             EofTrackingStream stream = this.current;
             if (stream != null) {
                 LevelMeter meter = new LevelMeter(out);
-                if (stream.readChunk(meter)) {
+                boolean more;
+                try {
+                    more = stream.readChunk(meter);
+                } catch (IOException e) {
+                    if (this.closed)
+                        return false;
+                    // 单个片段读取失败（网络中断/解码异常）：只丢这一段，继续播后面的，
+                    // 不要把整场播报一起停掉。
+                    LOGGER.info("TrainBroadcast 片段读取中断，已跳过该段：{}", e.toString());
+                    more = false;
+                }
+                if (more) {
                     recordLevel(meter);
                     return true;
                 }
                 // 当前段读完：关闭并清空引用，避免下一轮重复读已关闭的流
                 recordLevel(meter);
-                stream.close();
+                try {
+                    stream.close();
+                } catch (IOException ignored) {
+                    // 关闭失败不影响后续片段
+                }
                 this.current = null;
             }
 
@@ -193,6 +216,7 @@ final class ConcatAudioStream implements FloatSampleSource {
                 // 下一段还在打开中：先出声静音，等下个 chunk 再试，避免卡住 SoundEngine 线程。
                 // 等太久（网络彻底不可用）就按播放结束处理，避免永远挂着。
                 if (this.pendingSilenceFrames >= MAX_PENDING_SILENCE_FRAMES) {
+                    LOGGER.info("TrainBroadcast 等待下一段超时，提前结束本场播报");
                     this.eof = true;
                     return false;
                 }
@@ -280,6 +304,7 @@ final class ConcatAudioStream implements FloatSampleSource {
 
     @Override
     public void close() throws IOException {
+        this.closed = true;
         EofTrackingStream stream = this.current;
         this.current = null;
         if (stream != null)

@@ -100,7 +100,7 @@ public class AudioManager {
         return t;
     });
 
-    private static final long RESCAN_INTERVAL_MS = 30_000L;
+    private static final long RESCAN_INTERVAL_MS = 120_000L;
     private static volatile boolean scanning;
     private static volatile long lastRescanMs;
 

@@ -26,13 +26,20 @@ final class PrefetchInputStream extends InputStream {
      *  normally holds the whole clip and playback never underruns. */
     private static final int MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
     private static final int CHUNK = 16 * 1024;
+    /**
+     * 开始播放前尽量先缓冲到这么多字节（约 2MB，足够 44.1kHz 立体声 6 秒以上）。
+     * 片段通常只有几百 KB，等于“整段下完再播”，从根本上避免播到一半缓冲耗尽被切断。
+     */
+    private static final int PREBUFFER_TARGET_BYTES = 2 * 1024 * 1024;
     /** 打开流时最多等这么久把首段缓冲填满（在 IO 线程上，不能无限等）。 */
-    private static final long PREBUFFER_TIMEOUT_MS = 5_000L;
+    private static final long PREBUFFER_TIMEOUT_MS = 4_000L;
     /**
      * 声音线程上单次读取最多等这么久。
-     * 超时宁可让这一段报错跳过，也不要把 SoundEngine 线程卡死（会拖停全场声音）。
+     * 只有网络彻底断掉才会触发；宁可让这一段报错跳过，也不要把 SoundEngine 线程卡死。
      */
-    private static final long READ_STALL_TIMEOUT_MS = 500L;
+    private static final long READ_STALL_TIMEOUT_MS = 5_000L;
+
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
     private final InputStream source;
     private final Deque<byte[]> chunks = new ArrayDeque<>();
@@ -56,7 +63,7 @@ final class PrefetchInputStream extends InputStream {
         // or the stream ends/fails. This prevents SoundEngine thread stalls later.
         long deadline = System.currentTimeMillis() + PREBUFFER_TIMEOUT_MS;
         synchronized (this.lock) {
-            while (!this.eof && this.failure == null && this.bufferedBytes < 128 * 1024) {
+            while (!this.eof && this.failure == null && this.bufferedBytes < PREBUFFER_TARGET_BYTES) {
                 long remaining = deadline - System.currentTimeMillis();
                 if (remaining <= 0L)
                     break;
@@ -124,8 +131,11 @@ final class PrefetchInputStream extends InputStream {
         synchronized (this.lock) {
             while (this.chunks.isEmpty() && !this.eof && this.failure == null) {
                 long remaining = deadline - System.currentTimeMillis();
-                if (remaining <= 0L)
+                if (remaining <= 0L) {
+                    LOGGER.info("TrainBroadcast 音频缓冲欠载超过 {}ms（已缓冲 {} 字节），跳过本段",
+                        READ_STALL_TIMEOUT_MS, this.bufferedBytes);
                     throw new IOException("音频缓冲欠载超过 " + READ_STALL_TIMEOUT_MS + "ms，已中止本段以保护声音线程");
+                }
                 try {
                     this.lock.wait(Math.min(100L, remaining));
                 } catch (InterruptedException e) {
