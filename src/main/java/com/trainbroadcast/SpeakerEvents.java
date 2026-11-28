@@ -34,8 +34,18 @@ public class SpeakerEvents {
 
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 
-    /** 记录玩家当前听的是哪场播报、通过哪个音箱收听。 */
-    private record Listening(long session, BlockPos speakerPos) {}
+    /** 记录玩家当前听的是哪场播报、通过哪个音箱收听，以及上次下发的音量。 */
+    private static final class Listening {
+        final long session;
+        final BlockPos speakerPos;
+        float lastVolume;
+
+        Listening(long session, BlockPos speakerPos, float lastVolume) {
+            this.session = session;
+            this.speakerPos = speakerPos;
+            this.lastVolume = lastVolume;
+        }
+    }
 
     private static final Map<UUID, Listening> PLAYER_SESSIONS = new java.util.concurrent.ConcurrentHashMap<>();
     /** 已经下发过“静音”的播报 id，避免每 5 tick 重复发包。 */
@@ -50,11 +60,14 @@ public class SpeakerEvents {
                 continue;
             Listening listening = PLAYER_SESSIONS.get(player.getUUID());
             boolean inRange = speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) > 0.0F;
-            boolean sameSpot = listening != null && listening.session() == speaker.getActiveSession()
-                && listening.speakerPos().equals(speaker.getBlockPos());
-            if (inRange || sameSpot)
+            boolean sameSpot = listening != null && listening.session == speaker.getActiveSession()
+                && listening.speakerPos.equals(speaker.getBlockPos());
+            if (inRange || sameSpot) {
+                if (sameSpot)
+                    listening.lastVolume = activeVolume;
                 PacketDistributor.sendToPlayer(player,
                     new AnnouncementVolumePacket(speaker.getActiveSession(), activeVolume));
+            }
         }
     }
 
@@ -66,13 +79,14 @@ public class SpeakerEvents {
 
     @SubscribeEvent
     public void onPlayerTick(PlayerTickEvent.Post event) {
-        if (event.getEntity().level().isClientSide)
+        if (!(event.getEntity() instanceof ServerPlayer player))
+            return;
+        if (player.level().isClientSide)
             return;
         // 每 5 tick（0.25 秒）刷新一次，让走动时的音量衰减更顺滑
-        if (event.getEntity().tickCount % 5 != 0)
+        if (player.tickCount % 5 != 0)
             return;
 
-        ServerPlayer player = (ServerPlayer) event.getEntity();
         Listening listening = PLAYER_SESSIONS.get(player.getUUID());
 
         SpeakerBlockEntity best = null;
@@ -82,17 +96,16 @@ public class SpeakerEvents {
         // 正在收听的这场播报（仍在范围内时优先保持，避免被同优先级的其它播报顶掉）
         SpeakerBlockEntity current = null;
         int currentPriority = -1;
-        for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(player.serverLevel())) {
+        // 只扫描“正在播放”的音箱，不再把所有已加载音箱都遍历一遍
+        for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(player.serverLevel())) {
             if (speaker.isMuted())
-                continue;
-            if (!speaker.isPlayingAudio())
                 continue;
             if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) <= 0.0F)
                 continue;
             double distance = speaker.distanceSq(player.getX(), player.getY(), player.getZ());
             long session = speaker.getActiveSession();
             int priority = speaker.getActivePriority();
-            if (listening != null && session == listening.session()) {
+            if (listening != null && session == listening.session) {
                 current = speaker;
                 currentPriority = priority;
             }
@@ -117,12 +130,12 @@ public class SpeakerEvents {
             long session = best.getActiveSession();
             // 音量只取主机/音箱设定值，距离衰减交给声音引擎（唱片机式线性衰减）
             float volume = best.getActiveVolume();
-            boolean sameSpot = listening != null && listening.session() == session
-                && listening.speakerPos().equals(best.getBlockPos());
+            boolean sameSpot = listening != null && listening.session == session
+                && listening.speakerPos.equals(best.getBlockPos());
             if (!sameSpot) {
                 // 进入了一个新的音箱范围：从当前进度接上
                 BlockPos pos = best.getBlockPos();
-                PLAYER_SESSIONS.put(player.getUUID(), new Listening(session, pos));
+                PLAYER_SESSIONS.put(player.getUUID(), new Listening(session, pos, volume));
                 float elapsedSeconds =
                     (System.currentTimeMillis() - best.getPlaybackStartTime()) / 1000.0f;
                 PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
@@ -130,17 +143,18 @@ public class SpeakerEvents {
                     TrainBroadcastConfig.PITCH.get().floatValue(), best.getActivePriority(),
                     true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsedSeconds,
                     best.getActiveAudioSources()));
-            } else {
-                // 同一音箱：只更新音量，实现随距离衰减
+            } else if (Float.compare(listening.lastVolume, volume) != 0) {
+                // 同一音箱：只有音量真的变化时才发包，避免每个玩家每 0.25 秒一个无效音量包
+                listening.lastVolume = volume;
                 PacketDistributor.sendToPlayer(player, new AnnouncementVolumePacket(session, volume));
             }
             MUTED_SESSIONS.remove(player.getUUID());
         } else if (listening != null) {
-            SpeakerBlockEntity listened = player.level().getBlockEntity(listening.speakerPos())
+            SpeakerBlockEntity listened = player.level().getBlockEntity(listening.speakerPos)
                 instanceof SpeakerBlockEntity speaker ? speaker : null;
             boolean inRange = listened != null && !listened.isMuted()
                 && listened.hearingFactor(player.getX(), player.getY(), player.getZ()) > 0.0F;
-            boolean alreadyMuted = Long.valueOf(listening.session())
+            boolean alreadyMuted = Long.valueOf(listening.session)
                 .equals(MUTED_SESSIONS.get(player.getUUID()));
             if (inRange) {
                 // 服务端可能已清理播放状态，但玩家仍站在音箱范围内：
@@ -148,16 +162,16 @@ public class SpeakerEvents {
                 if (alreadyMuted) {
                     MUTED_SESSIONS.remove(player.getUUID());
                     PacketDistributor.sendToPlayer(player,
-                        new AnnouncementVolumePacket(listening.session(), listened.getActiveVolume()));
+                        new AnnouncementVolumePacket(listening.session, listened.getActiveVolume()));
                 }
             } else if (!alreadyMuted) {
                 // 真正走出所有听觉范围：本机继续按原进度静音播放，重新进入范围时直接恢复音量，
                 // 因此既不会“离开后还在响”，也不会“回来后又从头播”或彻底听不到。
                 LOGGER.info("TrainBroadcast 玩家 {} 离开收听范围，静音播报 session={}",
-                    player.getGameProfile().getName(), listening.session());
-                MUTED_SESSIONS.put(player.getUUID(), listening.session());
+                    player.getGameProfile().getName(), listening.session);
+                MUTED_SESSIONS.put(player.getUUID(), listening.session);
                 PacketDistributor.sendToPlayer(player,
-                    new AnnouncementVolumePacket(listening.session(), 0.0F));
+                    new AnnouncementVolumePacket(listening.session, 0.0F));
             }
         }
     }
@@ -165,7 +179,7 @@ public class SpeakerEvents {
     /** 客户端报告某场播报播放完毕：解除该玩家的收听/静音标记，便于接上其它仍在播放的播报。 */
     public static void onSessionFinished(UUID playerId, long session) {
         Listening listening = PLAYER_SESSIONS.get(playerId);
-        if (listening != null && listening.session() == session)
+        if (listening != null && listening.session == session)
             PLAYER_SESSIONS.remove(playerId);
         MUTED_SESSIONS.remove(playerId);
     }

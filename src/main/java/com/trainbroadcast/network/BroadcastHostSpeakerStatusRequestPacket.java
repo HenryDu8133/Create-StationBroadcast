@@ -27,11 +27,11 @@ public record BroadcastHostSpeakerStatusRequestPacket() implements CustomPacketP
             if (!(context.player() instanceof net.minecraft.server.level.ServerPlayer player))
                 return;
             java.util.List<net.minecraft.core.BlockPos> playing = new java.util.ArrayList<>();
-            for (var speaker : com.trainbroadcast.SpeakerRegistry.getLoadedSpeakers(player.server)) {
+            // 只回传正在播放的音箱，避免每个轮询请求都排序/复制全部已加载音箱
+            for (var speaker : com.trainbroadcast.SpeakerRegistry.getPlaying(player.server)) {
                 if (speaker.isMuted())
                     continue;
-                if (speaker.isPlayingAudio())
-                    playing.add(speaker.getBlockPos());
+                playing.add(speaker.getBlockPos());
             }
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
                 new BroadcastHostSpeakerStatusPacket(playing));

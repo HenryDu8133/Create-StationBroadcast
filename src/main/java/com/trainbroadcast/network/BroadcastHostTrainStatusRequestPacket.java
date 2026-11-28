@@ -56,8 +56,13 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fu
             else
                 return;
 
-            List<BroadcastHostTrainStatusPacket.TrainRow> rows =
-                TrainStatusCollector.collect(player.server, level, stationId).stream()
+            // 受管站点只扫描一次，列车状态与“正在播放”共用，避免同一请求重复遍历全部线路
+            List<String> managed = TrainStatusCollector.managedStationsFor(player.server, stationId);
+            boolean hasStation = stationId != null && !stationId.isBlank();
+            List<TrainStatusCollector.Row> collected = hasStation
+                ? TrainStatusCollector.collect(player.server, level, managed)
+                : List.of();
+            List<BroadcastHostTrainStatusPacket.TrainRow> rows = collected.stream()
                     .map(row -> new BroadcastHostTrainStatusPacket.TrainRow(
                         row.name(), row.state(), row.route(), row.etaSeconds(),
                         row.delaySeconds(), row.distance(), row.anomaly(), row.delayReason(),
@@ -68,7 +73,7 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fu
             // 日志页才下发完整 200 条；普通轮询只带最近 12 条，避免每 0.5 秒传大包
             // 只显示当前站点范围内的播报记录
             List<String> log = BroadcastLog.recent(packet.fullLog() ? 200 : 12, stationId);
-            String nowPlaying = TrainStatusCollector.currentPlaying(level, stationId);
+            String nowPlaying = TrainStatusCollector.currentPlaying(level, managed);
             PacketDistributor.sendToPlayer(player, new BroadcastHostTrainStatusPacket(
                 packet.hostPos(), rows, log, nowPlaying));
         });

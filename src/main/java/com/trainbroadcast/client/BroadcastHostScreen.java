@@ -294,7 +294,8 @@ public class BroadcastHostScreen extends Screen {
                 && this.statusPollTicks % 10 == 0) {
             PacketDistributor.sendToServer(new BroadcastHostSpeakerStatusRequestPacket());
         }
-        if (this.currentTab == Tab.TRAIN_STATUS && this.statusPollTicks % 10 == 0) {
+        if (this.currentTab == Tab.TRAIN_STATUS && this.statusPollTicks % 20 == 0) {
+            // 列车状态每 1 秒刷新一次即可：服务端要遍历全部列车 + CRN 快照，2Hz 属于无谓负载
             PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.hostPos, false));
         }
         // 日志页要传 200 条，每 2 秒刷新一次即可

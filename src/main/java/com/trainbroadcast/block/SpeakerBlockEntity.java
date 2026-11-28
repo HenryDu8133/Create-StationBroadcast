@@ -169,7 +169,12 @@ public class SpeakerBlockEntity extends BlockEntity {
     }
 
     public void serverTick() {
-        if (playingTicks <= 0 || level == null)
+        if (level == null)
+            return;
+        // 客户端没有上报结束时的兜底：到期立即清理，避免“正在播放”索引长期挂着死条目。
+        if (activeSession != -1 && System.currentTimeMillis() >= activeExpireMs)
+            clearActivePlayback();
+        if (playingTicks <= 0)
             return;
         playingTicks--;
         if (playingTicks == 0 && getBlockState().getValue(SpeakerBlock.ENABLED))
@@ -192,6 +197,8 @@ public class SpeakerBlockEntity extends BlockEntity {
         this.activeExpireMs = startTime + estimatedDurationMs(tokens);
         this.activeVolume = Math.max(0.0F, Math.min(2.0F, volume));
         this.activePriority = Math.max(0, priority);
+        if (level != null && !level.isClientSide)
+            SpeakerRegistry.markPlaying(this);
         setChanged();
     }
 
@@ -233,6 +240,8 @@ public class SpeakerBlockEntity extends BlockEntity {
         this.playbackStartTime = -1;
         this.activeExpireMs = -1;
         this.activePriority = 0;
+        if (level != null && !level.isClientSide)
+            SpeakerRegistry.markIdle(this);
         setChanged();
     }
 

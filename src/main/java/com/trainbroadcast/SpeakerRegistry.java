@@ -23,6 +23,12 @@ public final class SpeakerRegistry {
 
     private static final Map<String, Set<SpeakerBlockEntity>> BY_STATION = new HashMap<>();
     private static final Set<SpeakerBlockEntity> ALL = new HashSet<>();
+    /**
+     * 正在播放的音箱。玩家收听检测 / 主机指示灯只需要看这一小撮，
+     * 不用每 5 tick 把全部已加载音箱扫一遍（大型铁路地图上音箱数量会很多）。
+     */
+    private static final Set<SpeakerBlockEntity> PLAYING =
+        java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public static void register(SpeakerBlockEntity be) {
         ALL.add(be);
@@ -31,8 +37,44 @@ public final class SpeakerRegistry {
 
     public static void unregister(SpeakerBlockEntity be) {
         ALL.remove(be);
+        PLAYING.remove(be);
         for (Set<SpeakerBlockEntity> set : BY_STATION.values())
             set.remove(be);
+    }
+
+    /** 开始播放 / 结束播放时维护“正在播放”索引（由音箱方块实体调用）。 */
+    public static void markPlaying(SpeakerBlockEntity be) {
+        PLAYING.add(be);
+    }
+
+    public static void markIdle(SpeakerBlockEntity be) {
+        PLAYING.remove(be);
+    }
+
+    /** 指定维度中正在播放的音箱（含时间到期但尚未清理的会被 isPlayingAudio 过滤掉）。 */
+    public static List<SpeakerBlockEntity> getPlaying(ServerLevel level) {
+        if (level == null)
+            return List.of();
+        List<SpeakerBlockEntity> result = new ArrayList<>();
+        for (SpeakerBlockEntity be : PLAYING) {
+            if (!be.isRemoved() && be.getLevel() == level && be.isPlayingAudio())
+                result.add(be);
+        }
+        return result;
+    }
+
+    /** 本服务器所有维度中正在播放的音箱。 */
+    public static List<SpeakerBlockEntity> getPlaying(MinecraftServer server) {
+        if (server == null)
+            return List.of();
+        List<SpeakerBlockEntity> result = new ArrayList<>();
+        for (SpeakerBlockEntity be : PLAYING) {
+            if (be.isRemoved() || !be.isPlayingAudio())
+                continue;
+            if (be.getLevel() instanceof ServerLevel level && level.getServer() == server)
+                result.add(be);
+        }
+        return result;
     }
 
     /** Re-indexes a speaker after its binding list changes. */
@@ -148,6 +190,13 @@ public final class SpeakerRegistry {
             }
         }
         return result;
+    }
+
+    /** 服务器停止时清空全部索引，避免跨存档残留旧方块实体引用。 */
+    public static void clear() {
+        ALL.clear();
+        PLAYING.clear();
+        BY_STATION.clear();
     }
 
     private SpeakerRegistry() {

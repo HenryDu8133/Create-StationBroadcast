@@ -39,16 +39,16 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         String filter = this.stationId == null ? "" : this.stationId.trim().toLowerCase(java.util.Locale.ROOT);
         boolean playing = false;
         if (!filter.isEmpty()) {
-            for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(level)) {
-                if (!speaker.isPlayingAudio())
-                    continue;
-                boolean owns = speaker.getBoundStations().stream()
-                    .anyMatch(station -> station != null
-                        && station.toLowerCase(java.util.Locale.ROOT).contains(filter));
-                if (owns) {
-                    playing = true;
-                    break;
+            // 只扫描正在播放的音箱，不再遍历全部已加载音箱
+            for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(level)) {
+                for (String station : speaker.getBoundStations()) {
+                    if (station != null && station.toLowerCase(java.util.Locale.ROOT).contains(filter)) {
+                        playing = true;
+                        break;
+                    }
                 }
+                if (playing)
+                    break;
             }
         }
         BlockState state = getBlockState();

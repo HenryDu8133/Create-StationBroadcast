@@ -37,11 +37,26 @@ public final class TrainStatusCollector {
         if (server == null || !RailwayBackendApi.isActive()
                 || hostStationId == null || hostStationId.isBlank())
             return List.of();
+        return collect(server, level, managedStationsFor(server, hostStationId));
+    }
 
+    /** 该主机编号对应的受管站点名；由调用方缓存后复用，避免同一个请求里重复扫描全部线路。 */
+    public static List<String> managedStationsFor(MinecraftServer server, String hostStationId) {
+        if (server == null || hostStationId == null || hostStationId.isBlank())
+            return List.of();
         String filter = hostStationId.toLowerCase(Locale.ROOT);
-        List<String> managedStations = CreateStationResolver.collectStationNames(server).stream()
-            .filter(station -> station.toLowerCase(Locale.ROOT).contains(filter))
-            .toList();
+        List<String> result = new ArrayList<>();
+        for (String station : CreateStationResolver.collectStationNames(server)) {
+            if (station.toLowerCase(Locale.ROOT).contains(filter))
+                result.add(station);
+        }
+        return result;
+    }
+
+    public static List<Row> collect(MinecraftServer server, ServerLevel level, List<String> managedStations) {
+        if (server == null || !RailwayBackendApi.isActive())
+            return List.of();
+        boolean managed = managedStations != null && !managedStations.isEmpty();
 
         long now = RailwayBackendApi.getCurrentTime();
         List<Row> matched = new ArrayList<>();
@@ -82,10 +97,16 @@ public final class TrainStatusCollector {
             String rawCurrent = train.currentStation() == null ? "" : text(train.currentStation().displayName());
             String rawNext = train.nextStation() == null ? "" : text(train.nextStation().displayName());
             String rawTerminal = text(train.destinationText());
+            // 站点列表与“是否属于本主机”在同一次遍历里算完，避免重复遍历车站列表
             List<String> stopNames = new ArrayList<>();
+            boolean related = false;
             for (StopSnapshot stop : journey.stops()) {
-                if (stop.station() != null && stop.station().displayName() != null)
+                if (stop.station() == null)
+                    continue;
+                if (stop.station().displayName() != null)
                     stopNames.add(stop.station().displayName());
+                if (managed && !related)
+                    related = stationRelated(stop.station().name(), managedStations);
             }
             String detectedLine = StationDirectory.resolveLineName(stopNames);
             String line = detectedLine.isEmpty() ? crnLine : detectedLine;
@@ -104,13 +125,18 @@ public final class TrainStatusCollector {
             Row row = new Row(name, state, route, eta, delay, distance, anomaly, delayReason,
                 category, line, fromStation, toStation, terminal, platform,
                 arrivalClock, departureClock, changeNote);
-            all.add(row);
-            if (!managedStations.isEmpty() && relatedToStations(journey, managedStations))
+            if (!managed) {
+                all.add(row);
+            } else if (related) {
                 matched.add(row);
+            } else if (matched.isEmpty()) {
+                // 只保留“出现第一辆匹配列车之前”的行，供完全无匹配时回退显示
+                all.add(row);
+            }
         }
 
         // 主机编号没有匹配到任何站点/列车时回退显示全部列车，避免整页空白
-        List<Row> rows = matched.isEmpty() ? all : matched;
+        List<Row> rows = managed && !matched.isEmpty() ? matched : all;
 
         rows.sort((a, b) -> {
             if (a.anomaly() != b.anomaly())
@@ -124,19 +150,15 @@ public final class TrainStatusCollector {
         return rows;
     }
 
-    private static boolean relatedToStations(JourneySnapshot journey, List<String> managedStations) {
-        for (StopSnapshot stop : journey.stops()) {
-            if (stop.station() == null)
-                continue;
-            String name = stop.station().name();
-            if (name == null || name.isBlank())
-                continue;
-            String lower = name.toLowerCase(Locale.ROOT);
-            for (String managed : managedStations) {
-                String key = managed.toLowerCase(Locale.ROOT);
-                if (key.equals(lower) || lower.contains(key) || key.contains(lower))
-                    return true;
-            }
+    /** 站点名是否属于受管站点集合（互为包含即视为相关）。 */
+    private static boolean stationRelated(String name, List<String> managedStations) {
+        if (name == null || name.isBlank())
+            return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        for (String managedName : managedStations) {
+            String key = managedName.toLowerCase(Locale.ROOT);
+            if (key.equals(lower) || lower.contains(key) || key.contains(lower))
+                return true;
         }
         return false;
     }
@@ -289,16 +311,26 @@ public final class TrainStatusCollector {
     public static String currentPlaying(ServerLevel level, String hostStationId) {
         if (level == null || hostStationId == null || hostStationId.isBlank())
             return "";
-        String filter = hostStationId.toLowerCase(Locale.ROOT);
-        List<String> managedStations = CreateStationResolver.collectStationNames(level.getServer()).stream()
-            .filter(station -> station.toLowerCase(Locale.ROOT).contains(filter))
-            .toList();
+        return currentPlaying(level, managedStationsFor(level.getServer(), hostStationId));
+    }
+
+    public static String currentPlaying(ServerLevel level, List<String> managedStations) {
+        if (level == null || managedStations == null || managedStations.isEmpty())
+            return "";
         List<String> playing = new ArrayList<>();
-        for (com.trainbroadcast.block.SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(level)) {
-            if (!speaker.isPlayingAudio())
-                continue;
-            boolean related = speaker.getBoundStations().stream()
-                .anyMatch(bound -> managedStations.stream().anyMatch(managed -> managed.equalsIgnoreCase(bound)));
+        // 只遍历正在播放的音箱
+        for (com.trainbroadcast.block.SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(level)) {
+            boolean related = false;
+            for (String bound : speaker.getBoundStations()) {
+                for (String managed : managedStations) {
+                    if (managed.equalsIgnoreCase(bound)) {
+                        related = true;
+                        break;
+                    }
+                }
+                if (related)
+                    break;
+            }
             if (related)
                 playing.add(String.join(" + ", speaker.getActiveTokens()));
         }
