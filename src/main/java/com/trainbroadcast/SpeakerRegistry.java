@@ -18,6 +18,8 @@ public final class SpeakerRegistry {
 
     private static final Map<String, Set<SpeakerBlockEntity>> BY_STATION = new HashMap<>();
     private static final Set<SpeakerBlockEntity> ALL = new HashSet<>();
+    /** 维度 + 坐标 → 音箱，用于快速定位（避免每次全量扫描）。 */
+    private static final Map<String, SpeakerBlockEntity> BY_POSITION = new HashMap<>();
     private static final Set<SpeakerBlockEntity> PLAYING =
         java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -28,13 +30,15 @@ public final class SpeakerRegistry {
     public static void register(SpeakerBlockEntity be) {
         ALL.add(be);
         index(be);
+        indexPosition(be);
     }
 
     public static void unregister(SpeakerBlockEntity be) {
         ALL.remove(be);
         PLAYING.remove(be);
-        for (Set<SpeakerBlockEntity> set : BY_STATION.values())
-            set.remove(be);
+        removeFromStationIndex(be);
+        if (be.getLevel() instanceof ServerLevel level)
+            BY_POSITION.remove(positionKey(level.dimension().location(), be.getBlockPos()), be);
     }
 
     public static void markPlaying(SpeakerBlockEntity be) {
@@ -76,9 +80,28 @@ public final class SpeakerRegistry {
     }
 
     public static void refresh(SpeakerBlockEntity be) {
-        for (Set<SpeakerBlockEntity> set : BY_STATION.values())
-            set.remove(be);
+        removeFromStationIndex(be);
         index(be);
+        indexPosition(be);
+    }
+
+    private static void removeFromStationIndex(SpeakerBlockEntity be) {
+        java.util.Iterator<Map.Entry<String, Set<SpeakerBlockEntity>>> it = BY_STATION.entrySet().iterator();
+        while (it.hasNext()) {
+            Set<SpeakerBlockEntity> set = it.next().getValue();
+            set.remove(be);
+            if (set.isEmpty())
+                it.remove();
+        }
+    }
+
+    private static void indexPosition(SpeakerBlockEntity be) {
+        if (be.getLevel() instanceof ServerLevel level)
+            BY_POSITION.put(positionKey(level.dimension().location(), be.getBlockPos()), be);
+    }
+
+    private static String positionKey(ResourceLocation dimension, BlockPos pos) {
+        return dimension + "|" + pos.asLong();
     }
 
     private static void index(SpeakerBlockEntity be) {
@@ -102,18 +125,17 @@ public final class SpeakerRegistry {
         if (stationName == null || stationName.isBlank())
             return List.of();
         String lower = stationName.toLowerCase(java.util.Locale.ROOT);
-        List<SpeakerBlockEntity> result = new ArrayList<>();
+        Set<SpeakerBlockEntity> result = new java.util.LinkedHashSet<>();
         for (Map.Entry<String, Set<SpeakerBlockEntity>> entry : BY_STATION.entrySet()) {
             String hostId = StationDirectory.hallStationId(entry.getKey());
             if (hostId.isEmpty() || !lower.contains(hostId.toLowerCase(java.util.Locale.ROOT)))
                 continue;
             for (SpeakerBlockEntity be : entry.getValue()) {
-                if (!be.isRemoved() && be.getLevel() != null && !be.getLevel().isClientSide
-                        && !result.contains(be))
+                if (!be.isRemoved() && be.getLevel() != null && !be.getLevel().isClientSide)
                     result.add(be);
             }
         }
-        return result;
+        return new ArrayList<>(result);
     }
 
     public static List<SpeakerBlockEntity> getConfiguredSpeakers(MinecraftServer server) {
@@ -159,15 +181,25 @@ public final class SpeakerRegistry {
     }
 
     public static SpeakerBlockEntity findLoaded(MinecraftServer server, ResourceLocation dimension, BlockPos pos) {
+        if (server == null || dimension == null || pos == null)
+            return null;
+        SpeakerBlockEntity indexed = BY_POSITION.get(positionKey(dimension, pos));
+        if (matches(indexed, server, dimension, pos))
+            return indexed;
         for (SpeakerBlockEntity be : ALL) {
-            if (be.isRemoved() || !be.getBlockPos().equals(pos))
-                continue;
-            if (be.getLevel() instanceof ServerLevel level
-                    && level.getServer() == server
-                    && level.dimension().location().equals(dimension))
+            if (matches(be, server, dimension, pos))
                 return be;
         }
         return null;
+    }
+
+    private static boolean matches(SpeakerBlockEntity be, MinecraftServer server,
+                                   ResourceLocation dimension, BlockPos pos) {
+        if (be == null || be.isRemoved() || !be.getBlockPos().equals(pos))
+            return false;
+        return be.getLevel() instanceof ServerLevel level
+            && level.getServer() == server
+            && level.dimension().location().equals(dimension);
     }
 
     public static List<SpeakerBlockEntity> getAllLoaded(ServerLevel level) {
@@ -184,6 +216,7 @@ public final class SpeakerRegistry {
         ALL.clear();
         PLAYING.clear();
         BY_STATION.clear();
+        BY_POSITION.clear();
         playingLevel = null;
         playingTick = Long.MIN_VALUE;
         playingSnapshot = List.of();

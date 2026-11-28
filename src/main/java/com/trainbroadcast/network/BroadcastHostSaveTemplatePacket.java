@@ -42,6 +42,10 @@ public record BroadcastHostSaveTemplatePacket(BlockPos hostPos, String station, 
             if (!(context.player() instanceof ServerPlayer player)
                     || !BroadcastHostPacketSupport.canUseHost(player, packet.hostPos()))
                 return;
+            if (BroadcastHostPacketSupport.isThrottled(player, "save_template", 500L)) {
+                UiToastPacket.show(player, "保存过于频繁，请稍后再试", true);
+                return;
+            }
             String station = BroadcastHostPacketSupport.validateStation(packet.station());
             AnnouncementType type = BroadcastHostPacketSupport.parseEvent(packet.eventId());
             if (station == null || type == null)

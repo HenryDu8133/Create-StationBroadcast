@@ -31,6 +31,11 @@ public record AnnouncementFinishedPacket(long session) implements CustomPacketPa
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player))
                 return;
+            // 只接受该玩家真实在听（已登记追踪，或正处在对应音箱范围内）的会话，
+            // 避免任意客户端伪造 session 打断全服广播
+            if (!com.trainbroadcast.SpeakerEvents.hasTrackedSession(player.getUUID(), packet.session())
+                    && !isListeningNearby(player, packet.session()))
+                return;
             com.trainbroadcast.SpeakerEvents.onSessionFinished(player.getUUID(), packet.session());
             if (com.trainbroadcast.SpeakerEvents.anyTracking(packet.session()))
                 return;
@@ -39,5 +44,15 @@ public record AnnouncementFinishedPacket(long session) implements CustomPacketPa
                     speaker.clearActivePlayback();
             }
         });
+    }
+
+    private static boolean isListeningNearby(ServerPlayer player, long session) {
+        for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(player.serverLevel())) {
+            if (speaker.getActiveSession() != session)
+                continue;
+            if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) > 0.0F)
+                return true;
+        }
+        return false;
     }
 }

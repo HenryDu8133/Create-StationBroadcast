@@ -157,6 +157,11 @@ public class SpeakerEvents {
             tracked.remove(session);
     }
 
+    public static boolean hasTrackedSession(UUID playerId, long session) {
+        Map<Long, Listening> tracked = PLAYER_SESSIONS.get(playerId);
+        return tracked != null && tracked.containsKey(session);
+    }
+
     public static boolean anyTracking(long session) {
         for (Map<Long, Listening> tracked : PLAYER_SESSIONS.values()) {
             if (tracked.containsKey(session))

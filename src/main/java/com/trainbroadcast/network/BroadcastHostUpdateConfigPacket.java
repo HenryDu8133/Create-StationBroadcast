@@ -67,6 +67,10 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
         context.enqueueWork(() -> {
             Player player = context.player();
             if (player == null) return;
+            // 只允许站在主机旁的操作者保存配置，避免任意玩家远程改写主机参数
+            if (!(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)
+                    || !BroadcastHostPacketSupport.canUseHost(serverPlayer, packet.pos()))
+                return;
             Level level = player.level();
             if (level == null || !level.isLoaded(packet.pos())) {
                 LOGGER.debug("Broadcast host save ignored: level unavailable or host chunk not loaded at {}", packet.pos());
@@ -75,13 +79,20 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
 
             BlockEntity be = level.getBlockEntity(packet.pos());
             if (be instanceof BroadcastHostBlockEntity hostBe) {
+                // 远程音频地址属于管理员配置项：非管理员只能沿用服务端已保存的值，无法自行改写
+                String sourceUrl = packet.sourceUrl();
+                if (!player.hasPermissions(2)) {
+                    BroadcastHostProfileManager.HostProfile current =
+                        BroadcastHostProfileManager.INSTANCE.getProfile(hostBe.getStationId());
+                    sourceUrl = current == null || current.sourceUrl == null ? "" : current.sourceUrl;
+                }
                 LOGGER.debug("Saving broadcast host config at {} stationId='{}' chineseName='{}' sourceUrl='{}' selectedStations={} preset='{}'",
-                    packet.pos(), packet.stationId(), packet.chineseName(), packet.sourceUrl(),
+                    packet.pos(), packet.stationId(), packet.chineseName(), sourceUrl,
                     packet.selectedStations().size(), packet.selectedPresetToken());
                 BroadcastHostProfileManager.AppliedProfile applied =
                     BroadcastHostProfileManager.INSTANCE.applyProfileToHost(
                         player.getServer(), hostBe, packet.stationId(), packet.chineseName(),
-                        packet.sourceUrl(), packet.selectedStations(), packet.selectedPresetToken());
+                        sourceUrl, packet.selectedStations(), packet.selectedPresetToken());
                 level.sendBlockUpdated(packet.pos(), be.getBlockState(), be.getBlockState(), 3);
                 PacketDistributor.sendToPlayer((net.minecraft.server.level.ServerPlayer) player,
                     new BroadcastHostConfigDataPacket(

@@ -38,8 +38,8 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
             (buf, payload) -> {
                 buf.writeVarLong(payload.session());
                 TOKENS.encode(buf, payload.tokens());
-                buf.writeUtf(payload.title(), 64);
-                buf.writeUtf(payload.station() == null ? "" : payload.station(), 128);
+                buf.writeUtf(cut(payload.title(), 64), 64);
+                buf.writeUtf(cut(payload.station(), 128), 128);
                 buf.writeFloat(payload.volume());
                 buf.writeFloat(payload.pitch());
                 buf.writeVarInt(payload.priority());
@@ -50,9 +50,9 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
                 buf.writeFloat(payload.elapsedSeconds());
                 buf.writeVarInt(payload.audioSources().size());
                 payload.audioSources().forEach((token, source) -> {
-                    buf.writeUtf(token, 256);
-                    buf.writeUtf(source.url(), 2048);
-                    buf.writeUtf(source.hash(), 64);
+                    buf.writeUtf(cut(token, 256), 256);
+                    buf.writeUtf(cut(source == null ? "" : source.url(), 2048), 2048);
+                    buf.writeUtf(cut(source == null ? "" : source.hash(), 64), 64);
                 });
                 buf.writeBlockPos(payload.speakerPos());
             },
@@ -113,4 +113,23 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
     }
 
     public record AudioSource(String url, String hash) {}
+
+    /**
+     * 按 UTF-8 字节数截断字符串，避免超长标题/站名/token 在编码时抛异常导致服务端崩溃。
+     */
+    private static String cut(String value, int maxBytes) {
+        if (value == null || value.isEmpty())
+            return "";
+        int bytes = 0;
+        int index = 0;
+        while (index < value.length()) {
+            int codePoint = value.codePointAt(index);
+            int length = codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
+            if (bytes + length > maxBytes)
+                break;
+            bytes += length;
+            index += Character.charCount(codePoint);
+        }
+        return index >= value.length() ? value : value.substring(0, index);
+    }
 }

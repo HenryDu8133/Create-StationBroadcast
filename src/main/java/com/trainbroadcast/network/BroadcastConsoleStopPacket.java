@@ -42,6 +42,8 @@ public record BroadcastConsoleStopPacket(BlockPos consolePos) implements CustomP
                 return;
             if (!BroadcastHostPacketSupport.canUseHost(player, packet.consolePos()))
                 return;
+            if (BroadcastHostPacketSupport.isThrottled(player, "console_stop", 300L))
+                return;
             if (!player.level().getBlockState(packet.consolePos()).is(ModBlocks.BROADCAST_CONSOLE.get()))
                 return;
             if (!(player.level().getBlockEntity(packet.consolePos())

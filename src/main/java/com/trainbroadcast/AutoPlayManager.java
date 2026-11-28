@@ -171,14 +171,11 @@ public final class AutoPlayManager {
     }
 
     private static List<SpeakerBlockEntity> speakersFor(List<String> regions) {
-        List<SpeakerBlockEntity> result = new ArrayList<>();
+        Set<SpeakerBlockEntity> result = new LinkedHashSet<>();
         for (String region : regions) {
-            for (SpeakerBlockEntity speaker : SpeakerRegistry.getSpeakersFor(region)) {
-                if (!result.contains(speaker))
-                    result.add(speaker);
-            }
+            result.addAll(SpeakerRegistry.getSpeakersFor(region));
         }
-        return result;
+        return new ArrayList<>(result);
     }
 
     public static void reset(String stationId) {

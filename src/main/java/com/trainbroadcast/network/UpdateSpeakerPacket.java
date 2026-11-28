@@ -7,11 +7,10 @@ import com.trainbroadcast.BroadcastHostProfileManager;
 import com.trainbroadcast.TrainBroadcast;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 
-import io.netty.buffer.ByteBuf;
+import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -27,26 +26,33 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
     public static final Type<UpdateSpeakerPacket> TYPE =
         new Type<>(ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "update_speaker"));
 
-    private static final StreamCodec<ByteBuf, List<String>> STATIONS =
-        ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
-
     private static final double MAX_DISTANCE_SQR = 64.0 * 64.0;
     private static final int MAX_STATIONS = 32;
+    private static final int MAX_DECODE_STATIONS = 1024;
     private static final int MAX_NAME_LENGTH = 128;
 
     public static final StreamCodec<RegistryFriendlyByteBuf, UpdateSpeakerPacket> STREAM_CODEC =
         StreamCodec.of(
             (buf, payload) -> {
                 buf.writeBlockPos(payload.pos());
-                buf.writeUtf(payload.customName(), 256);
-                STATIONS.encode(buf, payload.stations());
+                buf.writeUtf(payload.customName() == null ? "" : payload.customName(), 256);
+                List<String> stations = payload.stations() == null ? List.of() : payload.stations();
+                buf.writeVarInt(stations.size());
+                for (String station : stations)
+                    buf.writeUtf(station == null ? "" : station);
                 buf.writeFloat(payload.volume());
             },
-            buf -> new UpdateSpeakerPacket(
-                buf.readBlockPos(),
-                buf.readUtf(256),
-                STATIONS.decode(buf),
-                buf.readFloat()));
+            buf -> {
+                BlockPos pos = buf.readBlockPos();
+                String customName = buf.readUtf(256);
+                int count = buf.readVarInt();
+                if (count < 0 || count > MAX_DECODE_STATIONS)
+                    throw new DecoderException("Invalid speaker station count: " + count);
+                List<String> stations = new ArrayList<>(count);
+                for (int i = 0; i < count; i++)
+                    stations.add(buf.readUtf());
+                return new UpdateSpeakerPacket(pos, customName, stations, buf.readFloat());
+            });
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
@@ -57,6 +63,8 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
         context.enqueueWork(() -> {
             if (!(context.player() instanceof ServerPlayer player))
                 return;
+            if (BroadcastHostPacketSupport.isThrottled(player, "update_speaker", 250L))
+                return;
 
             Level level = player.level();
             if (player.distanceToSqr(Vec3.atCenterOf(payload.pos())) > MAX_DISTANCE_SQR)
@@ -66,6 +74,8 @@ public record UpdateSpeakerPacket(BlockPos pos, String customName, List<String> 
 
             List<String> stations = new ArrayList<>();
             for (String name : payload.stations()) {
+                if (name == null)
+                    continue;
                 String trimmed = name.trim();
                 if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH)
                     continue;

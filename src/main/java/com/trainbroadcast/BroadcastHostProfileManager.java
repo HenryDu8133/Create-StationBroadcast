@@ -53,9 +53,20 @@ public final class BroadcastHostProfileManager {
     public synchronized Set<String> stationIds() {
         loadIfNeeded();
         Set<String> ids = new LinkedHashSet<>();
-        for (HostProfile profile : profiles.values())
+        for (HostProfile profile : profiles.values()) {
+            if (profile == null || profile.stationId == null || profile.stationId.isBlank())
+                continue;
             ids.add(profile.stationId);
+        }
         return ids;
+    }
+
+    /** 服务器停止时清空内存状态，确保下次启动从磁盘重新加载。 */
+    public synchronized void reset() {
+        profiles.clear();
+        hostAssignments.clear();
+        loaded = false;
+        lastWrittenJson = null;
     }
 
     public synchronized AppliedProfile applyProfileToHost(MinecraftServer server, BroadcastHostBlockEntity hostBe,
@@ -233,8 +244,11 @@ public final class BroadcastHostProfileManager {
                 relatedStations.add(station);
         }
         if (profile.speakerBindings != null) {
-            for (SpeakerBinding binding : profile.speakerBindings)
-                relatedStations.addAll(binding.stations);
+            for (SpeakerBinding binding : profile.speakerBindings) {
+                if (binding == null)
+                    continue;
+                relatedStations.addAll(normalizeStations(binding.stations));
+            }
         }
 
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getLoadedSpeakers(server)) {
@@ -248,12 +262,21 @@ public final class BroadcastHostProfileManager {
             return;
 
         for (SpeakerBinding binding : profile.speakerBindings) {
+            if (binding == null || binding.dimension == null || binding.dimension.isBlank())
+                continue;
+            ResourceLocation dimension;
+            try {
+                dimension = ResourceLocation.parse(binding.dimension);
+            } catch (RuntimeException e) {
+                LOGGER.debug("Skipping invalid speaker binding dimension {}", binding.dimension);
+                continue;
+            }
             SpeakerBlockEntity speaker = SpeakerRegistry.findLoaded(server,
-                ResourceLocation.parse(binding.dimension), net.minecraft.core.BlockPos.of(binding.pos));
+                dimension, net.minecraft.core.BlockPos.of(binding.pos));
             if (speaker == null)
                 continue;
             List<String> updated = new ArrayList<>(speaker.getBoundStations());
-            for (String station : binding.stations) {
+            for (String station : normalizeStations(binding.stations)) {
                 if (!updated.contains(station))
                     updated.add(station);
             }
@@ -265,13 +288,15 @@ public final class BroadcastHostProfileManager {
         List<SpeakerBinding> bindings = new ArrayList<>();
         for (SpeakerBlockEntity speaker : SpeakerRegistry.getLoadedSpeakers(server)) {
             List<String> matched = speaker.getBoundStations().stream()
-                .filter(station -> station.contains(stationId))
+                .filter(station -> station != null && station.contains(stationId))
                 .distinct()
                 .toList();
             if (matched.isEmpty())
                 continue;
+            if (!(speaker.getLevel() instanceof net.minecraft.server.level.ServerLevel level))
+                continue;
             SpeakerBinding binding = new SpeakerBinding();
-            binding.dimension = speaker.getLevel().dimension().location().toString();
+            binding.dimension = level.dimension().location().toString();
             binding.pos = speaker.getBlockPos().asLong();
             binding.stations = new ArrayList<>(matched);
             bindings.add(binding);
@@ -349,21 +374,23 @@ public final class BroadcastHostProfileManager {
         if (source == null)
             return null;
         HostProfile copy = new HostProfile();
-        copy.stationId = source.stationId;
-        copy.chineseName = source.chineseName;
-        copy.sourceUrl = source.sourceUrl;
+        copy.stationId = source.stationId == null ? "" : source.stationId;
+        copy.chineseName = source.chineseName == null ? "" : source.chineseName;
+        copy.sourceUrl = source.sourceUrl == null ? "" : source.sourceUrl;
         copy.selectedStations = new ArrayList<>(normalizeStations(source.selectedStations));
-        copy.selectedPresetToken = source.selectedPresetToken;
+        copy.selectedPresetToken = source.selectedPresetToken == null ? "" : source.selectedPresetToken;
         copy.autoPlayEnabled = source.autoPlayEnabled;
         copy.autoPlayIntervalSeconds = clampAutoPlayInterval(source.autoPlayIntervalSeconds);
         copy.autoPlayEntries = sanitizeEntries(source.autoPlayEntries);
         copy.speakerBindings = new ArrayList<>();
         if (source.speakerBindings != null) {
             for (SpeakerBinding binding : source.speakerBindings) {
+                if (binding == null)
+                    continue;
                 SpeakerBinding cloned = new SpeakerBinding();
-                cloned.dimension = binding.dimension;
+                cloned.dimension = binding.dimension == null ? "" : binding.dimension;
                 cloned.pos = binding.pos;
-                cloned.stations = new ArrayList<>(binding.stations);
+                cloned.stations = new ArrayList<>(normalizeStations(binding.stations));
                 copy.speakerBindings.add(cloned);
             }
         }

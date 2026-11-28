@@ -91,6 +91,7 @@ public class TrainBroadcast {
         SpeakerRegistry.clear();
         SpeakerEvents.clear();
         AutoPlayManager.clear();
+        BroadcastHostProfileManager.INSTANCE.reset();
         DETECTOR.clear();
     }
 
