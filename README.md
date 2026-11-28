@@ -21,7 +21,7 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 
 ## 演示视频
 
-<video controls muted loop playsinline width="900" src="docs/media/demo.mp4"></video>
+<video controls muted loop playsinline width="900" src="docs/media/demo.mp4">
 
 ![演示动图](docs/images/demo.gif)
 
@@ -105,7 +105,7 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 | Minecraft                      | 1.21.1                              |
 | NeoForge                       | 21.1.219 及以上                        |
 | Create                         | 6.0.10 及以上                          |
-| Create Railways Navigator（CRN） | 1.21.1-beta-0.10.0-C6（必需，提供时刻表 API） |
+| Create Railways Navigator（CRN） | 1.21.1-beta-0.10.0-C6 |
 | Java                           | 21                                  |
 
 > 客户端与服务端都需要安装本模组；音频下载发生在客户端。
@@ -117,7 +117,7 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 1. **摆放音箱**：手持音箱物品右键可绑定站点名（Shift+右键清除），放下后右键音箱可继续编辑绑定与音量。
 2. **放置广播主机**：右键打开界面，填写站点编号（如 `CK`）与中文名，保存后会自动扫描并关联该编号下的 Create 车站。
 3. **放置广播控制台**：绑定同一站点编号后即可查看列车、手动播报与配置自动播放。
-4. **配置音频来源**：在客户端执行 `/create_stationbroadcast audio repo save <URL> [分支]`，或在
+4. **配置音频来源**：在广播主机界面配置音频来源，或在
    `config/create_stationbroadcast-common.toml` 的 `audioRepo` 段填写远端地址。没有远端也可以把音频直接放进
    `config/create_stationbroadcast/audio/` 下的分类目录。
 
@@ -129,10 +129,10 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 
 | 前缀 / 名称                   | 用途       |
 | ------------------------- | -------- |
-| `ksts`、`fc1`、`doorwarn` 等 | 提示音 / 门铃 |
+| `ksts`、`fc1`、`doorwarn` 等 | 提示音  |
 | `ch-<站码或车次>`              | 中文语音     |
 | `ja-<站码或车次>`              | 日文语音     |
-| `music-*`、`bgm*`、`ost-*`  | 背景音乐     |
+| `music-*`、`bgm*`、`ost-*`  | 音乐     |
 | 含 CJK 字符的 token           | 车站名录音    |
 
 ### 本地目录结构
@@ -157,31 +157,6 @@ HTTP 缓存位于 `config/create_stationbroadcast/cache/audio/<类别>/`，与�
 | `POST /api/mod/tts`                                                              | 文本转语音                      |
 | `POST /api/mod/station-report/batch`、`/api/mod/station-offline`、`/api/mod/event` | 站点心跳与事件上报（可选）              |
 
-如服务端要求鉴权，可设置环境变量 `MOD_API_TOKEN`。
-
-***
-
-## 模板系统
-
-播报内容由模板决定，按以下顺序取第一个命中项：
-
-1. `config/create_stationbroadcast/stations/<站点>.json` —— 站点覆盖
-2. 数据包 `data/<命名空间>/create_stationbroadcast/templates/<类型>.json` 或内置 `all.json`
-3. 代码内置的默认序列
-
-模板示例：
-
-```json
-{
-  "approaching": "ksts ja-{platform} ja-{terminal} ch-{platform} ch-{terminal}",
-  "enabled": { "departure": false }
-}
-```
-
-可用占位符包括 `{train_name}`、`{current_station}`、`{next_station}`、`{terminal}`、`{line}`、
-`{platform}`、`{delay_minutes}`、`{delay_reason}` 等；渲染后为空的片段会被自动丢弃。
-
-***
 
 ## 配置文件与数据目录
 
@@ -221,10 +196,6 @@ HTTP 缓存位于 `config/create_stationbroadcast/cache/audio/<类别>/`，与�
 
 - 服务端负责列车检测、播报派发、音箱状态与音频清单；客户端只负责解码与播放。服务端未安装本模组时客户端无法收到播报。
 - 音频文件由玩家客户端自行下载并缓存，不占用服务端带宽；未缓存时会按需流式播放。
-- 对列车状态轮询、音频清单刷新、文本转语音、手动播放等由客户端发起的重请求均做了服务端限流，
-  避免刷包导致的卡顿；同时所有交互都要求玩家位于广播主机/控制台 64 格内，音频仓库地址修改仅限管理员。
-- 站点心跳上报在服务端主线程收集数据、后台线程发送 HTTP，避免跨线程访问方块实体。
-- 服务器停止时会清空音箱、主机、控制台索引与收听状态，换存档不会残留旧状态。
 
 ***
 
@@ -268,4 +239,4 @@ src/main/resources/
 
 ## 许可证
 
-本项目以 [MIT License](LICENSE) 开源，允许自由使用、修改与再分发，但需保留原始版权与许可声明
+本项目以 [MIT License](LICENSE) 开源，允许自由使用、修改与再分发，但需保留原始版权与许可声明。
