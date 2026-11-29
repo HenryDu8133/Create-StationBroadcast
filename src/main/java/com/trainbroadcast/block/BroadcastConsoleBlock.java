@@ -39,7 +39,8 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
 
     private static final List<String> DELAY_REASON_TOKENS = List.of(
         "default_delay", "delaytrain", "prev", "prio", "signal",
-        "track", "staff", "ops", "special", "oos");
+        "track", "staff", "ops", "special", "oos",
+        "stalled", "extended_stop", "derailed");
 
     public BroadcastConsoleBlock(Properties properties) {
         super(properties);

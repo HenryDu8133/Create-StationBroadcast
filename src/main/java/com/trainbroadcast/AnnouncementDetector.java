@@ -76,43 +76,67 @@ public class AnnouncementDetector implements RailwayBackendListener {
         TrainState state = states.computeIfAbsent(train.trainId(), id -> new TrainState());
 
         int minutes = (int) (train.currentDelay() / 1200);
-        if (minutes < 1) {
+        boolean hasCause = train.primaryDelay().isPresent() || train.isDelayed();
+        if (minutes < 1 && !hasCause) {
             state.lastDelayMinutes = 0;
             return;
         }
+        minutes = Math.max(1, minutes);
         if (minutes <= state.lastDelayMinutes) return;
 
         if (state.delayCooldown > 0) return;
         state.lastDelayMinutes = minutes;
         state.delayCooldown = TrainBroadcastConfig.DELAY_COOLDOWN_TICKS.get();
 
-        String terminal = train.destinationText();
-        String next = train.nextStation() != null ? train.nextStation().name() : terminal;
+        String terminal = train.destinationText() == null ? "" : train.destinationText();
+        String current = stationName(train.currentStation());
+        String next = stationName(train.nextStation());
         String trainName = train.trainName();
 
-        String codeSource = next != null && !next.isBlank() ? next : terminal;
+        String codeSource = !next.isBlank() ? next : !current.isBlank() ? current : terminal;
         String lineName = "";
-        int dash = codeSource == null ? -1 : codeSource.indexOf('-');
+        int dash = codeSource.indexOf('-');
         if (dash > 0)
             lineName = codeSource.substring(0, dash);
         if (lineName.isBlank() && train.hasLine())
             lineName = train.line().nameOr("");
-        String platform = platformFor(next != null && !next.isEmpty() ? next : terminal);
+        String platform = platformFor(!next.isBlank() ? next : !current.isBlank() ? current : terminal);
 
         AnnouncementContext ctx = AnnouncementContext.builder()
             .trainName(trainName).trainId(train.trainId())
-            .currentStation("")
-            .nextStation(next != null ? next : "").terminal(terminal != null ? terminal : "")
+            .currentStation(current)
+            .nextStation(next).terminal(terminal)
             .line(lineName).platform(platform)
             .delayMinutes(minutes)
-            .delayReason(RemoteAudioIndexManager.resolveDelayReason("signal"))
+            .delayReason(RemoteAudioIndexManager.resolveDelayReason(delayReasonFor(train)))
             .build();
 
-        String announceAt = next != null && !next.isEmpty() ? next : terminal;
-        if (announceAt != null && !announceAt.isEmpty()) {
+        String announceAt = !next.isBlank() ? next : terminal;
+        if (!announceAt.isBlank()) {
             announce(server, announceAt, AnnouncementType.DELAY_SIGNAL, ctx);
             StationUplinkManager.reportEvent(announceAt, "delayed", trainName);
         }
+    }
+
+    /** CRN 延误原因 ID → 音频库原因 token；无对应音频时由 resolveDelayReason 回退 default_delay。 */
+    private static String delayReasonFor(TrainSnapshot train) {
+        String id = train.primaryDelay()
+            .map(delay -> delay.causeId() == null ? "" : delay.causeId().getPath())
+            .orElse("");
+        return switch (id) {
+            case "previous_journey" -> "prev";
+            case "train_ahead" -> "delaytrain";
+            case "priority_other_train" -> "prio";
+            case "signal_malfunction" -> "signal";
+            case "broken_track" -> "track";
+            case "staff_shortage" -> "staff";
+            case "no_route", "platform_occupied" -> "ops";
+            case "cancelled", "schedule_paused" -> "oos";
+            case "stalled" -> "stalled";
+            case "extended_stop" -> "extended_stop";
+            case "derailed" -> "derailed";
+            default -> "default_delay";
+        };
     }
 
     @Override
@@ -254,11 +278,12 @@ public class AnnouncementDetector implements RailwayBackendListener {
         if (train.derailed) return;
 
         // --- Delay polling (CRN 事件可能漏发，这里兜底) -------------------------
-        if (crn != null && !crn.isCancelled()) {
+        if (crn != null) {
             int delayMinutes = (int) (crn.currentDelay() / 1200);
-            if (delayMinutes < 1)
+            boolean hasCause = crn.primaryDelay().isPresent() || crn.isDelayed();
+            if (delayMinutes < 1 && !hasCause)
                 state.lastDelayMinutes = 0;
-            else if (delayMinutes > state.lastDelayMinutes)
+            else
                 handleDelay(server, crn);
         }
 

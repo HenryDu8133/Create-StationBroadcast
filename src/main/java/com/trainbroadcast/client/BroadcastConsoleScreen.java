@@ -802,6 +802,9 @@ public class BroadcastConsoleScreen extends Screen {
                  "gui.createrailwaysnavigator.delay_cause.platform_occupied" -> "ops";
             case "gui.createrailwaysnavigator.delay_cause.cancelled",
                  "gui.createrailwaysnavigator.delay_cause.schedule_paused" -> "oos";
+            case "gui.createrailwaysnavigator.delay_cause.stalled" -> "stalled";
+            case "gui.createrailwaysnavigator.delay_cause.extended_stop" -> "extended_stop";
+            case "gui.createrailwaysnavigator.delay_cause.derailed" -> "derailed";
             default -> "default_delay";
         };
     }
@@ -2416,6 +2419,9 @@ public class BroadcastConsoleScreen extends Screen {
             case "ops" -> "运营调整";
             case "special" -> "特殊列车";
             case "oos" -> "列车停运";
+            case "stalled" -> "技术故障";
+            case "extended_stop" -> "延长停靠";
+            case "derailed" -> "列车脱轨";
             default -> key;
         };
     }

@@ -21,7 +21,8 @@ public final class AudioTemplatePresets {
         "zt", "to", "nextsta", "warn", "doorwarn",
         "delay1", "delay2", "delay3", "delay4", "cancel1", "cancel2");
     private static final Set<String> DELAY_REASONS = Set.of(
-        "default_delay", "delaytrain", "prev", "prio", "signal", "track", "staff", "ops", "special", "oos");
+        "default_delay", "delaytrain", "prev", "prio", "signal", "track", "staff", "ops", "special", "oos",
+        "stalled", "extended_stop", "derailed");
 
     private AudioTemplatePresets() {}
 
@@ -145,14 +146,14 @@ public final class AudioTemplatePresets {
         if ("ch".equals(lang)) {
             addIfPresent(out, available, lang + "-delay2");
             addDynamicIfAvailable(out, available, lang + "-{delay_reason}",
-                Pattern.compile(lang + "-(default_delay|delaytrain|prev|prio|signal|track|staff|ops|special|oos)",
+                Pattern.compile(lang + "-(default_delay|delaytrain|prev|prio|signal|track|staff|ops|special|oos|stalled|extended_stop|derailed)",
                     Pattern.CASE_INSENSITIVE));
             addIfPresent(out, available, lang + "-delay3");
             addDynamicIfAvailable(out, available, lang + "-{delay_minutes}", minutes);
             addIfPresent(out, available, lang + "-delay4");
         } else {
             addDynamicIfAvailable(out, available, lang + "-{delay_reason}",
-                Pattern.compile(lang + "-(default_delay|delaytrain|prev|prio|signal|track|staff|ops|special|oos)",
+                Pattern.compile(lang + "-(default_delay|delaytrain|prev|prio|signal|track|staff|ops|special|oos|stalled|extended_stop|derailed)",
                     Pattern.CASE_INSENSITIVE));
             addIfPresent(out, available, lang + "-delay2");
             addDynamicIfAvailable(out, available, lang + "-{delay_minutes}min", minutes);
