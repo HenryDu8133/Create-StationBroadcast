@@ -106,7 +106,18 @@ jobs:
             git mv docs/release-notes/unreleased.md "docs/release-notes/v$version.md"
           fi
           git commit -m "chore(release): v$version"
-          git push
+          # 远端可能在构建期间又前进了，先 rebase 再重试推送
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            echo "推送被拒绝，尝试 rebase 到最新 ${{ github.ref_name }}（第 $attempt 次）"
+            git fetch origin "${{ github.ref_name }}"
+            git rebase "origin/${{ github.ref_name }}"
+            sleep 3
+          done
+          echo "多次重试后仍无法推送" >&2
+          exit 1
 
       - name: Create GitHub Release
         if: inputs.release
