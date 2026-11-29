@@ -40,6 +40,5 @@ description='''A StationBroadcast System for FSE Minecraft Server.'''
 [[dependencies.${mod_id}]]
     modId="createrailwaysnavigator"
     type="required"
-    versionRange="${crn_version_range}"
     ordering="AFTER"
     side="BOTH"
