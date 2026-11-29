@@ -108,37 +108,56 @@ public final class ConsoleAnnouncementDispatcher {
 
         List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
         int muted = 0;
-        int queued = 0;
+        boolean equalBusy = false;
         for (SpeakerBlockEntity speaker : speakers) {
             if (speaker.isMuted()) {
                 muted++;
                 continue;
             }
-            if (speaker.isPlayingAudio()) {
-                int activePriority = speaker.getActivePriority();
-                if (activePriority > effectivePriority)
-                    continue;
-                // 同优先级排队，等当前播报结束后顺延播放
-                if (activePriority == effectivePriority) {
-                    if (speaker.enqueuePlayback(queueSession, tokens, title, stations.get(0), audioSources,
-                            baseVolume * speaker.getVolume(), effectivePriority))
-                        queued++;
-                    continue;
-                }
+            int busyPriority = speaker.isPlayingAudio()
+                ? speaker.getActivePriority() : speaker.getPendingPlaybackPriority();
+            if (busyPriority == effectivePriority) {
+                equalBusy = true;
+                break;
             }
+        }
+        if (equalBusy) {
+            int queued = 0;
+            for (SpeakerBlockEntity speaker : speakers) {
+                if (speaker.isMuted())
+                    continue;
+                int busyPriority = speaker.isPlayingAudio()
+                    ? speaker.getActivePriority() : speaker.getPendingPlaybackPriority();
+                if (busyPriority > effectivePriority)
+                    continue;
+                if (speaker.enqueuePlayback(queueSession, tokens, title, stations.get(0), audioSources,
+                        baseVolume * speaker.getVolume(), effectivePriority))
+                    queued++;
+            }
+            if (queued > 0)
+                return queued;
+            com.trainbroadcast.network.UiToastPacket.show(operator,
+                "目标区域同优先级队列已满，本次已跳过", true);
+            return 0;
+        }
+
+        for (SpeakerBlockEntity speaker : speakers) {
+            if (speaker.isMuted())
+                continue;
+            int busyPriority = speaker.isPlayingAudio()
+                ? speaker.getActivePriority() : speaker.getPendingPlaybackPriority();
+            if (busyPriority > effectivePriority)
+                continue;
             allowed.add(speaker);
         }
         if (allowed.isEmpty()) {
-            if (queued > 0)
-                return queued;
             com.trainbroadcast.network.UiToastPacket.show(operator,
                 muted == speakers.size()
                     ? "目标区域的音箱均已停用，本次已跳过"
                     : "目标区域正在播放更高优先级的广播，本次已跳过", true);
             return 0;
         }
-        return dispatch(operator, stations, tokens, title, audioSources, allowed, effectivePriority).speakers()
-            + queued;
+        return dispatch(operator, stations, tokens, title, audioSources, allowed, effectivePriority).speakers();
     }
 
     public record DispatchResult(int speakers, long session) {

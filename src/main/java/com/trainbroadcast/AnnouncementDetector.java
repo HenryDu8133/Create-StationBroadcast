@@ -565,37 +565,56 @@ public class AnnouncementDetector implements RailwayBackendListener {
             master = BroadcastHostRegistry.masterVolumeFor(speakerLevel, stationName);
         float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
 
-        List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
-        int blocked = 0;
-        int queued = 0;
+        // 同一站只要有音箱正在播相同优先级，就把整条播报一起排队，
+        // 避免出现“部分音箱立刻播、部分音箱稍后播”导致后一条抢到前面。
+        boolean equalBusy = false;
         for (SpeakerBlockEntity speaker : speakers) {
             if (speaker.isMuted())
                 continue;
-            if (speaker.isPlayingAudio()) {
-                int activePriority = speaker.getActivePriority();
-                if (activePriority > priority) {
-                    blocked++;
-                    continue;
-                }
-                // 同优先级不丢弃，排队等当前播报结束后顺延播放
-                if (activePriority == priority) {
-                    if (speaker.enqueuePlayback(session, tokens, type.displayName(), stationName,
-                            audioSources, baseVolume * speaker.getVolume(), priority))
-                        queued++;
-                    else
-                        blocked++;
-                    continue;
-                }
+            int busyPriority = speaker.isPlayingAudio()
+                ? speaker.getActivePriority() : speaker.getPendingPlaybackPriority();
+            if (busyPriority == priority) {
+                equalBusy = true;
+                break;
             }
-            allowed.add(speaker);
         }
-        if (allowed.isEmpty()) {
+        if (equalBusy) {
+            int queued = 0;
+            for (SpeakerBlockEntity speaker : speakers) {
+                if (speaker.isMuted())
+                    continue;
+                int busyPriority = speaker.isPlayingAudio()
+                    ? speaker.getActivePriority() : speaker.getPendingPlaybackPriority();
+                if (busyPriority > priority)
+                    continue;
+                if (speaker.enqueuePlayback(session, tokens, type.displayName(), stationName,
+                        audioSources, baseVolume * speaker.getVolume(), priority))
+                    queued++;
+            }
             if (queued > 0) {
                 BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx) + "（已排队）");
                 LOGGER.debug("TrainBroadcast 同优先级播报已排队 {} @ {} queued={}",
                     type.displayName(), stationName, queued);
                 return;
             }
+            LOGGER.debug("TrainBroadcast 同优先级队列已满，跳过 {} @ {}", type.displayName(), stationName);
+            return;
+        }
+
+        List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
+        int blocked = 0;
+        for (SpeakerBlockEntity speaker : speakers) {
+            if (speaker.isMuted())
+                continue;
+            int busyPriority = speaker.isPlayingAudio()
+                ? speaker.getActivePriority() : speaker.getPendingPlaybackPriority();
+            if (busyPriority > priority) {
+                blocked++;
+                continue;
+            }
+            allowed.add(speaker);
+        }
+        if (allowed.isEmpty()) {
             if (blocked > 0) {
                 LOGGER.debug("TrainBroadcast 跳过自动播报 {} @ {}：正在播放更高优先级广播 blocked={}",
                     type.displayName(), stationName, blocked);

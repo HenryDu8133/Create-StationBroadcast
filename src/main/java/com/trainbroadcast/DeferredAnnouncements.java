@@ -42,6 +42,8 @@ public final class DeferredAnnouncements {
     public static synchronized void adopt(SpeakerBlockEntity speaker) {
         if (speaker == null || speaker.isMuted() || speaker.isPlayingAudio())
             return;
+        if (speaker.getPendingPlaybackCount() > 0)
+            return;
         if (!(speaker.getLevel() instanceof ServerLevel level))
             return;
         long now = System.currentTimeMillis();
@@ -59,8 +61,9 @@ public final class DeferredAnnouncements {
         float master = BroadcastHostRegistry.masterVolumeFor(level, best.station());
         float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
         speaker.triggerPlaying();
+        // 用补播开始时间重新计时，避免沿用旧 startMs 导致时长被判定为已过期
         speaker.setActivePlayback(best.session(), best.tokens(), best.title(), best.station(),
-            best.audioSources(), best.startMs(), baseVolume * speaker.getVolume(), best.priority());
+            best.audioSources(), now, baseVolume * speaker.getVolume(), best.priority());
     }
 
     private static boolean matches(Record record, SpeakerBlockEntity speaker) {

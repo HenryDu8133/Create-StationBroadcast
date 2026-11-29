@@ -43,7 +43,7 @@ public class SpeakerBlockEntity extends BlockEntity {
     private static final long ACTIVE_SAFETY_MS = 10 * 60 * 1000L;
     private static final long ACTIVE_RENEW_LEAD_MS = 15_000L;
     private static final long ACTIVE_RENEW_WINDOW_MS = 60_000L;
-    private static final int MAX_PENDING = 8;
+    private static final int MAX_PENDING = 16;
 
     /** 同优先级播报排队：当前播报结束后顺延播放。 */
     public record PendingPlayback(long session, List<String> tokens, String title, String station,
@@ -172,6 +172,9 @@ public class SpeakerBlockEntity extends BlockEntity {
                                    float volume, int priority) {
         if (level == null || level.isClientSide)
             return false;
+        // 同一个播报已经在该音箱上播放或排队，避免重复入队
+        if (activeSession == session)
+            return true;
         for (PendingPlayback pending : pendingPlaybacks)
             if (pending.session() == session)
                 return true;
@@ -186,6 +189,14 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     public int getPendingPlaybackCount() {
         return pendingPlaybacks.size();
+    }
+
+    /** 队列中待播播报的最高优先级；没有排队时返回 0。 */
+    public int getPendingPlaybackPriority() {
+        int best = 0;
+        for (PendingPlayback pending : pendingPlaybacks)
+            best = Math.max(best, pending.priority());
+        return best;
     }
 
     private void tickPendingPlayback() {
