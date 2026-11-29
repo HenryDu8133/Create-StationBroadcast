@@ -1,5 +1,11 @@
 <p align="center"><img src="docs/images/logo.png" width="220" alt="Create: StationBroadcast logo"></p>
 
+<p align="center">
+  <a href="#zh-cn">简体中文</a> · <a href="#english">English</a>
+</p>
+
+<a id="zh-cn"></a>
+
 # Create: StationBroadcast 车站广播系统
 
 <p align="center">
@@ -23,7 +29,7 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 - 显示名称：`Create: StationBroadcast`
 - 模组 ID：`create_stationbroadcast`
 - 作者：`Henry_Du`
-- 版本：`2.3.2`
+- 版本：`2.3.9`
 - 运行环境：NeoForge 21.1.219+ / Minecraft 1.21.1 / Java 21
 
 ***
@@ -249,3 +255,274 @@ src/main/resources/
 ## 许可证
 
 本项目以 [MIT License](LICENSE) 开源，允许自由使用、修改与再分发，但需保留原始版权与许可声明。
+
+***
+***
+
+<a id="english"></a>
+
+# Create: StationBroadcast
+
+<p align="center">
+  <a href="#zh-cn">简体中文</a> · <a href="#english">English</a>
+</p>
+
+*Vibe-coded
+
+A station/train announcement mod for Minecraft **NeoForge 1.21.1** and **Create 6**. It listens to the
+runtime state of Create trains and Create Railways Navigator (CRN), and plays announcements assembled
+from "audio tokens" through speakers placed in the world at moments such as approach, arrival,
+departure, door closing and delay. It also ships a broadcast host and console for manual broadcasting,
+text-to-speech, idle auto-play and speaker management.
+
+![Four speaker models](docs/images/speakers-showcase.png)
+
+- Display name: `Create: StationBroadcast`
+- Mod ID: `create_stationbroadcast`
+- Author: `Henry_Du`
+- Version: `2.3.9`
+- Runtime: NeoForge 21.1.219+ / Minecraft 1.21.1 / Java 21
+
+***
+
+## Demo
+
+<video controls muted loop playsinline width="900" src="docs/media/demo.mp4"></video>
+
+![Demo GIF](docs/images/demo.gif)
+
+***
+
+## Features
+
+### Automatic train announcements
+
+The server scans Create trains every 2 ticks and triggers announcements based on CRN schedules,
+arrival ETA, departure countdown and running state:
+
+| Type | Description |
+| --- | --- |
+| Approach notice | Triggered by CRN estimated seconds to arrival, with fallback to remaining distance |
+| Arrival / terminus | Records state on arrival and drives subsequent departure and door-closing logic |
+| Departure | Announces the next station when the train leaves |
+| Door closing warning | Prefers the schedule departure countdown, falls back to train take-off speed |
+| Delay information | Tied to CRN delays, with anti-spam cooldown |
+| Signal wait / schedule wait / schedule complete | Runtime state announcements |
+| Running state | Path lost / running restored |
+| Route blocked / derailment warning | Abnormal state alerts |
+| Others | Observation points, waypoints and other extended types |
+
+Announcement priority: automatic announcements use `1~3`, while manual broadcasts stack their tier on
+top of a base of `100`, so manual broadcasts can always interrupt automatic ones.
+
+### Broadcast Host
+
+- Binds a station code (e.g. `CK`, `CK-01`) and automatically links the Create station with that code
+- Speaker binding, master output fader (0\~2), preset audio, station audio mapping
+- Built-in audio library panel, template editor, train status and broadcast log
+- Panel indicator lights up automatically according to the playback state of speakers in this host's scope
+
+<img src="docs/images/broadcast-host.png" width="480" alt="Broadcast Host">
+
+### Broadcast Console
+
+- Monitors the train list of this station (train number, state, ETA, delay, platform, schedule)
+- Manual approach notice / door-closing warning
+- Text-to-speech (Chinese / Japanese), plays a chime before the voice
+- Manual playback of preset audio and chimes
+- Configures an "idle auto-play" list: after station speakers stay idle for the configured seconds,
+  items are played in a loop
+
+<img src="docs/images/broadcast-console.png" width="440" alt="Broadcast Console">
+
+### Speakers
+
+Four appearances share the same block entity and logic: pillar speaker, intercom speaker, hanging horn
+speaker and wall-mounted horn speaker.
+
+- Can bind multiple station names; right-click to open the config UI (station binding, custom name, per-speaker volume)
+- Audible range is a **20-block sphere** around the speaker center; volume attenuation is handled by the vanilla sound engine
+- Supports disabling (muted and persisted); disabled speakers skip all announcements
+- Special areas `大厅` / `大厅@<host code>`: only participate in "approach notice" and are partitioned by
+  host code to avoid crosstalk
+
+![Four speakers](docs/images/speakers-showcase.png)
+
+| Pillar speaker | Intercom speaker |
+| --- | --- |
+| ![Pillar speaker](docs/images/speaker-pillar.png) | ![Intercom speaker](docs/images/speaker-intercom.png) |
+
+| Hanging horn speaker | Wall-mounted horn speaker |
+| --- | --- |
+| ![Hanging horn speaker](docs/images/speaker-horn.png) | ![Wall-mounted horn speaker](docs/images/speaker-wall-horn.png) |
+
+### Live-Typesetting audio system
+
+Announcements are not fixed audio files but a sequence of tokens (e.g. `ksts` + `ja-CE-01` +
+`ch-CE-01` + `ja-1150`):
+
+- The client looks up audio in three layers: `custom → HTTP cache → Music/Voice/Beep/Station`
+- Missing tokens are downloaded and cached in the background, supporting **play-while-downloading**,
+  resumable downloads and MD5 verification
+- All segments of an announcement are concatenated into one continuous PCM stream on the client,
+  with no gaps between segments
+- Entering/leaving the speaker range only moves the sound source and mutes it, without replaying;
+  players who enter midway resume at the server's progress
+- Playback works even if the server has no audio files: the server only sends tokens and remote URLs
+
+***
+
+## Requirements
+
+| Dependency | Version |
+| --- | --- |
+| Minecraft | 1.21.1 |
+| NeoForge | 21.1.219 or later |
+| Create | 6.0.10 or later |
+| Create Railways Navigator (CRN) | 1.21.1-beta-0.10.0-C6 |
+| Java | 21 |
+
+> The mod is required on both client and server; audio downloads happen on the client.
+
+***
+
+## Quick Start
+
+1. **Place speakers**: hold the speaker item and right-click to bind a station name (Shift+right-click
+   to clear); after placing, right-click the speaker to edit binding and volume.
+2. **Place a Broadcast Host**: right-click to open the UI, enter the station code (e.g. `CK`) and a
+   display name; after saving it scans and links the Create station with that code.
+3. **Place a Broadcast Console**: bind the same station code to view trains, make manual broadcasts and
+   configure auto-play.
+4. **Configure the audio source**: configure it in the Broadcast Host UI, or fill the remote address in
+   the `audioRepo` section of `config/create_stationbroadcast-common.toml`. Without a remote, you can put
+   audio files directly into the category folders under `config/create_stationbroadcast/audio/`.
+
+***
+
+## Audio Library Conventions
+
+### Token naming
+
+| Prefix / name | Purpose |
+| --- | --- |
+| `ksts`, `fc1`, `doorwarn`, etc. | Chimes |
+| `ch-<station code or train number>` | Chinese voice |
+| `ja-<station code or train number>` | Japanese voice |
+| `music-*`, `bgm*`, `ost-*` | Music |
+| Tokens containing CJK characters | Station name recordings |
+
+### Local directory structure
+
+```
+config/create_stationbroadcast/audio/
+├── custom/          Player overrides (highest priority)
+├── Music/ Voice/ Beep/ Station/   Default resource-pack audio (Station has the highest priority)
+```
+
+HTTP cache lives in `config/create_stationbroadcast/cache/audio/<category>/`, mirroring the remote
+directory structure so the two can be copied back and forth directly.
+
+### Optional: companion management API
+
+The mod can connect to a static audio hosting / management service (related features are disabled when
+not configured):
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/mod/audio-index` | Audio manifest (token, URL, hash, category, version) |
+| `GET /api/mod/name-map` | Chinese/English name mapping for stations and lines |
+| `POST /api/mod/train-report` | Reports a train number to trigger voice generation for missing trains |
+| `POST /api/mod/tts` | Text-to-speech |
+| `POST /api/mod/station-report/batch`, `/api/mod/station-offline`, `/api/mod/event` | Station heartbeat and event reporting (optional) |
+
+## Config Files and Data Directories
+
+| Path | Description |
+| --- | --- |
+| `config/create_stationbroadcast-common.toml` | Detection thresholds, volume, pitch, audio repo, event toggles, etc. |
+| `config/create_stationbroadcast/host_profiles.json` | Host/console config: stations, presets, speaker bindings, auto-play lists |
+| `config/create_stationbroadcast/overrides.json` | Audio repo settings persisted via commands |
+| `config/create_stationbroadcast/stations/*.json` | Per-station template and toggle overrides |
+| `config/create_stationbroadcast/audio-index-cache.json` | Audio manifest cache |
+| `config/create_stationbroadcast/name-map-cache.json` | Station name mapping cache |
+| `config/create_stationbroadcast/list.txt`, `line.txt` | Station code → Chinese name, station code prefix → line name |
+| `config/create_stationbroadcast/cache/audio/` | Downloaded audio cache |
+
+Main config sections: `detection` (thresholds and cooldowns), `announcement` (language, volume, pitch),
+`audioRepo` (remote audio), `speaker` (indicator duration), `audio` (local audio directory, line names),
+`events` (master toggles per announcement type).
+
+***
+
+## Client Commands
+
+```
+/create_stationbroadcast tb                       Show version and command help
+/create_stationbroadcast audio status             Show audio repo and download stats
+/create_stationbroadcast audio rescan             Rebuild the local audio index
+/create_stationbroadcast audio clear              Clear the HTTP audio cache
+/create_stationbroadcast audio get <token>        Download the given audio in the background
+/create_stationbroadcast audio repo show          Show current audio repo settings
+/create_stationbroadcast audio repo open          Open the config directory
+/create_stationbroadcast audio repo set <URL> [branch]    Session only
+/create_stationbroadcast audio repo save <URL> [branch]   Persist to overrides.json
+```
+
+***
+
+## Multiplayer Notes
+
+- The server handles train detection, announcement dispatch, speaker state and the audio manifest;
+  the client only decodes and plays. If the server does not have the mod, clients receive no announcements.
+- Audio files are downloaded and cached by each player's client, so they don't consume server bandwidth;
+  uncached audio is streamed on demand.
+
+***
+
+## Building from Source
+
+The `libs/` directory contains the local dependencies required for building (CRN, DragonLib, JAAD);
+other dependencies are resolved by Gradle.
+
+```bash
+# Windows
+gradlew.bat build
+
+# Linux / macOS
+./gradlew build
+```
+
+The artifact is at `build/libs/create_stationbroadcast-neoforge-1.21.1-<version>.jar`. For development
+you can run directly:
+
+```bash
+gradlew.bat runClient
+gradlew.bat runServer
+```
+
+***
+
+## Project Structure
+
+```
+src/main/java/com/trainbroadcast/
+├── announcement/   Templates, audio manifest, station heartbeat and other core logic
+├── block/          Blocks and block entities (speakers, host, console)
+├── client/         Client UI, audio concatenation and streaming playback
+├── command/        Client commands
+├── item/           Speaker item and binding NBT
+└── network/        All network packets (playback, config, state, TTS, etc.)
+src/main/resources/
+├── assets/create_stationbroadcast/   Models, textures, language files
+└── data/create_stationbroadcast/     Loot tables, built-in templates
+```
+
+***
+
+## License
+
+This project is open-sourced under the [MIT License](LICENSE). You may freely use, modify and
+redistribute it, provided the original copyright and license notice are retained.
+
+<p align="right"><a href="#zh-cn">↑ 回到中文</a></p>
