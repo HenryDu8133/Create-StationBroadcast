@@ -103,6 +103,10 @@ public final class RemoteAudioIndexManager {
     public static String resolveDelayReason(String reason) {
         String value = reason == null || reason.isBlank()
             ? "default_delay" : reason.trim().toLowerCase(Locale.ROOT);
+        // 这三个原因已单独制作音频，直接使用；
+        // 其他原因若音频库缺失则统一回退到 default_delay（运行影响）。
+        if ("derailed".equals(value) || "track".equals(value) || "ops".equals(value))
+            return value;
         if (!clipsForTokens(List.of("ja-" + value, "ch-" + value)).isEmpty())
             return value;
         return "default_delay";
