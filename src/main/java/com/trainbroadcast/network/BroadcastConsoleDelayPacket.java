@@ -1,5 +1,6 @@
 package com.trainbroadcast.network;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.trainbroadcast.ConsoleAnnouncementDispatcher;
@@ -69,6 +70,18 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                 return;
             }
 
+            String platform = packet.platform() == null ? "" : packet.platform().trim();
+            List<String> targets = new ArrayList<>(covered.size());
+            for (String station : covered) {
+                if (platform.isEmpty()
+                        || platform.equals(com.trainbroadcast.StationDirectory.platformFor(station)))
+                    targets.add(station);
+            }
+            if (targets.isEmpty()) {
+                UiToastPacket.show(operator, "所选站台没有匹配的音箱站点，无法广播", true);
+                return;
+            }
+
             String reason = com.trainbroadcast.announcement.RemoteAudioIndexManager
                 .resolveDelayReason(packet.reason());
             String displayLine = packet.line() == null ? "" : packet.line().trim();
@@ -80,13 +93,13 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
             AnnouncementContext ctx = AnnouncementContext.builder()
                 .trainName(train)
                 .line(lineCode)
-                .platform(packet.platform() == null ? "" : packet.platform().trim())
+                .platform(platform)
                 .delayReason(reason)
                 .delayMinutes(minutes)
                 .build();
 
             List<String> tokens = TemplateManager.INSTANCE.buildManualTokens(
-                covered.get(0), AnnouncementType.DELAY_SIGNAL, ctx);
+                targets.get(0), AnnouncementType.DELAY_SIGNAL, ctx);
             if (tokens.isEmpty()) {
                 UiToastPacket.show(operator, "晚点模板为空，无法广播", true);
                 return;
@@ -96,7 +109,7 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                 + (ctx.get("line").isEmpty() ? "" : ctx.get("line") + " ")
                 + (ctx.get("platform").isEmpty() ? "" : ctx.get("platform") + " 站台 ")
                 + minutes + " 分";
-            int speakers = ConsoleAnnouncementDispatcher.play(operator, covered, tokens, title, 1, false);
+            int speakers = ConsoleAnnouncementDispatcher.play(operator, targets, tokens, title, 1, false);
             UiToastPacket.show(operator,
                 speakers > 0 ? "已向 " + speakers + " 个音箱发送晚点广播" : "没有可用音箱", speakers <= 0);
         });

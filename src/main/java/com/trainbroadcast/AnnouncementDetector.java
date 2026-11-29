@@ -76,9 +76,14 @@ public class AnnouncementDetector implements RailwayBackendListener {
         TrainState state = states.computeIfAbsent(train.trainId(), id -> new TrainState());
 
         int minutes = (int) (train.currentDelay() / 1200);
-        if (minutes < 1) return;
+        if (minutes < 1) {
+            state.lastDelayMinutes = 0;
+            return;
+        }
+        if (minutes <= state.lastDelayMinutes) return;
 
         if (state.delayCooldown > 0) return;
+        state.lastDelayMinutes = minutes;
         state.delayCooldown = TrainBroadcastConfig.DELAY_COOLDOWN_TICKS.get();
 
         String terminal = train.destinationText();
@@ -191,6 +196,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
     }
 
     private void tickTrain(MinecraftServer server, Train train, TrainState state) {
+        if (state.delayCooldown > 0)
+            state.delayCooldown = Math.max(0, state.delayCooldown - DETECT_INTERVAL_TICKS);
         if (train.graph == null) return;
         boolean haveSchedule = train.runtime != null && train.runtime.schedule != null;
 
@@ -245,6 +252,15 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 AnnouncementType.DERAILMENT, ctx);
         }
         if (train.derailed) return;
+
+        // --- Delay polling (CRN 事件可能漏发，这里兜底) -------------------------
+        if (crn != null && !crn.isCancelled()) {
+            int delayMinutes = (int) (crn.currentDelay() / 1200);
+            if (delayMinutes < 1)
+                state.lastDelayMinutes = 0;
+            else if (delayMinutes > state.lastDelayMinutes)
+                handleDelay(server, crn);
+        }
 
         // --- End of tracks (no navigation destination while graph is idle) ----
         if (haveSchedule && destination == null && current == null
@@ -894,6 +910,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         int arrivedAtTick;
         int stoppedSinceTick;
         int delayCooldown;
+        int lastDelayMinutes;
         int signalWaitCooldown = 6000;
         int scheduleWaitCooldown = 6000;
     }
