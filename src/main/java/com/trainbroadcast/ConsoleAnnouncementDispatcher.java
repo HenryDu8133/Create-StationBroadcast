@@ -100,25 +100,45 @@ public final class ConsoleAnnouncementDispatcher {
             return 0;
         }
         int effectivePriority = com.trainbroadcast.TrainBroadcast.MANUAL_PRIORITY_BASE + Math.max(0, priority);
+        float master = 1.0F;
+        if (speakers.get(0).getLevel() instanceof ServerLevel level)
+            master = BroadcastHostRegistry.masterVolumeFor(level, stations.get(0));
+        float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
+        long queueSession = NEXT_SESSION.incrementAndGet();
+
         List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
         int muted = 0;
+        int queued = 0;
         for (SpeakerBlockEntity speaker : speakers) {
             if (speaker.isMuted()) {
                 muted++;
                 continue;
             }
-            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= effectivePriority)
-                continue;
+            if (speaker.isPlayingAudio()) {
+                int activePriority = speaker.getActivePriority();
+                if (activePriority > effectivePriority)
+                    continue;
+                // 同优先级排队，等当前播报结束后顺延播放
+                if (activePriority == effectivePriority) {
+                    if (speaker.enqueuePlayback(queueSession, tokens, title, stations.get(0), audioSources,
+                            baseVolume * speaker.getVolume(), effectivePriority))
+                        queued++;
+                    continue;
+                }
+            }
             allowed.add(speaker);
         }
         if (allowed.isEmpty()) {
+            if (queued > 0)
+                return queued;
             com.trainbroadcast.network.UiToastPacket.show(operator,
                 muted == speakers.size()
                     ? "目标区域的音箱均已停用，本次已跳过"
-                    : "目标区域正在播放相同或更高优先级的广播，本次已跳过", true);
+                    : "目标区域正在播放更高优先级的广播，本次已跳过", true);
             return 0;
         }
-        return dispatch(operator, stations, tokens, title, audioSources, allowed, effectivePriority).speakers();
+        return dispatch(operator, stations, tokens, title, audioSources, allowed, effectivePriority).speakers()
+            + queued;
     }
 
     public record DispatchResult(int speakers, long session) {

@@ -143,10 +143,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
     public void onServiceStateChanged(TrainSnapshot train,
                                       de.mrjulsen.crn.core.train.ServiceState previous,
                                       de.mrjulsen.crn.core.train.ServiceState current) {
-        if (train == null || current != de.mrjulsen.crn.core.train.ServiceState.DISRUPTED
-                || previous != de.mrjulsen.crn.core.train.ServiceState.IN_SERVICE)
-            return;
-        if (train.liveState() == de.mrjulsen.crn.core.train.LiveTrainState.DERAILED)
+        if (train == null || current != de.mrjulsen.crn.core.train.ServiceState.DISRUPTED)
             return;
         MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
         if (server == null) return;
@@ -157,13 +154,18 @@ public class AnnouncementDetector implements RailwayBackendListener {
     }
 
     private void handleCancelled(MinecraftServer server, TrainSnapshot train) {
+        TrainState state = states.computeIfAbsent(train.trainId(), id -> new TrainState());
+        if (state.wasCancelled) return;
+        state.wasCancelled = true;
+        announceCancelled(server, train);
+    }
+
+    private void announceCancelled(MinecraftServer server, TrainSnapshot train) {
         String terminal = train.destinationText() == null ? "" : train.destinationText();
         String next = stationName(train.nextStation());
         String current = stationName(train.currentStation());
-        String station = !current.isBlank() ? current : !next.isBlank() ? next : terminal;
-        if (station.isBlank()) return;
-
         String codeSource = !next.isBlank() ? next : !current.isBlank() ? current : terminal;
+
         String lineName = "";
         int dash = codeSource.indexOf('-');
         if (dash > 0)
@@ -174,9 +176,16 @@ public class AnnouncementDetector implements RailwayBackendListener {
         AnnouncementContext ctx = AnnouncementContext.builder()
             .trainName(train.trainName()).trainId(train.trainId())
             .currentStation(current).nextStation(next).terminal(terminal)
-            .line(lineName).platform(platformFor(station))
+            .line(lineName).platform(platformFor(codeSource))
             .build();
-        announce(server, station, AnnouncementType.CANCELLED, ctx);
+
+        // 停运影响整趟车，沿途相关站点都尝试广播，避免只播到用户不在的站。
+        java.util.LinkedHashSet<String> stations = new java.util.LinkedHashSet<>();
+        if (!next.isBlank()) stations.add(next);
+        if (!current.isBlank()) stations.add(current);
+        if (!terminal.isBlank()) stations.add(terminal);
+        for (String station : stations)
+            announce(server, station, AnnouncementType.CANCELLED, ctx);
     }
 
     private static String stationName(StationRef ref) {
@@ -262,6 +271,17 @@ public class AnnouncementDetector implements RailwayBackendListener {
         String announceNext = next == null ? "" : next;
         if (announceNext.equals(currentName) || announceNext.equals(terminal))
             announceNext = "";
+
+        // --- Train cancelled (polling fallback) -------------------------------
+        if (crn != null) {
+            boolean cancelled = crn.isCancelled();
+            if (!cancelled)
+                state.wasCancelled = false;
+            else if (!state.wasCancelled) {
+                state.wasCancelled = true;
+                announceCancelled(server, crn);
+            }
+        }
 
         // --- Derailment -------------------------------------------------------
         if (train.derailed != state.wasDerailed) {
@@ -539,20 +559,45 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 stationName, tokens, audioSources.size(), speakers.size());
         }
         int priority = priorityOf(type);
+        float master = 1.0F;
+        if (!speakers.isEmpty()
+                && speakers.get(0).getLevel() instanceof net.minecraft.server.level.ServerLevel speakerLevel)
+            master = BroadcastHostRegistry.masterVolumeFor(speakerLevel, stationName);
+        float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
+
         List<SpeakerBlockEntity> allowed = new ArrayList<>(speakers.size());
         int blocked = 0;
+        int queued = 0;
         for (SpeakerBlockEntity speaker : speakers) {
             if (speaker.isMuted())
                 continue;
-            if (speaker.isPlayingAudio() && speaker.getActivePriority() >= priority) {
-                blocked++;
-                continue;
+            if (speaker.isPlayingAudio()) {
+                int activePriority = speaker.getActivePriority();
+                if (activePriority > priority) {
+                    blocked++;
+                    continue;
+                }
+                // 同优先级不丢弃，排队等当前播报结束后顺延播放
+                if (activePriority == priority) {
+                    if (speaker.enqueuePlayback(session, tokens, type.displayName(), stationName,
+                            audioSources, baseVolume * speaker.getVolume(), priority))
+                        queued++;
+                    else
+                        blocked++;
+                    continue;
+                }
             }
             allowed.add(speaker);
         }
         if (allowed.isEmpty()) {
+            if (queued > 0) {
+                BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx) + "（已排队）");
+                LOGGER.debug("TrainBroadcast 同优先级播报已排队 {} @ {} queued={}",
+                    type.displayName(), stationName, queued);
+                return;
+            }
             if (blocked > 0) {
-                LOGGER.debug("TrainBroadcast 跳过自动播报 {} @ {}：正在播放相同或更高优先级广播 blocked={}",
+                LOGGER.debug("TrainBroadcast 跳过自动播报 {} @ {}：正在播放更高优先级广播 blocked={}",
                     type.displayName(), stationName, blocked);
                 return;
             }
@@ -567,11 +612,6 @@ public class AnnouncementDetector implements RailwayBackendListener {
         DeferredAnnouncements.add(session, stationName, type.displayName(), tokens, audioSources,
             priority, startMs, startMs + maxTicks * 50L, hallAllowed);
         BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));
-        float master = 1.0F;
-        if (!speakers.isEmpty()
-                && speakers.get(0).getLevel() instanceof net.minecraft.server.level.ServerLevel speakerLevel)
-            master = BroadcastHostRegistry.masterVolumeFor(speakerLevel, stationName);
-        float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;
         for (SpeakerBlockEntity speaker : speakers) {
             speaker.triggerPlaying();
             speaker.setActivePlayback(session, tokens, type.displayName(), stationName, audioSources, startMs,
@@ -925,6 +965,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
     private static final class TrainState {
         UUID approachedStation;
         String arrivedStation;
+        boolean wasCancelled;
         boolean wasDerailed;
         boolean endOfTracksFired;
         boolean pathLost;

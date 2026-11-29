@@ -43,6 +43,16 @@ public class SpeakerBlockEntity extends BlockEntity {
     private static final long ACTIVE_SAFETY_MS = 10 * 60 * 1000L;
     private static final long ACTIVE_RENEW_LEAD_MS = 15_000L;
     private static final long ACTIVE_RENEW_WINDOW_MS = 60_000L;
+    private static final int MAX_PENDING = 8;
+
+    /** 同优先级播报排队：当前播报结束后顺延播放。 */
+    public record PendingPlayback(long session, List<String> tokens, String title, String station,
+                                  Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                  long queuedAtMs, float volume, int priority) {}
+
+    private final java.util.ArrayDeque<PendingPlayback> pendingPlaybacks = new java.util.ArrayDeque<>();
+    private static final java.util.concurrent.atomic.AtomicLong PENDING_SESSION =
+        new java.util.concurrent.atomic.AtomicLong(3_000_000_000L);
 
     public SpeakerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.SPEAKER_BE.get(), pos, state);
@@ -80,8 +90,10 @@ public class SpeakerBlockEntity extends BlockEntity {
         if (this.muted == muted)
             return;
         this.muted = muted;
-        if (muted)
+        if (muted) {
             clearActivePlayback();
+            pendingPlaybacks.clear();
+        }
         setChanged();
     }
 
@@ -147,11 +159,50 @@ public class SpeakerBlockEntity extends BlockEntity {
             DeferredAnnouncements.adopt(this);
         }
         refreshActiveWindow();
+        tickPendingPlayback();
         if (playingTicks <= 0)
             return;
         playingTicks--;
         if (playingTicks == 0 && getBlockState().getValue(SpeakerBlock.ENABLED))
             level.setBlock(worldPosition, getBlockState().setValue(SpeakerBlock.ENABLED, false), 3);
+    }
+
+    public boolean enqueuePlayback(long session, List<String> tokens, String title, String station,
+                                   Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
+                                   float volume, int priority) {
+        if (level == null || level.isClientSide)
+            return false;
+        for (PendingPlayback pending : pendingPlaybacks)
+            if (pending.session() == session)
+                return true;
+        if (pendingPlaybacks.size() >= MAX_PENDING)
+            return false;
+        pendingPlaybacks.addLast(new PendingPlayback(session, List.copyOf(tokens),
+            title == null ? "" : title, station == null ? "" : station, Map.copyOf(audioSources),
+            System.currentTimeMillis(), volume, priority));
+        setChanged();
+        return true;
+    }
+
+    public int getPendingPlaybackCount() {
+        return pendingPlaybacks.size();
+    }
+
+    private void tickPendingPlayback() {
+        if (pendingPlaybacks.isEmpty())
+            return;
+        if (activeSession != -1) {
+            if (isPlayingAudio())
+                return;
+            clearActivePlayback();
+        }
+        PendingPlayback next = pendingPlaybacks.pollFirst();
+        if (next == null)
+            return;
+        triggerPlaying();
+        setActivePlayback(PENDING_SESSION.getAndIncrement(), next.tokens(), next.title(), next.station(),
+            next.audioSources(), System.currentTimeMillis(), next.volume(), next.priority());
+        setChanged();
     }
 
     private void refreshActiveWindow() {
@@ -292,6 +343,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         for (int i = 0; i < stations.size(); i++)
             boundStations.add(stations.getString(i));
         playingTicks = tag.getInt("PlayingTicks");
+        pendingPlaybacks.clear();
         activeSession = -1;
         activeTokens = List.of();
         activeTitle = "";
