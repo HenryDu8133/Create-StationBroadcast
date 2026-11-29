@@ -30,7 +30,7 @@ Create Railways Navigator（CRN）的运行状态，在进站、到站、发车�
 
 ## 演示视频
 
-<video controls muted loop playsinline width="900" src="docs/media/demo.mp4">
+<video controls muted loop playsinline width="900" src="docs/media/demo.mp4"><video>
 
 ![演示动图](docs/images/demo.gif)
 
