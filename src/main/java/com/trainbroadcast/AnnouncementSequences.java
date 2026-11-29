@@ -107,6 +107,18 @@ public final class AnnouncementSequences {
         return seq;
     }
 
+    public static List<String> cancelled(String lineName) {
+        List<String> seq = new ArrayList<>();
+        seq.add("ksts");
+        seq.add("ja-cancel1");
+        seq.add("ja-" + lineName);
+        seq.add("ja-cancel2");
+        seq.add("ch-cancel1");
+        seq.add("ch-" + lineName);
+        seq.add("ch-cancel2");
+        return seq;
+    }
+
     private static void addTrainName(List<String> seq, String langPrefix, String trainName) {
         if (trainName == null || trainName.isBlank())
             return;

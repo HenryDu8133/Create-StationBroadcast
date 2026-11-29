@@ -59,6 +59,11 @@ public final class AudioTemplatePresets {
                 addDelayLanguage(out, available, "ja", LINE_JA, DELAY_MIN_JA);
                 addDelayLanguage(out, available, "ch", LINE_CH, DELAY_MIN_CH);
             }
+            case CANCELLED -> {
+                addIfPresent(out, available, "ksts");
+                addCancelLanguage(out, available, "ja", LINE_JA);
+                addCancelLanguage(out, available, "ch", LINE_CH);
+            }
             case DOOR_CLOSE -> addIfPresent(out, available, "doorwarn");
             default -> {
                 return "";
@@ -153,6 +158,12 @@ public final class AudioTemplatePresets {
             addDynamicIfAvailable(out, available, lang + "-{delay_minutes}min", minutes);
             addIfPresent(out, available, lang + "-delay3");
         }
+    }
+
+    private static void addCancelLanguage(List<String> out, Set<String> available, String lang, Pattern line) {
+        addIfPresent(out, available, lang + "-cancel1");
+        addLineIfAvailable(out, available, lang, line);
+        addIfPresent(out, available, lang + "-cancel2");
     }
 
     private static void addTrainName(List<String> out, Set<String> available, String lang) {

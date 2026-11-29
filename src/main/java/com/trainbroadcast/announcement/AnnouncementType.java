@@ -9,6 +9,7 @@ public enum AnnouncementType {
     DEPARTURE(true),
     DOOR_CLOSE(true),
     DELAY_SIGNAL(true),
+    CANCELLED(true),
     SIGNAL_WAIT(true),
     SCHEDULE_WAIT(true),
     SCHEDULE_COMPLETE(true),
@@ -37,6 +38,7 @@ public enum AnnouncementType {
             case DEPARTURE -> "发车广播";
             case DOOR_CLOSE -> "关门提示";
             case DELAY_SIGNAL -> "晚点信息";
+            case CANCELLED -> "车次取消";
             case SIGNAL_WAIT -> "信号等待";
             case SCHEDULE_WAIT -> "时刻表等待";
             case SCHEDULE_COMPLETE -> "时刻表完成";

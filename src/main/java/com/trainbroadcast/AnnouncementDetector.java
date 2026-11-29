@@ -99,7 +99,8 @@ public class AnnouncementDetector implements RailwayBackendListener {
             .currentStation("")
             .nextStation(next != null ? next : "").terminal(terminal != null ? terminal : "")
             .line(lineName).platform(platform)
-            .delayMinutes(minutes).delayReason("signal")
+            .delayMinutes(minutes)
+            .delayReason(RemoteAudioIndexManager.resolveDelayReason("signal"))
             .build();
 
         String announceAt = next != null && !next.isEmpty() ? next : terminal;
@@ -107,6 +108,53 @@ public class AnnouncementDetector implements RailwayBackendListener {
             announce(server, announceAt, AnnouncementType.DELAY_SIGNAL, ctx);
             StationUplinkManager.reportEvent(announceAt, "delayed", trainName);
         }
+    }
+
+    @Override
+    public void onServiceStateChanged(TrainSnapshot train,
+                                      de.mrjulsen.crn.core.train.ServiceState previous,
+                                      de.mrjulsen.crn.core.train.ServiceState current) {
+        if (train == null || current != de.mrjulsen.crn.core.train.ServiceState.DISRUPTED
+                || previous != de.mrjulsen.crn.core.train.ServiceState.IN_SERVICE)
+            return;
+        if (train.liveState() == de.mrjulsen.crn.core.train.LiveTrainState.DERAILED)
+            return;
+        MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null) return;
+        if (server.isSameThread())
+            handleCancelled(server, train);
+        else
+            server.execute(() -> handleCancelled(server, train));
+    }
+
+    private void handleCancelled(MinecraftServer server, TrainSnapshot train) {
+        String terminal = train.destinationText() == null ? "" : train.destinationText();
+        String next = stationName(train.nextStation());
+        String current = stationName(train.currentStation());
+        String station = !current.isBlank() ? current : !next.isBlank() ? next : terminal;
+        if (station.isBlank()) return;
+
+        String codeSource = !next.isBlank() ? next : !current.isBlank() ? current : terminal;
+        String lineName = "";
+        int dash = codeSource.indexOf('-');
+        if (dash > 0)
+            lineName = codeSource.substring(0, dash);
+        if (lineName.isBlank() && train.hasLine())
+            lineName = train.line().nameOr("");
+
+        AnnouncementContext ctx = AnnouncementContext.builder()
+            .trainName(train.trainName()).trainId(train.trainId())
+            .currentStation(current).nextStation(next).terminal(terminal)
+            .line(lineName).platform(platformFor(station))
+            .build();
+        announce(server, station, AnnouncementType.CANCELLED, ctx);
+    }
+
+    private static String stationName(StationRef ref) {
+        if (ref == null || !ref.isKnown())
+            return "";
+        String name = ref.name();
+        return name == null ? "" : name;
     }
 
     @SubscribeEvent
@@ -502,7 +550,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
         return switch (type) {
             case ARRIVAL, ARRIVAL_TERMINAL, DEPARTURE, DOOR_CLOSE, DERAILMENT -> 3;
             case APPROACHING -> 2;
-            case DELAY_SIGNAL, SIGNAL_WAIT, SCHEDULE_WAIT, SCHEDULE_COMPLETE, SCHEDULE_MESSAGE,
+            case DELAY_SIGNAL, CANCELLED, SIGNAL_WAIT, SCHEDULE_WAIT, SCHEDULE_COMPLETE, SCHEDULE_MESSAGE,
                  TRANSIT_STATUS, END_OF_TRACKS, TRACK_OBSERVER, WAYPOINT -> 1;
         };
     }

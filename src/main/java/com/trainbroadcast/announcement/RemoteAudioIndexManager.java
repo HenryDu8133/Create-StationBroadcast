@@ -100,6 +100,14 @@ public final class RemoteAudioIndexManager {
         return CompletableFuture.supplyAsync(() -> refreshBlocking(rawUrl), WORKER);
     }
 
+    public static String resolveDelayReason(String reason) {
+        String value = reason == null || reason.isBlank()
+            ? "default_delay" : reason.trim().toLowerCase(Locale.ROOT);
+        if (!clipsForTokens(List.of("ja-" + value, "ch-" + value)).isEmpty())
+            return value;
+        return "default_delay";
+    }
+
     public static Map<String, RemoteClip> clipsForTokens(List<String> tokens) {
         Map<String, RemoteClip> result = new LinkedHashMap<>();
         Cache snapshot = cache;

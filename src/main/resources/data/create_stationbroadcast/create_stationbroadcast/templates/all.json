@@ -12,6 +12,7 @@
   "door_close": "doorwarn",
 
   "delay_signal": "ksts | ja-delay1 ja-{train_name} ja-clc ja-{line} ja-{delay_reason} ja-delay2 ja-{delay_minutes}min ja-delay3 | ch-delay1 ch-{train_name} ch-clc ch-{line} ch-delay2 ch-{delay_reason} ch-delay3 ch-{delay_minutes} ch-delay4",
+  "cancelled": "ksts | ja-cancel1 ja-{line} ja-cancel2 | ch-cancel1 ch-{line} ch-cancel2",
   "signal_wait": "ja-signal | ch-signal",
   "schedule_wait": "ja-schwait1 | ch-schwait1",
   "schedule_complete": "ja-schdone1 ja-{current_station} ja-schdone2 | ch-schdone1 ch-{current_station} ch-schdone2",
@@ -28,6 +29,7 @@
     "departure": false,
     "door_close": true,
     "delay_signal": true,
+    "cancelled": true,
     "signal_wait": true,
     "schedule_wait": false,
     "schedule_complete": true,

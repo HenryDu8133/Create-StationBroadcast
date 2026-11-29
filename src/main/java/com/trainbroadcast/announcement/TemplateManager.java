@@ -277,6 +277,8 @@ public class TemplateManager {
             case DELAY_SIGNAL, SIGNAL_WAIT ->
                 com.trainbroadcast.AnnouncementSequences.delayed(
                     trainName, line, reason.isEmpty() ? "signal" : reason, delayMins);
+            case CANCELLED ->
+                com.trainbroadcast.AnnouncementSequences.cancelled(line);
             default -> new ArrayList<>();
         };
     }

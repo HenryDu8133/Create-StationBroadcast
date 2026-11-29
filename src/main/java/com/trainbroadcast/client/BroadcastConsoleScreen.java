@@ -286,10 +286,8 @@ public class BroadcastConsoleScreen extends Screen {
             this.apSelectedEntry = 0;
         if (this.apIntervalBox != null && !this.apIntervalBox.isFocused())
             this.apIntervalBox.setValue(String.valueOf(this.apIntervalSeconds));
-        if (this.delayReasons.isEmpty())
-            this.delayReason = "";
-        else if (!this.delayReasons.contains(this.delayReason))
-            this.delayReason = this.delayReasons.get(0);
+        if (!this.delayReasons.contains(this.delayReason))
+            this.delayReason = defaultDelayReason();
         if (!this.platforms.contains(String.valueOf(this.delayPlatformSel)))
             this.delayPlatformSel = 0;
         if (this.selectedBeep >= this.beepTokens.size())
@@ -745,7 +743,7 @@ public class BroadcastConsoleScreen extends Screen {
         this.delayTrainSel = 0;
         this.delayLineSel = 0;
         this.delayPlatformSel = 0;
-        this.delayReason = this.delayReasons.isEmpty() ? "" : this.delayReasons.get(0);
+        this.delayReason = defaultDelayReason();
         this.delayTrainScroll = 0;
         this.delayLineScroll = 0;
         if (this.delayMinutesBox != null)
@@ -767,7 +765,7 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void applyDelayRowDefaults(int trainIndex) {
         if (trainIndex < 1 || trainIndex > this.rows.size()) {
-            this.delayReason = this.delayReasons.isEmpty() ? "" : this.delayReasons.get(0);
+            this.delayReason = defaultDelayReason();
             if (this.delayMinutesBox != null)
                 this.delayMinutesBox.setValue("5");
             return;
@@ -777,11 +775,17 @@ public class BroadcastConsoleScreen extends Screen {
             this.delayReason = "";
         } else {
             String reason = delayReasonToken(row.delayReason());
-            this.delayReason = this.delayReasons.contains(reason) ? reason : this.delayReasons.get(0);
+            this.delayReason = this.delayReasons.contains(reason) ? reason : defaultDelayReason();
         }
         if (this.delayMinutesBox != null)
             this.delayMinutesBox.setValue(String.valueOf(
                 row.delaySeconds() > 0 ? Math.min(99, row.delaySeconds()) : 5));
+    }
+
+    private String defaultDelayReason() {
+        if (this.delayReasons.isEmpty())
+            return "";
+        return this.delayReasons.contains("default_delay") ? "default_delay" : this.delayReasons.get(0);
     }
 
     private static String delayReasonToken(String key) {

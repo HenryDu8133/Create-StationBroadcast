@@ -69,8 +69,8 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                 return;
             }
 
-            String reason = packet.reason() == null || packet.reason().isBlank()
-                ? "default_delay" : packet.reason().trim();
+            String reason = com.trainbroadcast.announcement.RemoteAudioIndexManager
+                .resolveDelayReason(packet.reason());
             String displayLine = packet.line() == null ? "" : packet.line().trim();
             String lineCode = com.trainbroadcast.StationDirectory.lineCodeForName(displayLine);
             if (lineCode.isEmpty())
