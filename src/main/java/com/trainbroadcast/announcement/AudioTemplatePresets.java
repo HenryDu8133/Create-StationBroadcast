@@ -163,6 +163,7 @@ public final class AudioTemplatePresets {
     private static void addCancelLanguage(List<String> out, Set<String> available, String lang, Pattern line) {
         addIfPresent(out, available, lang + "-cancel1");
         addLineIfAvailable(out, available, lang, line);
+        addTrainName(out, available, lang);
         addIfPresent(out, available, lang + "-cancel2");
     }
 

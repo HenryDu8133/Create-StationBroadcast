@@ -107,14 +107,16 @@ public final class AnnouncementSequences {
         return seq;
     }
 
-    public static List<String> cancelled(String lineName) {
+    public static List<String> cancelled(String trainName, String lineName) {
         List<String> seq = new ArrayList<>();
         seq.add("ksts");
         seq.add("ja-cancel1");
         seq.add("ja-" + lineName);
+        addTrainName(seq, "ja-", trainName);
         seq.add("ja-cancel2");
         seq.add("ch-cancel1");
         seq.add("ch-" + lineName);
+        addTrainName(seq, "ch-", trainName);
         seq.add("ch-cancel2");
         return seq;
     }
