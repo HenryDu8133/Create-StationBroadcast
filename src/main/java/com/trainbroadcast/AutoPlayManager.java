@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.slf4j.Logger;
+
+import com.mojang.logging.LogUtils;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 
@@ -16,6 +19,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 public final class AutoPlayManager {
 
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final int CHECK_INTERVAL_TICKS = 20;
 
     private enum Phase {
@@ -36,39 +40,43 @@ public final class AutoPlayManager {
     private static long lastCheckMs;
 
     public static void onServerTick(ServerTickEvent.Post event) {
-        MinecraftServer server = event.getServer();
-        if (server == null)
-            return;
-        if (++tickCounter < CHECK_INTERVAL_TICKS)
-            return;
-        tickCounter = 0;
+        try {
+            MinecraftServer server = event.getServer();
+            if (server == null)
+                return;
+            if (++tickCounter < CHECK_INTERVAL_TICKS)
+                return;
+            tickCounter = 0;
 
-        long nowMs = System.currentTimeMillis();
-        long elapsedMs = lastCheckMs <= 0L ? 0L : Math.min(5_000L, nowMs - lastCheckMs);
-        lastCheckMs = nowMs;
+            long nowMs = System.currentTimeMillis();
+            long elapsedMs = lastCheckMs <= 0L ? 0L : Math.min(5_000L, nowMs - lastCheckMs);
+            lastCheckMs = nowMs;
 
-        Set<String> stations = new LinkedHashSet<>();
-        for (BroadcastConsoleBlockEntity console : BroadcastConsoleRegistry.allLoaded(server)) {
-            String stationId = console.getStationId();
-            if (stationId != null && !stationId.isBlank())
-                stations.add(stationId.trim());
-        }
-        if (stations.isEmpty()) {
-            STATES.clear();
-            return;
-        }
-        STATES.keySet().removeIf(stationId -> !stations.contains(stationId));
+            Set<String> stations = new LinkedHashSet<>();
+            for (BroadcastConsoleBlockEntity console : BroadcastConsoleRegistry.allLoaded(server)) {
+                String stationId = console.getStationId();
+                if (stationId != null && !stationId.isBlank())
+                    stations.add(stationId.trim());
+            }
+            if (stations.isEmpty()) {
+                STATES.clear();
+                return;
+            }
+            STATES.keySet().removeIf(stationId -> !stations.contains(stationId));
 
-        for (String stationId : stations) {
-            BroadcastHostProfileManager.HostProfile profile =
-                BroadcastHostProfileManager.INSTANCE.getProfile(stationId);
-            if (profile == null || !profile.autoPlayEnabled)
-                continue;
-            List<BroadcastHostProfileManager.AutoPlayEntry> entries = playableEntries(profile.autoPlayEntries);
-            if (entries.isEmpty())
-                continue;
-            StationPlayback state = STATES.computeIfAbsent(stationId, key -> new StationPlayback());
-            tickStation(server, stationId, profile, entries, state, elapsedMs);
+            for (String stationId : stations) {
+                BroadcastHostProfileManager.HostProfile profile =
+                    BroadcastHostProfileManager.INSTANCE.getProfile(stationId);
+                if (profile == null || !profile.autoPlayEnabled)
+                    continue;
+                List<BroadcastHostProfileManager.AutoPlayEntry> entries = playableEntries(profile.autoPlayEntries);
+                if (entries.isEmpty())
+                    continue;
+                StationPlayback state = STATES.computeIfAbsent(stationId, key -> new StationPlayback());
+                tickStation(server, stationId, profile, entries, state, elapsedMs);
+            }
+        } catch (Throwable t) {
+            LOGGER.error("TrainBroadcast 自动播放检测异常，已跳过本 tick", t);
         }
     }
 

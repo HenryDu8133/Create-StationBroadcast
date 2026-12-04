@@ -197,26 +197,30 @@ public class AnnouncementDetector implements RailwayBackendListener {
 
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
-        MinecraftServer server = event.getServer();
-        if (server == null)
-            return;
-        if (++this.tickCounter < DETECT_INTERVAL_TICKS)
-            return;
-        this.tickCounter = 0;
+        try {
+            MinecraftServer server = event.getServer();
+            if (server == null)
+                return;
+            if (++this.tickCounter < DETECT_INTERVAL_TICKS)
+                return;
+            this.tickCounter = 0;
 
-        tickBroadcasts(server);
-        if (server.getPlayerList().getPlayerCount() == 0)
-            return;
+            tickBroadcasts(server);
+            if (server.getPlayerList().getPlayerCount() == 0)
+                return;
 
-        if (--this.pruneCounter <= 0) {
-            this.pruneCounter = STATE_PRUNE_INTERVAL;
-            states.keySet().removeIf(id -> !Create.RAILWAYS.trains.containsKey(id));
-        }
+            if (--this.pruneCounter <= 0) {
+                this.pruneCounter = STATE_PRUNE_INTERVAL;
+                states.keySet().removeIf(id -> !Create.RAILWAYS.trains.containsKey(id));
+            }
 
-        for (Train train : Create.RAILWAYS.trains.values()) {
-            if (train == null) continue;
-            TrainState state = states.computeIfAbsent(train.id, id -> new TrainState());
-            tickTrain(server, train, state);
+            for (Train train : Create.RAILWAYS.trains.values()) {
+                if (train == null) continue;
+                TrainState state = states.computeIfAbsent(train.id, id -> new TrainState());
+                tickTrain(server, train, state);
+            }
+        } catch (Throwable t) {
+            LOGGER.error("TrainBroadcast 列车状态检测异常，已跳过本 tick", t);
         }
     }
 

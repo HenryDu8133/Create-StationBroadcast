@@ -52,8 +52,14 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
                     throw new DecoderException("Invalid bind target count: " + count);
                 List<BroadcastHostPlayPacket.SpeakerTarget> targets = new ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
-                    targets.add(new BroadcastHostPlayPacket.SpeakerTarget(
-                        ResourceLocation.parse(buf.readUtf(256)), buf.readBlockPos()));
+                    String dimension = buf.readUtf(256);
+                    ResourceLocation dimensionId;
+                    try {
+                        dimensionId = ResourceLocation.parse(dimension);
+                    } catch (RuntimeException e) {
+                        throw new DecoderException("Invalid bind target dimension: " + dimension);
+                    }
+                    targets.add(new BroadcastHostPlayPacket.SpeakerTarget(dimensionId, buf.readBlockPos()));
                 }
                 return new BroadcastHostBindSpeakersPacket(hostPos, station, remove, targets);
             });

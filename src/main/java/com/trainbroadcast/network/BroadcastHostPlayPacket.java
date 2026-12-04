@@ -74,9 +74,16 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                 if (count < 0 || count > MAX_TARGETS)
                     throw new DecoderException("Invalid broadcast target count: " + count);
                 List<SpeakerTarget> targets = new ArrayList<>(count);
-                for (int i = 0; i < count; i++)
-                    targets.add(new SpeakerTarget(
-                        ResourceLocation.parse(buf.readUtf(256)), buf.readBlockPos()));
+                for (int i = 0; i < count; i++) {
+                    String dimension = buf.readUtf(256);
+                    ResourceLocation dimensionId;
+                    try {
+                        dimensionId = ResourceLocation.parse(dimension);
+                    } catch (RuntimeException e) {
+                        throw new DecoderException("Invalid broadcast target dimension: " + dimension);
+                    }
+                    targets.add(new SpeakerTarget(dimensionId, buf.readBlockPos()));
+                }
                 return new BroadcastHostPlayPacket(hostPos, stations, audioToken, promptToken, priority, targets);
             });
 
