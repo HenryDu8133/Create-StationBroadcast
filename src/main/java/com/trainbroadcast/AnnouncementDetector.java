@@ -551,9 +551,9 @@ public class AnnouncementDetector implements RailwayBackendListener {
         long startMs = System.currentTimeMillis();
         long maxTicks = Math.max(200L, 200L + (long) tokens.size() * ASSUMED_CLIP_TICKS);
         long session = NEXT_SESSION.getAndIncrement();
-        boolean hallAllowed = type == AnnouncementType.APPROACHING;
+        boolean hallAllowed = isHallAllowed(type);
         List<SpeakerBlockEntity> speakers = new ArrayList<>(SpeakerRegistry.getSpeakersFor(stationName));
-        if (type == AnnouncementType.APPROACHING) {
+        if (hallAllowed) {
             for (SpeakerBlockEntity hall : SpeakerRegistry.getHallSpeakersFor(stationName)) {
                 if (!speakers.contains(hall))
                     speakers.add(hall);
@@ -653,6 +653,11 @@ public class AnnouncementDetector implements RailwayBackendListener {
             speakers, startMs,
             maxTicks * 50L);
         broadcasts.put(broadcast.session, broadcast);
+    }
+
+    /** 大厅音箱参与播报的类型：进站预告、延误信息。 */
+    private static boolean isHallAllowed(AnnouncementType type) {
+        return type == AnnouncementType.APPROACHING || type == AnnouncementType.DELAY_SIGNAL;
     }
 
     private static int priorityOf(AnnouncementType type) {
