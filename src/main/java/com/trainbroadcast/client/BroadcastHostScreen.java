@@ -41,6 +41,7 @@ public class BroadcastHostScreen extends Screen {
     private static final int PAGE_SIZE = 6;
     private static final int PRESET_PAGE_SIZE = 12;
     private static final int MAPPING_PAGE_SIZE = 6;
+    private static final int P1_ROW_H = 14;
     private static final int SCREEN_BG = 0xFF0B0B0F;
     private static final int PANEL_BG = 0xFF14161C;
     private static final int PANEL_BORDER = 0xFF3A3F4A;
@@ -121,9 +122,9 @@ public class BroadcastHostScreen extends Screen {
     private Button mappingClearBtn;
 
     private String selectedStationPage1 = "";
-    private int p1StationPage = 0;
-    private int p1MiddlePage = 0;
-    private int p1RightPage = 0;
+    private int p1StationScroll = 0;
+    private int p1MiddleScroll = 0;
+    private int p1RightScroll = 0;
 
     private final Set<String> selectedStationsPage2 = new LinkedHashSet<>();
     private int p2StationPage = 0;
@@ -169,18 +170,9 @@ public class BroadcastHostScreen extends Screen {
     private boolean mixerZoneMode = true;
 
     private final List<Button> tabButtons = new ArrayList<>();
-    private final List<Button> p1StationBtns = new ArrayList<>();
-    private final List<Button> p1MiddleBtns = new ArrayList<>();
-    private final List<Button> p1RightBtns = new ArrayList<>();
     private final List<Button> p2StationBtns = new ArrayList<>();
     private final List<Button> presetBtns = new ArrayList<>();
 
-    private Button p1StationPrev;
-    private Button p1StationNext;
-    private Button p1MiddlePrev;
-    private Button p1MiddleNext;
-    private Button p1RightPrev;
-    private Button p1RightNext;
     private Button p2StationPrev;
     private Button p2StationNext;
     private Button presetPrevBtn;
@@ -313,9 +305,6 @@ public class BroadcastHostScreen extends Screen {
     protected void init() {
         this.clearWidgets();
         this.tabButtons.clear();
-        this.p1StationBtns.clear();
-        this.p1MiddleBtns.clear();
-        this.p1RightBtns.clear();
         this.p2StationBtns.clear();
         this.presetBtns.clear();
 
@@ -353,7 +342,6 @@ public class BroadcastHostScreen extends Screen {
 
         int contentY = tabY + 28;
         int contentHeight = this.height - contentY - 24;
-        initPage1(contentY, contentHeight);
         initPage2(contentY, contentHeight);
         initMappingPage(contentY, contentHeight);
 
@@ -378,42 +366,6 @@ public class BroadcastHostScreen extends Screen {
             this.autoSynced = true;
             refreshAudioIndex();
         }
-    }
-
-    private void initPage1(int y, int height) {
-        int w = (this.width - 60) / 3;
-        int x1 = 20;
-        int x2 = x1 + w + 10;
-        int x3 = x2 + w + 10;
-
-        for (int i = 0; i < PAGE_SIZE; i++) {
-            final int row = i;
-            Button stationBtn = TerminalButton.builder(Component.empty(), b -> selectP1Station(row))
-                .bounds(x1 + 8, y + 24 + i * 22, w - 16, 20).build(TerminalButton::new);
-            Button middleBtn = TerminalButton.builder(Component.empty(), b -> unbindP1Speaker(row))
-                .bounds(x2 + 8, y + 24 + i * 22, w - 16, 20).build(TerminalButton::new);
-            Button rightBtn = TerminalButton.builder(Component.empty(), b -> bindP1Speaker(row))
-                .bounds(x3 + 8, y + 24 + i * 22, w - 16, 20).build(TerminalButton::new);
-            this.p1StationBtns.add(stationBtn);
-            this.p1MiddleBtns.add(middleBtn);
-            this.p1RightBtns.add(rightBtn);
-            this.addRenderableWidget(stationBtn);
-            this.addRenderableWidget(middleBtn);
-            this.addRenderableWidget(rightBtn);
-        }
-
-        this.p1StationPrev = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.p1StationPage--; refreshWidgets(); })
-            .bounds(x1 + 8, y + height - 26, 24, 20).build(TerminalButton::new));
-        this.p1StationNext = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.p1StationPage++; refreshWidgets(); })
-            .bounds(x1 + w - 32, y + height - 26, 24, 20).build(TerminalButton::new));
-        this.p1MiddlePrev = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.p1MiddlePage--; refreshWidgets(); })
-            .bounds(x2 + 8, y + height - 26, 24, 20).build(TerminalButton::new));
-        this.p1MiddleNext = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.p1MiddlePage++; refreshWidgets(); })
-            .bounds(x2 + w - 32, y + height - 26, 24, 20).build(TerminalButton::new));
-        this.p1RightPrev = this.addRenderableWidget(TerminalButton.builder(Component.literal("<"), b -> { this.p1RightPage--; refreshWidgets(); })
-            .bounds(x3 + 8, y + height - 26, 24, 20).build(TerminalButton::new));
-        this.p1RightNext = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.p1RightPage++; refreshWidgets(); })
-            .bounds(x3 + w - 32, y + height - 26, 24, 20).build(TerminalButton::new));
     }
 
     private void initPage2(int y, int height) {
@@ -819,6 +771,21 @@ public class BroadcastHostScreen extends Screen {
             this.logPageScroll = Math.max(0,
                 Math.min(this.logPageScroll + step, this.logPageMaxScroll));
             return true;
+        } else if (this.currentTab == Tab.ALLOCATION) {
+            int w = (this.width - 60) / 3;
+            int x1 = 20;
+            int x2 = x1 + w + 10;
+            int x3 = x2 + w + 10;
+            int step = scrollY > 0 ? -P1_ROW_H : P1_ROW_H;
+            if (mouseX >= x1 && mouseX <= x1 + w)
+                this.p1StationScroll += step;
+            else if (mouseX >= x2 && mouseX <= x2 + w)
+                this.p1MiddleScroll += step;
+            else if (mouseX >= x3 && mouseX <= x3 + w)
+                this.p1RightScroll += step;
+            else
+                return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+            return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
@@ -856,6 +823,31 @@ public class BroadcastHostScreen extends Screen {
                 strip.setValue(strip.valueAt(mouseY));
                 onMixerStripChanged(strip);
                 return true;
+            }
+        }
+
+        if (this.currentTab == Tab.ALLOCATION && button == 0) {
+            int contentY = 72;
+            int contentHeight = this.height - contentY - 24;
+            int w = (this.width - 60) / 3;
+            int x1 = 20;
+            int x2 = x1 + w + 10;
+            int x3 = x2 + w + 10;
+            int listTop = contentY + 24;
+            int listBottom = contentY + contentHeight - 8;
+            if (mouseY >= listTop && mouseY < listBottom) {
+                if (mouseX >= x1 + 1 && mouseX <= x1 + w - 1) {
+                    selectP1Station((int) ((mouseY - listTop + this.p1StationScroll) / P1_ROW_H));
+                    return true;
+                }
+                if (mouseX >= x2 + 1 && mouseX <= x2 + w - 1) {
+                    unbindP1Speaker((int) ((mouseY - listTop + this.p1MiddleScroll) / P1_ROW_H));
+                    return true;
+                }
+                if (mouseX >= x3 + 1 && mouseX <= x3 + w - 1) {
+                    bindP1Speaker((int) ((mouseY - listTop + this.p1RightScroll) / P1_ROW_H));
+                    return true;
+                }
             }
         }
 
@@ -981,6 +973,8 @@ public class BroadcastHostScreen extends Screen {
         int x1 = 20;
         int x2 = x1 + w + 10;
         int x3 = x2 + w + 10;
+        int listTop = y + 24;
+        int listBottom = y + height - 8;
 
         drawPanel(gui, x1, y, w, height);
         drawPanel(gui, x2, y, w, height);
@@ -990,15 +984,69 @@ public class BroadcastHostScreen extends Screen {
         gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page1.current_bound"), x2 + 8, y + 8, TEXT_MAIN, false);
         gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page1.available_speakers"), x3 + 8, y + 8, TEXT_MAIN, false);
 
-        renderButtons(gui, this.p1StationBtns, mouseX, mouseY, partialTick);
-        renderButtons(gui, this.p1MiddleBtns, mouseX, mouseY, partialTick);
-        renderButtons(gui, this.p1RightBtns, mouseX, mouseY, partialTick);
-        this.p1StationPrev.render(gui, mouseX, mouseY, partialTick);
-        this.p1StationNext.render(gui, mouseX, mouseY, partialTick);
-        this.p1MiddlePrev.render(gui, mouseX, mouseY, partialTick);
-        this.p1MiddleNext.render(gui, mouseX, mouseY, partialTick);
-        this.p1RightPrev.render(gui, mouseX, mouseY, partialTick);
-        this.p1RightNext.render(gui, mouseX, mouseY, partialTick);
+        List<String> stations = getFilteredStations();
+        List<Component> stationRows = new ArrayList<>(stations.size());
+        for (String station : stations)
+            stationRows.add(Component.literal((station.equals(this.selectedStationPage1) ? ">> " : "   ")
+                + StationDirectory.regionDisplayName(station)));
+
+        List<BroadcastHostOpenPacket.SpeakerEntry> bound = this.speakers.stream()
+            .filter(speaker -> !this.selectedStationPage1.isEmpty()
+                && containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
+            .toList();
+        List<Component> boundRows = new ArrayList<>(bound.size());
+        for (BroadcastHostOpenPacket.SpeakerEntry speaker : bound)
+            boundRows.add(Component.literal("[-] " + displaySpeakerName(speaker)));
+
+        List<BroadcastHostOpenPacket.SpeakerEntry> unbound = this.speakers.stream()
+            .filter(speaker -> this.selectedStationPage1.isEmpty()
+                || !containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
+            .toList();
+        List<Component> unboundRows = new ArrayList<>(unbound.size());
+        for (BroadcastHostOpenPacket.SpeakerEntry speaker : unbound)
+            unboundRows.add(Component.literal("[+] " + displaySpeakerName(speaker)));
+
+        this.p1StationScroll = renderScrollList(gui, x1, w, listTop, listBottom, stationRows,
+            i -> stations.get(i).equals(this.selectedStationPage1), this.p1StationScroll, mouseX, mouseY);
+        this.p1MiddleScroll = renderScrollList(gui, x2, w, listTop, listBottom, boundRows,
+            i -> false, this.p1MiddleScroll, mouseX, mouseY);
+        this.p1RightScroll = renderScrollList(gui, x3, w, listTop, listBottom, unboundRows,
+            i -> false, this.p1RightScroll, mouseX, mouseY);
+    }
+
+    /** 渲染一个可滚动的行列表，返回钳制后的滚动偏移。 */
+    private int renderScrollList(GuiGraphics gui, int x, int w, int listTop, int listBottom,
+                                 List<Component> rows, java.util.function.IntPredicate selected,
+                                 int scroll, int mouseX, int mouseY) {
+        int viewH = listBottom - listTop;
+        if (viewH <= 0)
+            return 0;
+        int contentH = rows.size() * P1_ROW_H;
+        int maxScroll = Math.max(0, contentH - viewH);
+        scroll = Math.max(0, Math.min(scroll, maxScroll));
+        gui.enableScissor(x + 1, listTop, x + w - 1, listBottom);
+        for (int i = 0; i < rows.size(); i++) {
+            int rowY = listTop - scroll + i * P1_ROW_H;
+            if (rowY + P1_ROW_H <= listTop || rowY >= listBottom)
+                continue;
+            boolean hovered = mouseX >= x + 1 && mouseX <= x + w - 1 && mouseY >= rowY && mouseY < rowY + P1_ROW_H;
+            boolean isSelected = selected.test(i);
+            if (isSelected)
+                gui.fill(x + 1, rowY, x + w - 1, rowY + P1_ROW_H, 0x40E0A040);
+            else if (hovered)
+                gui.fill(x + 1, rowY, x + w - 1, rowY + P1_ROW_H, 0x408A8F9A);
+            gui.drawString(this.font, rows.get(i), x + 6, rowY + 3, isSelected ? TEXT_WARN : TEXT_MAIN, false);
+        }
+        gui.disableScissor();
+        if (maxScroll > 0) {
+            int trackTop = listTop + 2;
+            int trackH = viewH - 4;
+            int thumbH = Math.max(12, trackH * trackH / (trackH + maxScroll));
+            int thumbY = trackTop + (trackH - thumbH) * scroll / maxScroll;
+            gui.fill(x + w - 5, trackTop, x + w - 3, trackTop + trackH, 0xFF2A2E36);
+            gui.fill(x + w - 5, thumbY, x + w - 3, thumbY + thumbH, 0xFF8A8F9A);
+        }
+        return scroll;
     }
 
     private void renderPage2(GuiGraphics gui, int y, int height, int mouseX, int mouseY, float partialTick) {
@@ -1540,9 +1588,6 @@ public class BroadcastHostScreen extends Screen {
             button.active = true;
         this.tabButtons.get(this.currentTab.ordinal()).active = false;
 
-        this.p1StationBtns.forEach(button -> button.visible = false);
-        this.p1MiddleBtns.forEach(button -> button.visible = false);
-        this.p1RightBtns.forEach(button -> button.visible = false);
         this.p2StationBtns.forEach(button -> button.visible = false);
         this.presetBtns.forEach(button -> button.visible = false);
         this.mappingStationBtns.forEach(button -> button.visible = false);
@@ -1550,9 +1595,6 @@ public class BroadcastHostScreen extends Screen {
         this.mappingPresetPrevBtn.visible = this.mappingPresetNextBtn.visible = false;
         this.mappingClearBtn.visible = false;
 
-        this.p1StationPrev.visible = this.p1StationNext.visible = false;
-        this.p1MiddlePrev.visible = this.p1MiddleNext.visible = false;
-        this.p1RightPrev.visible = this.p1RightNext.visible = false;
         this.p2StationPrev.visible = this.p2StationNext.visible = false;
         this.presetPrevBtn.visible = this.presetNextBtn.visible = false;
         this.audioUrlBox.visible = this.syncButton.visible = false;
@@ -1567,25 +1609,16 @@ public class BroadcastHostScreen extends Screen {
             this.selectedStationPage1 = "";
 
         if (isP1) {
-            this.p1StationPage = clampPage(this.p1StationPage, stations.size(), PAGE_SIZE);
-            applyTextPage(this.p1StationBtns, stations, this.p1StationPage, PAGE_SIZE,
-                station -> Component.literal((station.equals(this.selectedStationPage1) ? ">> " : "   ")
-                    + StationDirectory.regionDisplayName(station)));
-            setPager(this.p1StationPrev, this.p1StationNext, this.p1StationPage, stations.size(), PAGE_SIZE);
-
+            int viewH = this.height - 72 - 24 - 32;
             List<BroadcastHostOpenPacket.SpeakerEntry> bound = this.speakers.stream()
                 .filter(speaker -> !this.selectedStationPage1.isEmpty() && containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
                 .toList();
-            this.p1MiddlePage = clampPage(this.p1MiddlePage, bound.size(), PAGE_SIZE);
-            applySpeakerPage(this.p1MiddleBtns, bound, this.p1MiddlePage, false);
-            setPager(this.p1MiddlePrev, this.p1MiddleNext, this.p1MiddlePage, bound.size(), PAGE_SIZE);
-
             List<BroadcastHostOpenPacket.SpeakerEntry> unbound = this.speakers.stream()
                 .filter(speaker -> this.selectedStationPage1.isEmpty() || !containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
                 .toList();
-            this.p1RightPage = clampPage(this.p1RightPage, unbound.size(), PAGE_SIZE);
-            applySpeakerPage(this.p1RightBtns, unbound, this.p1RightPage, true);
-            setPager(this.p1RightPrev, this.p1RightNext, this.p1RightPage, unbound.size(), PAGE_SIZE);
+            this.p1StationScroll = clampScroll(this.p1StationScroll, stations.size(), viewH);
+            this.p1MiddleScroll = clampScroll(this.p1MiddleScroll, bound.size(), viewH);
+            this.p1RightScroll = clampScroll(this.p1RightScroll, unbound.size(), viewH);
         }
 
         if (isP2) {
@@ -1620,21 +1653,9 @@ public class BroadcastHostScreen extends Screen {
         }
     }
 
-    private void applySpeakerPage(List<Button> buttons, List<BroadcastHostOpenPacket.SpeakerEntry> speakers, int page, boolean bind) {
-        int start = page * PAGE_SIZE;
-        for (int i = 0; i < buttons.size(); i++) {
-            Button button = buttons.get(i);
-            button.visible = true;
-            int index = start + i;
-            if (index < speakers.size() && !this.selectedStationPage1.isEmpty()) {
-                BroadcastHostOpenPacket.SpeakerEntry speaker = speakers.get(index);
-                button.setMessage(Component.literal((bind ? "[+] " : "[-] ") + displaySpeakerName(speaker)));
-                button.active = true;
-            } else {
-                button.setMessage(Component.empty());
-                button.active = false;
-            }
-        }
+    private static int clampScroll(int scroll, int rows, int viewH) {
+        int maxScroll = Math.max(0, rows * P1_ROW_H - viewH);
+        return Math.max(0, Math.min(scroll, maxScroll));
     }
 
     private void applyTextPage(List<Button> buttons, List<String> values, int page, int pageSize,
@@ -1700,36 +1721,33 @@ public class BroadcastHostScreen extends Screen {
         return stations;
     }
 
-    private void selectP1Station(int row) {
+    private void selectP1Station(int index) {
         List<String> stations = getFilteredStations();
-        int index = this.p1StationPage * PAGE_SIZE + row;
-        if (index < stations.size()) {
+        if (index >= 0 && index < stations.size()) {
             this.selectedStationPage1 = stations.get(index);
-            this.p1MiddlePage = 0;
-            this.p1RightPage = 0;
+            this.p1MiddleScroll = 0;
+            this.p1RightScroll = 0;
             refreshWidgets();
         }
     }
 
-    private void unbindP1Speaker(int row) {
+    private void unbindP1Speaker(int index) {
         if (this.selectedStationPage1.isEmpty())
             return;
         List<BroadcastHostOpenPacket.SpeakerEntry> bound = this.speakers.stream()
             .filter(speaker -> containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
             .toList();
-        int index = this.p1MiddlePage * PAGE_SIZE + row;
-        if (index < bound.size())
+        if (index >= 0 && index < bound.size())
             toggleSpeakerBind(bound.get(index), false);
     }
 
-    private void bindP1Speaker(int row) {
+    private void bindP1Speaker(int index) {
         if (this.selectedStationPage1.isEmpty())
             return;
         List<BroadcastHostOpenPacket.SpeakerEntry> unbound = this.speakers.stream()
             .filter(speaker -> !containsIgnoreCase(speaker.stations(), this.selectedStationPage1))
             .toList();
-        int index = this.p1RightPage * PAGE_SIZE + row;
-        if (index < unbound.size())
+        if (index >= 0 && index < unbound.size())
             toggleSpeakerBind(unbound.get(index), true);
     }
 

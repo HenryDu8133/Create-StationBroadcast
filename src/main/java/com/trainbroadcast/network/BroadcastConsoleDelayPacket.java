@@ -113,11 +113,11 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                 ctx.get("platform").isEmpty() ? "" : ctx.get("platform") + " " + platformWord + " ",
                 minutes).getString();
             int speakers = ConsoleAnnouncementDispatcher.play(operator, targets, tokens, title, 1, false);
-            UiToastPacket.show(operator,
-                speakers > 0
-                    ? Component.translatable("create_stationbroadcast.toast.delay_sent", speakers)
-                    : Component.translatable("create_stationbroadcast.toast.no_speakers"),
-                speakers <= 0);
+            // 播放失败时 play() 已给出具体原因（无音频/音箱停用/被更高优先级占用等），
+            // 这里只提示成功，避免用笼统的“没有可用音箱”覆盖掉真实原因。
+            if (speakers > 0)
+                UiToastPacket.show(operator,
+                    Component.translatable("create_stationbroadcast.toast.delay_sent", speakers), false);
         });
     }
 }

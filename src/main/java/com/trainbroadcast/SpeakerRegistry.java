@@ -223,11 +223,18 @@ public final class SpeakerRegistry {
 
     private static void index(SpeakerBlockEntity be) {
         for (String station : be.getBoundStations())
-            BY_STATION.computeIfAbsent(station, k -> new HashSet<>()).add(be);
+            BY_STATION.computeIfAbsent(stationKey(station), k -> new HashSet<>()).add(be);
+    }
+
+    /** 站点名索引键：忽略大小写，避免音箱绑定名与 Create 站点名大小写不一致时漏找。 */
+    private static String stationKey(String station) {
+        return station == null ? "" : station.toLowerCase(java.util.Locale.ROOT);
     }
 
     public static List<SpeakerBlockEntity> getSpeakersFor(String stationName) {
-        Set<SpeakerBlockEntity> set = BY_STATION.get(stationName);
+        if (stationName == null || stationName.isBlank())
+            return List.of();
+        Set<SpeakerBlockEntity> set = BY_STATION.get(stationKey(stationName));
         if (set == null || set.isEmpty())
             return List.of();
         List<SpeakerBlockEntity> result = new ArrayList<>(set.size());
