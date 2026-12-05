@@ -36,6 +36,7 @@ public class TrainBroadcastConfig {
 
     // ----- Speaker -----
     public static final ModConfigSpec.IntValue SPEAKER_ACTIVE_TICKS;
+    public static final ModConfigSpec.DoubleValue SPEAKER_RANGE;
 
     // ----- Audio directory / line -----
     public static final ModConfigSpec.ConfigValue<String> AUDIO_DIR;
@@ -143,6 +144,11 @@ public class TrainBroadcastConfig {
         SPEAKER_ACTIVE_TICKS = b
             .comment("How many ticks the speaker LED stays red after an announcement.")
             .defineInRange("activeTicks", 60, 10, 400);
+        SPEAKER_RANGE = b
+            .comment("Hearing radius (in blocks) of a single speaker. A larger radius lets you cover the same",
+                     "area with fewer speakers, which reduces server load. Server-side only.",
+                     "This is a hard cut-off (no distance falloff): players hear at full volume inside the radius.")
+            .defineInRange("range", 20.0, 4.0, 256.0);
         b.pop();
 
         b.push("audio");

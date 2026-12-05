@@ -121,7 +121,12 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     // --- 听觉范围 ---
 
-    public static final double RANGE_RADIUS = 20.0;
+    public static final double DEFAULT_RANGE_RADIUS = 20.0;
+
+    /** 当前生效的听觉半径（格），来自服务端配置 speaker.range。 */
+    public static double rangeRadius() {
+        return TrainBroadcastConfig.SPEAKER_RANGE.get();
+    }
 
     public Direction getFacing() {
         BlockState state = getBlockState();
@@ -138,7 +143,8 @@ public class SpeakerBlockEntity extends BlockEntity {
     }
 
     public float hearingFactor(double x, double y, double z) {
-        return distanceSq(x, y, z) <= RANGE_RADIUS * RANGE_RADIUS ? 1.0F : 0.0F;
+        double radius = rangeRadius();
+        return distanceSq(x, y, z) <= radius * radius ? 1.0F : 0.0F;
     }
 
     // --- playing state ---
