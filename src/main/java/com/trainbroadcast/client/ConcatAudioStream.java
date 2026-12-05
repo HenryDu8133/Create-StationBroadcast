@@ -196,7 +196,7 @@ final class ConcatAudioStream implements FloatSampleSource {
                 } catch (IOException e) {
                     if (this.closed)
                         return false;
-                    LOGGER.debug("TrainBroadcast 片段读取中断，已跳过该段：{}", e.toString());
+                    LOGGER.debug("TrainBroadcast clip read interrupted, skipping segment: {}", e.toString());
                     more = false;
                 }
                 if (more) {
@@ -214,7 +214,7 @@ final class ConcatAudioStream implements FloatSampleSource {
             NextSegment next = takeNext();
             if (next.pending()) {
                 if (this.pendingSilenceFrames >= MAX_PENDING_SILENCE_FRAMES) {
-                    LOGGER.debug("TrainBroadcast 等待下一段超时，提前结束本场播报");
+                    LOGGER.debug("TrainBroadcast timed out waiting for the next segment, ending announcement early");
                     this.eof = true;
                     return false;
                 }
@@ -298,7 +298,7 @@ final class ConcatAudioStream implements FloatSampleSource {
     public void close() throws IOException {
         this.closed = true;
         if (!this.eof) {
-            LOGGER.debug("TrainBroadcast 拼接流在播完前被关闭：已播段={}/{}",
+            LOGGER.debug("TrainBroadcast concatenated stream closed before finishing: played={}/{}",
                 Math.min(this.segment + 1, this.openers.size()), this.openers.size());
         }
         EofTrackingStream stream = this.current;

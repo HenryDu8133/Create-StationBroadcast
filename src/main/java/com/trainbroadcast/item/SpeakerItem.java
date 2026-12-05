@@ -71,7 +71,7 @@ public class SpeakerItem extends BlockItem {
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide) {
                 clearBindings(stack);
-                player.displayClientMessage(Component.literal("已清除音箱绑定"), true);
+                player.displayClientMessage(Component.translatable("create_stationbroadcast.misc.speaker_bindings_cleared"), true);
             }
             return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
         }

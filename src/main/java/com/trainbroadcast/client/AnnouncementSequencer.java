@@ -47,11 +47,11 @@ public final class AnnouncementSequencer {
 
         if (groupSession != -1 && session != groupSession) {
             if (priority <= groupPriority) {
-                LOGGER.debug("TrainBroadcast 忽略优先级不足的播报 session={} priority={} 当前 session={} priority={}",
+                LOGGER.debug("TrainBroadcast ignoring low-priority announcement session={} priority={} current session={} priority={}",
                     session, priority, groupSession, groupPriority);
                 return;
             }
-            LOGGER.debug("TrainBroadcast 播报被更高优先级抢占 旧 session={} priority={} 新 session={} priority={}",
+            LOGGER.debug("TrainBroadcast announcement preempted by higher priority old session={} priority={} new session={} priority={}",
                 groupSession, groupPriority, session, priority);
             stopAll(mc, "replaced");
         }
@@ -66,7 +66,7 @@ public final class AnnouncementSequencer {
             return;
         }
         if (JOBS.size() >= MAX_SOURCES) {
-            LOGGER.debug("TrainBroadcast 同时播放的播报已达上限 {}，忽略 session={}", MAX_SOURCES, session);
+            LOGGER.debug("TrainBroadcast concurrent announcement limit {} reached, ignoring session={}", MAX_SOURCES, session);
             return;
         }
 
@@ -74,7 +74,7 @@ public final class AnnouncementSequencer {
             volume, pitch, priority, positional, x, y, z);
         fresh.start(elapsedSeconds);
         JOBS.put(session, fresh);
-        LOGGER.debug("TrainBroadcast 开始播报 session={} 音箱={} 声源数={}", session, speakerPos, JOBS.size());
+        LOGGER.debug("TrainBroadcast announcing session={} speaker={} sources={}", session, speakerPos, JOBS.size());
     }
 
     public static synchronized void tick() {
@@ -326,14 +326,14 @@ public final class AnnouncementSequencer {
                 return;
             }
             if (current.isDone()) {
-                LOGGER.debug("TrainBroadcast 音源提前结束 session={} 音箱={} 已播段={}/{} 流结尾={}",
+                LOGGER.debug("TrainBroadcast sound ended early session={} speaker={} played={}/{} streamEof={}",
                     this.session, this.speakerPos, current.currentSegment() + 1, current.segmentCount(),
                     current.isStreamEof());
                 this.finished = true;
                 return;
             }
             if (current.isStreamClosed() && !current.isStreamEof()) {
-                LOGGER.debug("TrainBroadcast 音频流被外部关闭 session={} 音箱={} 已播段={}/{}",
+                LOGGER.debug("TrainBroadcast audio stream closed externally session={} speaker={} played={}/{}",
                     this.session, this.speakerPos, current.currentSegment() + 1, current.segmentCount());
                 this.finished = true;
                 return;
@@ -343,7 +343,7 @@ public final class AnnouncementSequencer {
             if (current.isStreamEof()) {
                 if (this.mc.getSoundManager().isActive(current)) {
                     if (++this.eofWaitTicks > MAX_EOF_WAIT_TICKS) {
-                        LOGGER.debug("TrainBroadcast 等待声音引擎排空超时，结束本场播报 session={} 音箱={}",
+                        LOGGER.debug("TrainBroadcast timed out waiting for the sound engine to drain, ending session={} speaker={}",
                             this.session, this.speakerPos);
                         this.finished = true;
                     }
@@ -389,7 +389,7 @@ public final class AnnouncementSequencer {
             this.instance = null;
             if (current == null)
                 return;
-            LOGGER.debug("TrainBroadcast 停止播报 session={} 音箱={} 原因={} 已播段={}/{} 流结尾={}",
+            LOGGER.debug("TrainBroadcast stopping announcement session={} speaker={} reason={} played={}/{} streamEof={}",
                 this.session, this.speakerPos, reason, current.currentSegment() + 1, current.segmentCount(),
                 current.isStreamEof());
             this.mc.getSoundManager().stop(current);

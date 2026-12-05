@@ -12,6 +12,7 @@ import com.trainbroadcast.network.BroadcastHostOpenPacket;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -156,7 +157,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
 
         PacketDistributor.sendToPlayer(serverPlayer, new com.trainbroadcast.network.BroadcastHostAudioIndexDataPacket(
             pos, true, sourceUrl, RemoteAudioIndexManager.version(),
-            RemoteAudioIndexManager.categorizedTokens(), "已加载缓存的音频清单"));
+            RemoteAudioIndexManager.categorizedTokens(), Component.translatable("create_stationbroadcast.audio.index.cached_loaded")));
 
     }
 }

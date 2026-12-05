@@ -54,7 +54,7 @@ public final class TrainNameTokens {
 
         String normalized = normalizeForToken(trimmed);
         if (!normalized.equals(trimmed))
-            LOGGER.debug("TrainBroadcast 车次名清洗 '{}' -> '{}'（尚无音频服务端映射）", trimmed, normalized);
+            LOGGER.debug("TrainBroadcast train name normalized '{}' -> '{}' (no server-side audio mapping yet)", trimmed, normalized);
         return normalized;
     }
 

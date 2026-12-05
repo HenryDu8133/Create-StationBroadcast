@@ -410,7 +410,7 @@ public final class AudioDownloader {
 
         private void reconnect() throws IOException {
             closeQuietly(this.body);
-            LOGGER.debug("TrainBroadcast 音频流提前中断，从 {} 字节处续传 ({})", this.delivered, this.uri);
+            LOGGER.debug("TrainBroadcast audio stream interrupted early, resuming from byte {} ({})", this.delivered, this.uri);
             open(this.delivered);
             long skip = this.skipAfterReconnect;
             this.skipAfterReconnect = 0;

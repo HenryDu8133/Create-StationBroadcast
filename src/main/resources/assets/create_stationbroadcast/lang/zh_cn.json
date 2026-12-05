@@ -30,5 +30,25 @@
   "create_stationbroadcast.template.search_token": "搜索 token",
   "create_stationbroadcast.template.prev_page": "上一页",
   "create_stationbroadcast.template.next_page": "下一页",
-  "create_stationbroadcast.template.token_library": "Token 库"
+  "create_stationbroadcast.template.token_library": "Token 库",
+
+  "create_stationbroadcast.audio.index.cached_loaded": "已加载缓存的音频清单",
+  "create_stationbroadcast.audio.index.unchanged": "音频清单未变化，共 %s 个 token",
+  "create_stationbroadcast.audio.index.loaded": "已读取 %s 个音频 token",
+  "create_stationbroadcast.audio.index.error.url_required": "请填写服务端根地址",
+  "create_stationbroadcast.audio.index.error.url_too_long": "地址不能超过 512 个字符",
+  "create_stationbroadcast.audio.index.error.url_invalid": "请使用完整的 http:// 或 https:// 地址",
+  "create_stationbroadcast.audio.index.error.url_unsupported": "只支持不带账号、查询参数或片段的 HTTP(S) 根地址",
+  "create_stationbroadcast.audio.index.error.bad_endpoint": "无法构造清单地址",
+  "create_stationbroadcast.audio.index.error.http_status": "清单请求失败，HTTP %s",
+  "create_stationbroadcast.audio.index.error.invalid_response": "服务端返回的音频清单无效",
+  "create_stationbroadcast.audio.index.error.no_entries": "音频清单既没有 files，也没有 categorizedTokens",
+  "create_stationbroadcast.audio.index.error.interrupted": "清单请求被中断",
+  "create_stationbroadcast.audio.index.error.fetch_failed": "无法读取音频清单：%s",
+
+  "create_stationbroadcast.misc.templates_reloaded": "列车广播模板已重载",
+  "create_stationbroadcast.misc.speaker_bindings_cleared": "已清除音箱绑定",
+  "create_stationbroadcast.misc.host_unbound": "未绑定",
+  "create_stationbroadcast.misc.host_playing": "播放中",
+  "create_stationbroadcast.misc.host_idle": "待机"
 }

@@ -109,9 +109,9 @@ final class PrefetchInputStream extends InputStream {
             while (this.chunks.isEmpty() && !this.eof && this.failure == null) {
                 long remaining = deadline - System.currentTimeMillis();
                 if (remaining <= 0L) {
-                    LOGGER.debug("TrainBroadcast 音频缓冲欠载超过 {}ms（已缓冲 {} 字节），跳过本段",
+                    LOGGER.debug("TrainBroadcast audio buffer underrun exceeded {}ms (buffered {} bytes), skipping segment",
                         READ_STALL_TIMEOUT_MS, this.bufferedBytes);
-                    throw new IOException("音频缓冲欠载超过 " + READ_STALL_TIMEOUT_MS + "ms，已中止本段以保护声音线程");
+                    throw new IOException("Audio buffer underrun exceeded " + READ_STALL_TIMEOUT_MS + "ms, aborting segment to protect the sound thread");
                 }
                 try {
                     this.lock.wait(Math.min(100L, remaining));

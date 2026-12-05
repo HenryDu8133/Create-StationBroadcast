@@ -32,6 +32,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 
+import net.minecraft.network.chat.Component;
+
 import org.slf4j.Logger;
 
 import javax.net.ssl.SSLContext;
@@ -319,7 +321,7 @@ public final class RemoteAudioIndexManager {
         try {
             base = normalizeBaseUrl(rawUrl);
         } catch (IllegalArgumentException e) {
-            return failure(rawUrl, "地址无效：" + e.getMessage());
+            return failure(rawUrl, Component.translatable(e.getMessage()));
         }
 
         Cache previous = cache;
@@ -337,17 +339,17 @@ public final class RemoteAudioIndexManager {
                 .GET()
                 .build();
         } catch (IllegalArgumentException e) {
-            return failure(rawUrl, "无法构造清单地址");
+            return failure(rawUrl, Component.translatable("create_stationbroadcast.audio.index.error.bad_endpoint"));
         }
 
         try {
             HttpResponse<String> response = sendIndexRequest(request);
             if (response.statusCode() < 200 || response.statusCode() >= 300)
-                return failure(rawUrl, "清单请求失败，HTTP " + response.statusCode());
+                return failure(rawUrl, Component.translatable("create_stationbroadcast.audio.index.error.http_status", response.statusCode()));
 
             JsonObject root = GSON.fromJson(response.body(), JsonObject.class);
             if (root == null || !root.has("success") || !root.get("success").getAsBoolean())
-                return failure(rawUrl, "服务端返回的音频清单无效");
+                return failure(rawUrl, Component.translatable("create_stationbroadcast.audio.index.error.invalid_response"));
 
             String version = stringValue(root, "version");
             String sourceUrl = stringValue(root, "sourceUrl");
@@ -358,29 +360,29 @@ public final class RemoteAudioIndexManager {
                 Cache next = new Cache(assetBase, version.isBlank() ? previous.version() : version, previous.files());
                 cache = next;
                 saveCache(next);
-                return success(next, true, "音频清单未变化，共 " + next.files().size() + " 个 token");
+                return success(next, true, Component.translatable("create_stationbroadcast.audio.index.unchanged", next.files().size()));
             }
 
             Map<String, AudioFile> parsed = parseFiles(root.get("files"), assetBase);
             if (parsed.isEmpty())
                 parsed = parseCategorizedTokens(root.get("categorizedTokens"), assetBase);
             if (parsed.isEmpty())
-                return failure(rawUrl, "音频清单既没有 files，也没有 categorizedTokens");
+                return failure(rawUrl, Component.translatable("create_stationbroadcast.audio.index.error.no_entries"));
 
             Cache next = new Cache(assetBase, version, Map.copyOf(parsed));
             cache = next;
             saveCache(next);
-            return success(next, false, "已读取 " + next.files().size() + " 个音频 token");
+            return success(next, false, Component.translatable("create_stationbroadcast.audio.index.loaded", next.files().size()));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return failure(rawUrl, "清单请求被中断");
+            return failure(rawUrl, Component.translatable("create_stationbroadcast.audio.index.error.interrupted"));
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Failed to fetch remote audio index from {}", base, e);
-            return failure(rawUrl, "无法读取音频清单：" + e.getMessage());
+            return failure(rawUrl, Component.translatable("create_stationbroadcast.audio.index.error.fetch_failed", String.valueOf(e.getMessage())));
         }
     }
 
-    private static RefreshResult success(Cache value, boolean unchanged, String notice) {
+    private static RefreshResult success(Cache value, boolean unchanged, Component notice) {
         Map<String, List<String>> categorized = new LinkedHashMap<>();
         value.files().values().stream()
             .limit(MAX_CLIENT_TOKENS)
@@ -392,16 +394,16 @@ public final class RemoteAudioIndexManager {
         return new RefreshResult(true, unchanged, value.sourceUrl(), value.version(), categorized, notice);
     }
 
-    private static RefreshResult failure(String url, String notice) {
+    private static RefreshResult failure(String url, Component notice) {
         return new RefreshResult(false, false, url == null ? "" : url, cache.version(), Map.of(), notice);
     }
 
     private static String normalizeBaseUrl(String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank())
-            throw new IllegalArgumentException("请填写服务端根地址");
+            throw new IllegalArgumentException("create_stationbroadcast.audio.index.error.url_required");
         String value = rawUrl.trim();
         if (value.length() > 512)
-            throw new IllegalArgumentException("地址不能超过 512 个字符");
+            throw new IllegalArgumentException("create_stationbroadcast.audio.index.error.url_too_long");
         while (value.endsWith("/"))
             value = value.substring(0, value.length() - 1);
 
@@ -409,13 +411,13 @@ public final class RemoteAudioIndexManager {
         try {
             uri = URI.create(value);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("请使用完整的 http:// 或 https:// 地址");
+            throw new IllegalArgumentException("create_stationbroadcast.audio.index.error.url_invalid");
         }
         String scheme = uri.getScheme();
         if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
                 || uri.getHost() == null || uri.getRawUserInfo() != null
                 || uri.getRawQuery() != null || uri.getRawFragment() != null)
-            throw new IllegalArgumentException("只支持不带账号、查询参数或片段的 HTTP(S) 根地址");
+            throw new IllegalArgumentException("create_stationbroadcast.audio.index.error.url_unsupported");
         return value;
     }
 
@@ -636,7 +638,7 @@ public final class RemoteAudioIndexManager {
     public record AudioFile(String token, String url, String hash, String category) {}
     public record RemoteClip(String url, String hash) {}
     public record RefreshResult(boolean success, boolean unchanged, String sourceUrl,
-                                String version, Map<String, List<String>> categorizedTokens, String notice) {
+                                String version, Map<String, List<String>> categorizedTokens, Component notice) {
         public RefreshResult {
             categorizedTokens = Map.copyOf(categorizedTokens);
         }

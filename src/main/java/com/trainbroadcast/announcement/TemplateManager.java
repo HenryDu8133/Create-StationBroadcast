@@ -299,6 +299,6 @@ public class TemplateManager {
     public static void broadcastReload(MinecraftServer server) {
         if (server == null) return;
         for (ServerPlayer sp : server.getPlayerList().getPlayers())
-            sp.displayClientMessage(net.minecraft.network.chat.Component.literal("列车广播模板已重载"), true);
+            sp.displayClientMessage(net.minecraft.network.chat.Component.translatable("create_stationbroadcast.misc.templates_reloaded"), true);
     }
 }

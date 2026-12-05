@@ -30,5 +30,25 @@
   "create_stationbroadcast.template.search_token": "Search token",
   "create_stationbroadcast.template.prev_page": "Previous",
   "create_stationbroadcast.template.next_page": "Next",
-  "create_stationbroadcast.template.token_library": "Token Library"
+  "create_stationbroadcast.template.token_library": "Token Library",
+
+  "create_stationbroadcast.audio.index.cached_loaded": "Loaded cached audio index",
+  "create_stationbroadcast.audio.index.unchanged": "Audio index unchanged, %s tokens in total",
+  "create_stationbroadcast.audio.index.loaded": "Loaded %s audio tokens",
+  "create_stationbroadcast.audio.index.error.url_required": "Server root URL is required",
+  "create_stationbroadcast.audio.index.error.url_too_long": "URL must not exceed 512 characters",
+  "create_stationbroadcast.audio.index.error.url_invalid": "Please use a full http:// or https:// URL",
+  "create_stationbroadcast.audio.index.error.url_unsupported": "Only an HTTP(S) root URL without credentials, query or fragment is supported",
+  "create_stationbroadcast.audio.index.error.bad_endpoint": "Unable to build the index endpoint URL",
+  "create_stationbroadcast.audio.index.error.http_status": "Index request failed, HTTP %s",
+  "create_stationbroadcast.audio.index.error.invalid_response": "The server returned an invalid audio index",
+  "create_stationbroadcast.audio.index.error.no_entries": "The audio index contains neither files nor categorizedTokens",
+  "create_stationbroadcast.audio.index.error.interrupted": "Index request was interrupted",
+  "create_stationbroadcast.audio.index.error.fetch_failed": "Unable to read the audio index: %s",
+
+  "create_stationbroadcast.misc.templates_reloaded": "Train broadcast templates reloaded",
+  "create_stationbroadcast.misc.speaker_bindings_cleared": "Speaker bindings cleared",
+  "create_stationbroadcast.misc.host_unbound": "Unbound",
+  "create_stationbroadcast.misc.host_playing": "Playing",
+  "create_stationbroadcast.misc.host_idle": "Idle"
 }

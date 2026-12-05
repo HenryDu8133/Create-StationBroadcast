@@ -23,6 +23,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 import net.neoforged.api.distmarker.Dist;
@@ -153,7 +154,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         if (site == null || site.isBlank())
             site = be.getStationId();
         if (site == null || site.isBlank())
-            site = "未绑定";
+            site = Component.translatable("create_stationbroadcast.misc.host_unbound").getString();
 
         String content = lit ? AnnouncementSequencer.getCurrentTitle() : "";
         if (content == null || content.isBlank())
@@ -164,7 +165,9 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         List<Integer> colors = new ArrayList<>(TEXT_MAX_LINES);
         lines.add(TextWrap.ellipsis(font, site, TEXT_MAX_PX));
         colors.add(TEXT_MAIN);
-        lines.add(lit ? "播放中" : "待机");
+        lines.add(lit
+            ? Component.translatable("create_stationbroadcast.misc.host_playing").getString()
+            : Component.translatable("create_stationbroadcast.misc.host_idle").getString());
         colors.add(lit ? TEXT_LIVE : TEXT_IDLE);
         lines.add(timeText(be));
         colors.add(TEXT_TIME);

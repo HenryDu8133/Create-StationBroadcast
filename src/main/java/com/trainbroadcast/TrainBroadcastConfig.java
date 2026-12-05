@@ -99,7 +99,7 @@ public class TrainBroadcastConfig {
         b.pop();
 
         b.push("audioRepo");
-        b.comment("=== 活字印刷术 (Live-Typesetting Remote Audio) ===",
+        b.comment("=== Live-Typesetting Remote Audio ===",
                    "Set audioRepoBaseUrl to the root of any static-HTTP host (Gitea raw, GitHub raw, R2/OSS, LAN nginx) that",
                    "stores one WAV per token. The client downloads missing tokens in the background (never blocking playback)",
                    "and caches them under audioCacheDir so restarting the game keeps them. Set baseUrl to '' to disable.");
