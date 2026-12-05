@@ -46,12 +46,12 @@ public final class AnnouncementSequencer {
         if (tokens == null || tokens.isEmpty() || speakerPos == null) return;
 
         if (groupSession != -1 && session != groupSession) {
-            if (priority <= groupPriority) {
+            if (priority < groupPriority) {
                 LOGGER.debug("TrainBroadcast ignoring low-priority announcement session={} priority={} current session={} priority={}",
                     session, priority, groupSession, groupPriority);
                 return;
             }
-            LOGGER.debug("TrainBroadcast announcement preempted by higher priority old session={} priority={} new session={} priority={}",
+            LOGGER.debug("TrainBroadcast announcement preempted by equal/higher priority old session={} priority={} new session={} priority={}",
                 groupSession, groupPriority, session, priority);
             stopAll(mc, "replaced");
         }
