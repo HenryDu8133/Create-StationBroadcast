@@ -74,3 +74,6 @@ station_broadcast.lua
 
 # 原始录屏（体积过大，README 使用 docs/media/demo.mp4）
 /*.mov
+
+# CloudServer 为独立仓库（含自身 .git 与远程），父仓库整体忽略
+/CloudServer/
