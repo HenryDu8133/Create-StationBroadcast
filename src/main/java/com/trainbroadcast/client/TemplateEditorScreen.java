@@ -38,7 +38,7 @@ public class TemplateEditorScreen extends Screen {
     private static final int TOKENS_PER_PAGE = 24;
 
     public TemplateEditorScreen(BroadcastHostScreen parent, Map<String, List<String>> categorizedTokens, AnnouncementType eventType, String initialTemplate) {
-        super(Component.literal("模板编辑器"));
+        super(Component.translatable("create_stationbroadcast.template.editor_title"));
         this.parent = parent;
         this.categorizedTokens = categorizedTokens;
         this.eventType = eventType;
@@ -53,27 +53,27 @@ public class TemplateEditorScreen extends Screen {
         int rightX = this.width / 2 + 10;
         int rightWidth = this.width / 2 - 30;
 
-        this.templateBox = new EditBox(this.font, 20, 60, leftWidth, 20, Component.literal("事件模板"));
+        this.templateBox = new EditBox(this.font, 20, 60, leftWidth, 20, Component.translatable("create_stationbroadcast.template.event_template"));
         this.templateBox.setMaxLength(2048);
         this.templateBox.setValue(parent.getTemplateValue());
         this.addRenderableWidget(this.templateBox);
 
-        this.addRenderableWidget(Button.builder(Component.literal("生成音频预设"), button -> {
+        this.addRenderableWidget(Button.builder(Component.translatable("create_stationbroadcast.template.generate_preset"), button -> {
             List<String> allTokens = new ArrayList<>();
             categorizedTokens.values().forEach(allTokens::addAll);
             String preset = AudioTemplatePresets.build(eventType, allTokens);
             if (!preset.isBlank()) {
                 this.templateBox.setValue(preset);
-                parent.setStatus("已生成预设");
+                parent.setStatus(Component.translatable("create_stationbroadcast.template.status_generated"));
             } else {
-                parent.setStatus("当前事件没有可匹配的预设");
+                parent.setStatus(Component.translatable("create_stationbroadcast.template.status_no_preset"));
             }
         }).bounds(20, 90, leftWidth, 20).build());
 
-        this.addRenderableWidget(Button.builder(Component.literal("清空"), button -> this.templateBox.setValue(""))
+        this.addRenderableWidget(Button.builder(Component.translatable("create_stationbroadcast.template.clear"), button -> this.templateBox.setValue(""))
             .bounds(20, 120, leftWidth / 2 - 5, 20).build());
 
-        this.addRenderableWidget(Button.builder(Component.literal("保存并返回"), button -> {
+        this.addRenderableWidget(Button.builder(Component.translatable("create_stationbroadcast.template.save_and_return"), button -> {
             parent.setTemplateValue(this.templateBox.getValue());
             parent.saveTemplate();
             this.minecraft.setScreen(parent);
@@ -95,7 +95,7 @@ public class TemplateEditorScreen extends Screen {
         }
 
         int searchY = catY + ((categorizedTokens.size() + 2) / 3) * 25 + 10;
-        this.searchBox = new EditBox(this.font, rightX, searchY, rightWidth, 16, Component.literal("搜索 token"));
+        this.searchBox = new EditBox(this.font, rightX, searchY, rightWidth, 16, Component.translatable("create_stationbroadcast.template.search_token"));
         this.searchBox.setResponder(v -> {
             this.tokenScrollOffset = 0;
             refreshTokens();
@@ -115,12 +115,12 @@ public class TemplateEditorScreen extends Screen {
         }
 
         int navY = tokenTop + 8 * 22 + 5;
-        this.addRenderableWidget(Button.builder(Component.literal("上一页"), button -> {
+        this.addRenderableWidget(Button.builder(Component.translatable("create_stationbroadcast.template.prev_page"), button -> {
             this.tokenScrollOffset = Math.max(0, this.tokenScrollOffset - TOKENS_PER_PAGE);
             refreshTokens();
         }).bounds(rightX, navY, 60, 20).build());
 
-        this.addRenderableWidget(Button.builder(Component.literal("下一页"), button -> {
+        this.addRenderableWidget(Button.builder(Component.translatable("create_stationbroadcast.template.next_page"), button -> {
             if (this.tokenScrollOffset + TOKENS_PER_PAGE < getFilteredTokens().size()) {
                 this.tokenScrollOffset += TOKENS_PER_PAGE;
                 refreshTokens();
@@ -180,8 +180,8 @@ public class TemplateEditorScreen extends Screen {
         guiGraphics.renderOutline(10, 10, this.width / 2 - 20, this.height - 20, 0xFF505050);
         guiGraphics.renderOutline(this.width / 2 + 5, 10, this.width / 2 - 15, this.height - 20, 0xFF505050);
 
-        guiGraphics.drawCenteredString(this.font, "编辑事件模板: " + parent.eventName(eventType), this.width / 4, 25, 0xFFD0D0D0);
-        guiGraphics.drawCenteredString(this.font, "Token 库", this.width * 3 / 4, 25, 0xFFD0D0D0);
+        guiGraphics.drawCenteredString(this.font, Component.translatable("create_stationbroadcast.template.title", parent.eventName(eventType)), this.width / 4, 25, 0xFFD0D0D0);
+        guiGraphics.drawCenteredString(this.font, Component.translatable("create_stationbroadcast.template.token_library"), this.width * 3 / 4, 25, 0xFFD0D0D0);
 
         super.render(guiGraphics, mouseX, mouseY, partialTick);
     }

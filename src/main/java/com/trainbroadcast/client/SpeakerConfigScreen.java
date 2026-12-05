@@ -34,7 +34,7 @@ public class SpeakerConfigScreen extends Screen {
     private EditBox volumeBox;
 
     public SpeakerConfigScreen(BlockPos speakerPos, String customName, List<String> stations, float volume) {
-        super(Component.literal("音箱配置"));
+        super(Component.translatable("create_stationbroadcast.speaker.title"));
         this.speakerPos = speakerPos;
         this.initialCustomName = customName == null ? "" : customName;
         this.initialStations = List.copyOf(stations);
@@ -60,28 +60,28 @@ public class SpeakerConfigScreen extends Screen {
         int top = top() - 20;
 
         this.nameBox = new EditBox(this.font, left, top + 26, FIELD_WIDTH, 18,
-            Component.literal("名称"));
+            Component.translatable("create_stationbroadcast.speaker.name"));
         this.nameBox.setMaxLength(64);
         this.nameBox.setValue(this.initialCustomName);
         this.addRenderableWidget(this.nameBox);
 
         this.stationBox = new EditBox(this.font, left, top + 66, FIELD_WIDTH, 18,
-            Component.literal("频道"));
+            Component.translatable("create_stationbroadcast.speaker.channel"));
         this.stationBox.setMaxLength(512);
         this.stationBox.setValue(String.join(", ", this.initialStations));
         this.addRenderableWidget(this.stationBox);
 
         this.volumeBox = new EditBox(this.font, left, top + 106, FIELD_WIDTH, 18,
-            Component.literal("音量%"));
+            Component.translatable("create_stationbroadcast.speaker.volume_hint"));
         this.volumeBox.setMaxLength(3);
         this.volumeBox.setFilter(text -> text.isEmpty() || text.matches("\\d{0,3}"));
         this.volumeBox.setValue(Integer.toString(Math.round(this.initialVolume * 100)));
         this.addRenderableWidget(this.volumeBox);
 
         int centerX = this.width / 2;
-        this.addRenderableWidget(Button.builder(Component.literal("保存"), button -> save())
+        this.addRenderableWidget(Button.builder(Component.translatable("create_stationbroadcast.speaker.save"), button -> save())
             .bounds(centerX - 82, top + 146, 80, 20).build());
-        this.addRenderableWidget(Button.builder(Component.literal("取消"), button -> this.onClose())
+        this.addRenderableWidget(Button.builder(Component.translatable("create_stationbroadcast.speaker.cancel"), button -> this.onClose())
             .bounds(centerX + 2, top + 146, 80, 20).build());
 
         this.setInitialFocus(this.nameBox);
@@ -96,11 +96,11 @@ public class SpeakerConfigScreen extends Screen {
         int centerX = this.width / 2;
 
         guiGraphics.drawCenteredString(this.font, this.title, centerX, top, 0xFFFFFF);
-        guiGraphics.drawString(this.font, Component.literal("名称"),
+        guiGraphics.drawString(this.font, Component.translatable("create_stationbroadcast.speaker.name"),
             left, top + 16, LABEL_COLOR, false);
-        guiGraphics.drawString(this.font, Component.literal("频道"),
+        guiGraphics.drawString(this.font, Component.translatable("create_stationbroadcast.speaker.channel"),
             left, top + 56, LABEL_COLOR, false);
-        guiGraphics.drawString(this.font, Component.literal("音量 %"),
+        guiGraphics.drawString(this.font, Component.translatable("create_stationbroadcast.speaker.volume_label"),
             left, top + 96, LABEL_COLOR, false);
     }
 
