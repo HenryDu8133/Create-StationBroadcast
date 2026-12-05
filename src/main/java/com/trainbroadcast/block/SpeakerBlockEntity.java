@@ -251,7 +251,7 @@ public class SpeakerBlockEntity extends BlockEntity {
         this.activeVolume = Math.max(0.0F, Math.min(2.0F, volume));
         this.activePriority = Math.max(0, priority);
         if (level != null && !level.isClientSide)
-            SpeakerRegistry.markPlaying(this);
+            SpeakerRegistry.markPlaying(this, session);
         setChanged();
     }
 

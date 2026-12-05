@@ -636,7 +636,7 @@ public class AnnouncementDetector implements RailwayBackendListener {
                 type.displayNameString(), stationName, tokens);
             return;
         }
-        speakers = allowed;
+        speakers = SpeakerRegistry.limitTargets(allowed);
         DeferredAnnouncements.add(session, stationName, type.displayNameString(), tokens, audioSources,
             priority, startMs, startMs + maxTicks * 50L, hallAllowed);
         BroadcastLog.add(stationName, describeAnnouncement(type, stationName, ctx));

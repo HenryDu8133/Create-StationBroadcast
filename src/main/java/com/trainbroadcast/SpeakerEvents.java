@@ -82,7 +82,11 @@ public class SpeakerEvents {
             return;
 
         Map<Long, Listening> tracked = PLAYER_SESSIONS.get(player.getUUID());
-        List<SpeakerBlockEntity> playing = SpeakerRegistry.getPlaying(player.serverLevel());
+        double px = player.getX();
+        double py = player.getY();
+        double pz = player.getZ();
+        List<SpeakerBlockEntity> playing = SpeakerRegistry.getPlayingNear(
+            player.serverLevel(), px, pz, SpeakerBlockEntity.rangeRadius());
         if (playing.isEmpty() && (tracked == null || tracked.isEmpty()))
             return;
         if (tracked == null)
@@ -90,9 +94,6 @@ public class SpeakerEvents {
 
         Map<Long, SpeakerBlockEntity> chosen = new HashMap<>();
         Map<Long, Double> chosenScore = new HashMap<>();
-        double px = player.getX();
-        double py = player.getY();
-        double pz = player.getZ();
         for (SpeakerBlockEntity speaker : playing) {
             if (speaker.isMuted())
                 continue;

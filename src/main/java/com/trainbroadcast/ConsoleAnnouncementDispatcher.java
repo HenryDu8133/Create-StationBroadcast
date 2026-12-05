@@ -231,6 +231,7 @@ public final class ConsoleAnnouncementDispatcher {
                                                  List<SpeakerBlockEntity> speakers, int priority) {
         if (speakers.isEmpty())
             return DispatchResult.NONE;
+        speakers = SpeakerRegistry.limitTargets(speakers);
         ServerLevel level = speakers.get(0).getLevel() instanceof ServerLevel serverLevel ? serverLevel : null;
         float master = level == null ? 1.0F : BroadcastHostRegistry.masterVolumeFor(level, stations.get(0));
         float baseVolume = TrainBroadcastConfig.VOLUME.get().floatValue() * master;

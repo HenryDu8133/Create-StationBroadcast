@@ -22,6 +22,16 @@ public final class SpeakerRegistry {
     private static final Map<String, SpeakerBlockEntity> BY_POSITION = new HashMap<>();
     private static final Set<SpeakerBlockEntity> PLAYING =
         java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** 正在播报的音箱 → 其 activeSession，便于在会话切换/停止时精确清理索引。 */
+    private static final Map<SpeakerBlockEntity, Long> PLAYING_SESSION_OF = new HashMap<>();
+    /** activeSession → 正在播报的音箱，避免“播报结束”时全量扫描。 */
+    private static final Map<Long, Set<SpeakerBlockEntity>> PLAYING_BY_SESSION = new HashMap<>();
+    /** 正在播报的音箱 → 其所在空间格子 key，用于按玩家位置邻近查询。 */
+    private static final Map<SpeakerBlockEntity, String> PLAYING_CELL_OF = new HashMap<>();
+    /** 维度 + 空间格子 → 正在播报的音箱。 */
+    private static final Map<String, Set<SpeakerBlockEntity>> PLAYING_BY_CELL = new HashMap<>();
+    /** 空间格子边长 = 2^4 = 16 格（与区块对齐）。 */
+    private static final int CELL_SHIFT = 4;
 
     private static ServerLevel playingLevel;
     private static long playingTick = Long.MIN_VALUE;
@@ -35,18 +45,28 @@ public final class SpeakerRegistry {
 
     public static void unregister(SpeakerBlockEntity be) {
         ALL.remove(be);
-        PLAYING.remove(be);
+        markIdle(be);
         removeFromStationIndex(be);
         if (be.getLevel() instanceof ServerLevel level)
             BY_POSITION.remove(positionKey(level.dimension().location(), be.getBlockPos()), be);
     }
 
-    public static void markPlaying(SpeakerBlockEntity be) {
+    public static void markPlaying(SpeakerBlockEntity be, long session) {
         PLAYING.add(be);
+        Long previous = PLAYING_SESSION_OF.put(be, session);
+        if (previous != null && previous != session)
+            unindexSession(previous, be);
+        PLAYING_BY_SESSION.computeIfAbsent(session, k -> new HashSet<>()).add(be);
+        unindexCell(be);
+        indexCell(be);
     }
 
     public static void markIdle(SpeakerBlockEntity be) {
         PLAYING.remove(be);
+        Long previous = PLAYING_SESSION_OF.remove(be);
+        if (previous != null)
+            unindexSession(previous, be);
+        unindexCell(be);
     }
 
     public static List<SpeakerBlockEntity> getPlaying(ServerLevel level) {
@@ -77,6 +97,103 @@ public final class SpeakerRegistry {
                 result.add(be);
         }
         return result;
+    }
+
+    /**
+     * 返回某玩家周围可能听到的音箱：只遍历覆盖 {@code radius} 的范围内的空间格子，
+     * 结果始终是全量列表的子集，因此不会改变听觉判定结果。
+     * 当需要遍历的格子数已不少于全量时，直接回退为全量，保证不会比原实现更慢。
+     */
+    public static List<SpeakerBlockEntity> getPlayingNear(ServerLevel level, double centerX, double centerZ,
+                                                         double radius) {
+        List<SpeakerBlockEntity> all = getPlaying(level);
+        if (all.isEmpty() || radius <= 0.0)
+            return all;
+        int minCx = (int) Math.floor(centerX - radius) >> CELL_SHIFT;
+        int maxCx = (int) Math.floor(centerX + radius) >> CELL_SHIFT;
+        int minCz = (int) Math.floor(centerZ - radius) >> CELL_SHIFT;
+        int maxCz = (int) Math.floor(centerZ + radius) >> CELL_SHIFT;
+        long cells = (long) (maxCx - minCx + 1) * (maxCz - minCz + 1);
+        if (cells >= all.size())
+            return all;
+        ResourceLocation dimension = level.dimension().location();
+        List<SpeakerBlockEntity> result = new ArrayList<>();
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                Set<SpeakerBlockEntity> set = PLAYING_BY_CELL.get(cellKey(dimension, cx, cz));
+                if (set == null)
+                    continue;
+                for (SpeakerBlockEntity be : set) {
+                    if (!be.isRemoved() && be.getLevel() == level && be.isPlayingAudio())
+                        result.add(be);
+                }
+            }
+        }
+        return result;
+    }
+
+    /** 返回某个 activeSession 当前正在播报的音箱（避免“播报结束”时全量扫描）。 */
+    public static List<SpeakerBlockEntity> getPlayingForSession(long session) {
+        Set<SpeakerBlockEntity> set = PLAYING_BY_SESSION.get(session);
+        if (set == null || set.isEmpty())
+            return List.of();
+        List<SpeakerBlockEntity> result = new ArrayList<>(set.size());
+        for (SpeakerBlockEntity be : set) {
+            if (!be.isRemoved() && be.getActiveSession() == session)
+                result.add(be);
+        }
+        return result;
+    }
+
+    /**
+     * 按配置上限裁剪单次播报的目标音箱列表；0 表示不限制。
+     * 仅在音箱数量极大时用于限制一次性触发的音箱数量，默认不改变任何行为。
+     */
+    public static List<SpeakerBlockEntity> limitTargets(List<SpeakerBlockEntity> speakers) {
+        int cap = TrainBroadcastConfig.SPEAKER_MAX_PER_ANNOUNCEMENT.get();
+        if (cap <= 0 || speakers.size() <= cap)
+            return speakers;
+        return new ArrayList<>(speakers.subList(0, cap));
+    }
+
+    private static void unindexSession(long session, SpeakerBlockEntity be) {
+        Set<SpeakerBlockEntity> set = PLAYING_BY_SESSION.get(session);
+        if (set == null)
+            return;
+        set.remove(be);
+        if (set.isEmpty())
+            PLAYING_BY_SESSION.remove(session);
+    }
+
+    private static void indexCell(SpeakerBlockEntity be) {
+        String key = cellKey(be);
+        if (key == null)
+            return;
+        PLAYING_CELL_OF.put(be, key);
+        PLAYING_BY_CELL.computeIfAbsent(key, k -> new HashSet<>()).add(be);
+    }
+
+    private static void unindexCell(SpeakerBlockEntity be) {
+        String key = PLAYING_CELL_OF.remove(be);
+        if (key == null)
+            return;
+        Set<SpeakerBlockEntity> set = PLAYING_BY_CELL.get(key);
+        if (set == null)
+            return;
+        set.remove(be);
+        if (set.isEmpty())
+            PLAYING_BY_CELL.remove(key);
+    }
+
+    private static String cellKey(SpeakerBlockEntity be) {
+        if (!(be.getLevel() instanceof ServerLevel level))
+            return null;
+        BlockPos pos = be.getBlockPos();
+        return cellKey(level.dimension().location(), pos.getX() >> CELL_SHIFT, pos.getZ() >> CELL_SHIFT);
+    }
+
+    private static String cellKey(ResourceLocation dimension, int cellX, int cellZ) {
+        return dimension + "|" + cellX + "|" + cellZ;
     }
 
     public static void refresh(SpeakerBlockEntity be) {
@@ -215,6 +332,10 @@ public final class SpeakerRegistry {
     public static void clear() {
         ALL.clear();
         PLAYING.clear();
+        PLAYING_SESSION_OF.clear();
+        PLAYING_BY_SESSION.clear();
+        PLAYING_CELL_OF.clear();
+        PLAYING_BY_CELL.clear();
         BY_STATION.clear();
         BY_POSITION.clear();
         playingLevel = null;

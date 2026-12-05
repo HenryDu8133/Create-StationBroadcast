@@ -37,6 +37,7 @@ public class TrainBroadcastConfig {
     // ----- Speaker -----
     public static final ModConfigSpec.IntValue SPEAKER_ACTIVE_TICKS;
     public static final ModConfigSpec.DoubleValue SPEAKER_RANGE;
+    public static final ModConfigSpec.IntValue SPEAKER_MAX_PER_ANNOUNCEMENT;
 
     // ----- Audio directory / line -----
     public static final ModConfigSpec.ConfigValue<String> AUDIO_DIR;
@@ -149,6 +150,11 @@ public class TrainBroadcastConfig {
                      "area with fewer speakers, which reduces server load. Server-side only.",
                      "This is a hard cut-off (no distance falloff): players hear at full volume inside the radius.")
             .defineInRange("range", 20.0, 4.0, 256.0);
+        SPEAKER_MAX_PER_ANNOUNCEMENT = b
+            .comment("Safety cap on how many speakers a single announcement may trigger at once.",
+                     "0 = unlimited (default). When set, only the first N speakers of an announcement play,",
+                     "bounding the burst on servers with a very large number of speakers.")
+            .defineInRange("maxPerAnnouncement", 0, 0, 1_000_000);
         b.pop();
 
         b.push("audio");

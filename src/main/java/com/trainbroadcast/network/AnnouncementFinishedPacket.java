@@ -39,16 +39,15 @@ public record AnnouncementFinishedPacket(long session) implements CustomPacketPa
             com.trainbroadcast.SpeakerEvents.onSessionFinished(player.getUUID(), packet.session());
             if (com.trainbroadcast.SpeakerEvents.anyTracking(packet.session()))
                 return;
-            for (SpeakerBlockEntity speaker : SpeakerRegistry.getLoadedSpeakers(player.server)) {
-                if (speaker.getActiveSession() == packet.session())
-                    speaker.clearActivePlayback();
+            for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlayingForSession(packet.session())) {
+                speaker.clearActivePlayback();
             }
         });
     }
 
     private static boolean isListeningNearby(ServerPlayer player, long session) {
-        for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(player.serverLevel())) {
-            if (speaker.getActiveSession() != session)
+        for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlayingForSession(session)) {
+            if (speaker.getLevel() != player.level())
                 continue;
             if (speaker.hearingFactor(player.getX(), player.getY(), player.getZ()) > 0.0F)
                 return true;

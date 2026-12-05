@@ -160,6 +160,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
                     : "create_stationbroadcast.toast.play_priority_blocked"), true);
             return;
         }
+        speakers = SpeakerRegistry.limitTargets(speakers);
         LOGGER.debug("TrainBroadcast manual broadcast tier={} effectivePriority={} targetSpeakers={} skipped(highPriority)={} skipped(muted)={}",
             packet.priority(), effectivePriority, speakers.size(), blocked, muted);
 
