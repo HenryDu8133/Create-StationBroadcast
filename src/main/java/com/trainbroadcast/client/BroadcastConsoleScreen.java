@@ -1460,7 +1460,8 @@ public class BroadcastConsoleScreen extends Screen {
 
         int x = this.tableX;
         for (int i = 0; i < COLS.length; i++) {
-            gui.drawString(this.font, Component.translatable(COLS[i]), x + 5, this.headerY + 5, TEXT, false);
+            String header = fit(Component.translatable(COLS[i]).getString(), this.colWidths[i] - 8);
+            gui.drawString(this.font, header, x + 5, this.headerY + 5, TEXT, false);
             x += this.colWidths[i];
             gui.fill(x - 1, this.headerY, x, this.headerY + HEADER_H, GRID);
         }
@@ -2709,12 +2710,13 @@ public class BroadcastConsoleScreen extends Screen {
             gui.fill(left + 1, top + 1, right - 1, top + 2, hovered ? 0xFFCFE6F8 : 0xFFFFFFFF);
             gui.fill(left + 1, bottom - 2, right - 1, bottom - 1, BTN_BORDER);
 
+            var font = Minecraft.getInstance().font;
             if (this.icon == ICON_NONE) {
-                String label = getMessage().getString();
+                String label = fitToWidth(font, getMessage().getString(), this.width - 4);
                 drawCentered(gui, label, left + this.width / 2, top + (this.height - 8) / 2 + 1, TEXT);
             } else {
                 drawIcon(gui, this.icon, left + this.width / 2 - 8, top + 4);
-                String label = getMessage().getString();
+                String label = fitToWidth(font, getMessage().getString(), this.width - 4);
                 drawCentered(gui, label, left + this.width / 2, top + 26, TEXT);
             }
         }
@@ -2723,6 +2725,12 @@ public class BroadcastConsoleScreen extends Screen {
     private static void drawCentered(GuiGraphics gui, String text, int centerX, int y, int color) {
         var font = Minecraft.getInstance().font;
         gui.drawString(font, text, centerX - font.width(text) / 2, y, color, false);
+    }
+
+    private static String fitToWidth(net.minecraft.client.gui.Font font, String text, int maxWidth) {
+        if (text == null || font.width(text) <= maxWidth)
+            return text == null ? "" : text;
+        return font.plainSubstrByWidth(text, Math.max(0, maxWidth - font.width(".."))) + "..";
     }
 
     private static void drawIcon(GuiGraphics gui, int icon, int x, int y) {

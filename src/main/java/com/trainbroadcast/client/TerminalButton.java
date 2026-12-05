@@ -53,10 +53,16 @@ public class TerminalButton extends Button {
 
         int alphaText = text | Mth.ceil(this.alpha * 255.0F) << 24;
 
-        int textWidth = Minecraft.getInstance().font.width(this.getMessage());
+        var font = Minecraft.getInstance().font;
+        String label = this.getMessage().getString();
+        int maxTextWidth = this.width - 4;
+        if (font.width(label) > maxTextWidth)
+            label = font.plainSubstrByWidth(label, Math.max(0, maxTextWidth - font.width(".."))) + "..";
+
+        int textWidth = font.width(label);
         int textX = left + (this.width - textWidth) / 2;
         int textY = top + (this.height - 8) / 2 + 1;
 
-        guiGraphics.drawString(Minecraft.getInstance().font, this.getMessage(), textX, textY, alphaText, false);
+        guiGraphics.drawString(font, label, textX, textY, alphaText, false);
     }
 }
