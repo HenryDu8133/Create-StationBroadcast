@@ -85,7 +85,7 @@ public final class TrainAudioReporter {
             }
             return new ArrayList<>(names);
         } catch (Throwable t) {
-            LOGGER.debug("TrainBroadcast 读取车次名失败", t);
+            LOGGER.debug("TrainBroadcast failed to read train names", t);
             return List.of();
         }
     }
@@ -111,10 +111,10 @@ public final class TrainAudioReporter {
 
             HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                LOGGER.debug("TrainBroadcast 车次上报失败：HTTP {} {}", response.statusCode(), shorten(response.body()));
+                LOGGER.debug("TrainBroadcast train report failed: HTTP {} {}", response.statusCode(), shorten(response.body()));
                 return;
             }
-            LOGGER.debug("TrainBroadcast 已上报 {} 个车次名：{}", names.size(), shorten(response.body()));
+            LOGGER.debug("TrainBroadcast reported {} train names: {}", names.size(), shorten(response.body()));
             registerTrainTokens(response.body());
 
             String base = RemoteAudioIndexManager.sourceUrl();
@@ -123,7 +123,7 @@ public final class TrainAudioReporter {
                     INDEX_REFRESH_DELAY_SECONDS, TimeUnit.SECONDS);
             }
         } catch (Exception e) {
-            LOGGER.debug("TrainBroadcast 车次上报异常：{}", e.toString());
+            LOGGER.debug("TrainBroadcast train report error: {}", e.toString());
         }
     }
 
@@ -147,7 +147,7 @@ public final class TrainAudioReporter {
                 TrainNameTokens.register(trainNo, canonical);
             }
         } catch (Exception e) {
-            LOGGER.debug("TrainBroadcast 解析车次映射失败：{}", e.toString());
+            LOGGER.debug("TrainBroadcast failed to parse train mapping: {}", e.toString());
         }
     }
 

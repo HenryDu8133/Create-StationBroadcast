@@ -11,6 +11,7 @@ import com.trainbroadcast.block.SpeakerBlockEntity;
 import com.trainbroadcast.network.PlayAnnouncementPacket;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,9 +44,9 @@ public final class ConsoleAnnouncementDispatcher {
         RemoteAudioIndexManager.clipsForTokens(tokens).forEach((token, clip) ->
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
-            LOGGER.debug("TrainBroadcast 手动播报失败: 音频未命中 stations={} tokens={}", stations, tokens);
+            LOGGER.debug("TrainBroadcast manual announce failed: no audio matched stations={} tokens={}", stations, tokens);
             com.trainbroadcast.network.UiToastPacket.show(operator,
-                "远端音频索引里没有找到对应音频，请先同步音频库", true);
+                Component.translatable("create_stationbroadcast.status.no_audio"), true);
             return 0;
         }
         return playWithSources(operator, stations, tokens, title, audioSources, priority, includeHall);
@@ -92,11 +93,11 @@ public final class ConsoleAnnouncementDispatcher {
             }
         }
         if (speakers.isEmpty()) {
-            LOGGER.debug("TrainBroadcast 手动播报失败: 没有在线音箱 stations={} 已绑定={}",
+            LOGGER.debug("TrainBroadcast manual announce failed: no online speakers stations={} bound={}",
                 stations, SpeakerRegistry.getAllLoaded((ServerLevel) operator.level()).stream()
                     .map(SpeakerBlockEntity::getBoundStations).toList());
             com.trainbroadcast.network.UiToastPacket.show(operator,
-                "当前站点没有在线音箱，无法播放", true);
+                Component.translatable("create_stationbroadcast.status.no_speakers"), true);
             return 0;
         }
         int effectivePriority = com.trainbroadcast.TrainBroadcast.MANUAL_PRIORITY_BASE + Math.max(0, priority);
@@ -137,7 +138,7 @@ public final class ConsoleAnnouncementDispatcher {
             if (queued > 0)
                 return queued;
             com.trainbroadcast.network.UiToastPacket.show(operator,
-                "目标区域同优先级队列已满，本次已跳过", true);
+                Component.translatable("create_stationbroadcast.status.queue_full"), true);
             return 0;
         }
 
@@ -153,8 +154,8 @@ public final class ConsoleAnnouncementDispatcher {
         if (allowed.isEmpty()) {
             com.trainbroadcast.network.UiToastPacket.show(operator,
                 muted == speakers.size()
-                    ? "目标区域的音箱均已停用，本次已跳过"
-                    : "目标区域正在播放更高优先级的广播，本次已跳过", true);
+                    ? Component.translatable("create_stationbroadcast.status.speakers_disabled")
+                    : Component.translatable("create_stationbroadcast.status.blocked_higher_priority"), true);
             return 0;
         }
         return dispatch(operator, stations, tokens, title, audioSources, allowed, effectivePriority).speakers();
@@ -267,7 +268,8 @@ public final class ConsoleAnnouncementDispatcher {
             listeners.add(player.getUUID());
         }
 
-        String summary = title + "（" + speakers.size() + " 个音箱 / " + listeners.size() + " 位听众）";
+        Component summary = Component.translatable("create_stationbroadcast.log.manual",
+            title, speakers.size(), listeners.size());
         for (String station : stations)
             BroadcastLog.add(station, summary);
         return new DispatchResult(speakers.size(), session);

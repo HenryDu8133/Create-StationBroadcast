@@ -16,6 +16,7 @@ import de.mrjulsen.crn.core.timing.StopTimes;
 import de.mrjulsen.crn.core.train.LiveTrainState;
 import de.mrjulsen.crn.core.train.ServiceState;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
@@ -165,17 +166,21 @@ public final class TrainStatusCollector {
 
     private static String changeNote(TrainSnapshot train) {
         if (train.isCancelled())
-            return "已取消";
+            return tr("create_stationbroadcast.status.cancelled");
         if (train.serviceState() == ServiceState.DISRUPTED)
-            return "运营中断";
+            return tr("create_stationbroadcast.status.disrupted");
         LiveTrainState live = train.liveState();
         if (live == LiveTrainState.SCHEDULE_PAUSED)
-            return "时刻表暂停";
+            return tr("create_stationbroadcast.status.schedule_paused");
         if (live == LiveTrainState.DERAILED)
-            return "脱轨";
+            return tr("create_stationbroadcast.status.derailed");
         if (live == LiveTrainState.STALLED)
-            return "停滞";
+            return tr("create_stationbroadcast.status.stalled");
         return "";
+    }
+
+    private static String tr(String key) {
+        return Component.translatable(key).getString();
     }
 
     private static String text(String value) {
@@ -185,18 +190,18 @@ public final class TrainStatusCollector {
     private static String stateText(TrainSnapshot train) {
         LiveTrainState live = train.liveState();
         if (train.isCancelled())
-            return "已取消";
+            return tr("create_stationbroadcast.status.cancelled");
         if (live == null)
-            return "未知";
+            return tr("create_stationbroadcast.status.unknown");
         return switch (live) {
-            case AT_STATION -> "停站中";
-            case EN_ROUTE -> "运行中";
-            case WAITING_FOR_SIGNAL -> "等信号";
-            case DERAILED -> "脱轨";
-            case STALLED -> "停滞";
-            case SCHEDULE_PAUSED -> "时刻表暂停";
-            case SCHEDULE_COMPLETED -> "已跑完";
-            case NO_SCHEDULE -> "无时刻表";
+            case AT_STATION -> tr("create_stationbroadcast.status.at_station");
+            case EN_ROUTE -> tr("create_stationbroadcast.status.en_route");
+            case WAITING_FOR_SIGNAL -> tr("create_stationbroadcast.status.waiting_for_signal");
+            case DERAILED -> tr("create_stationbroadcast.status.derailed");
+            case STALLED -> tr("create_stationbroadcast.status.stalled");
+            case SCHEDULE_PAUSED -> tr("create_stationbroadcast.status.schedule_paused");
+            case SCHEDULE_COMPLETED -> tr("create_stationbroadcast.status.schedule_completed");
+            case NO_SCHEDULE -> tr("create_stationbroadcast.status.no_schedule");
         };
     }
 

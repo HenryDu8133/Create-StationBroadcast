@@ -12,6 +12,7 @@ import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -98,7 +99,7 @@ public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String tok
                     regions.add(region);
             }
             if (regions.isEmpty()) {
-                UiToastPacket.show(player, "请先为该条目选择播放区域", true);
+                UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.select_region_first"), true);
                 return;
             }
 
@@ -108,11 +109,13 @@ public record BroadcastConsoleAutoPlayTestPacket(BlockPos consolePos, String tok
                 tokens.add(prompt);
             tokens.add(token);
             ConsoleAnnouncementDispatcher.DispatchResult result = ConsoleAnnouncementDispatcher.autoPlay(
-                player.server, regions, tokens, "试播 · " + token);
+                player.server, regions, tokens,
+                Component.translatable("create_stationbroadcast.toast.title_testplay", token).getString());
             if (result.speakers() > 0)
-                UiToastPacket.show(player, "已试播到 " + result.speakers() + " 个音箱", false);
+                UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.testplay_sent",
+                    result.speakers()), false);
             else
-                UiToastPacket.show(player, "目标区域暂无空闲音箱，或音频库中缺少该音频", true);
+                UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.testplay_failed"), true);
         });
     }
 }

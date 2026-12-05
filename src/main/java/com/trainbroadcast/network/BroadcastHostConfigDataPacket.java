@@ -7,6 +7,8 @@ import java.util.List;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -15,7 +17,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostConfigDataPacket(BlockPos hostPos, String stationId, String chineseName,
                                             String sourceUrl, List<String> selectedStations,
-                                            String selectedPresetToken, String notice)
+                                            String selectedPresetToken, Component notice)
         implements CustomPacketPayload {
 
     private static final int MAX_SELECTED_STATIONS = 64;
@@ -34,7 +36,7 @@ public record BroadcastHostConfigDataPacket(BlockPos hostPos, String stationId, 
                 for (String station : packet.selectedStations())
                     buf.writeUtf(station, 128);
                 buf.writeUtf(packet.selectedPresetToken(), 256);
-                buf.writeUtf(packet.notice(), 256);
+                ComponentSerialization.STREAM_CODEC.encode(buf, packet.notice());
             },
             buf -> {
                 BlockPos hostPos = buf.readBlockPos();
@@ -46,7 +48,7 @@ public record BroadcastHostConfigDataPacket(BlockPos hostPos, String stationId, 
                 for (int i = 0; i < count; i++)
                     selectedStations.add(buf.readUtf(128));
                 String selectedPresetToken = buf.readUtf(256);
-                String notice = buf.readUtf(256);
+                Component notice = ComponentSerialization.STREAM_CODEC.decode(buf);
                 return new BroadcastHostConfigDataPacket(
                     hostPos, stationId, chineseName, sourceUrl, selectedStations, selectedPresetToken, notice);
             });

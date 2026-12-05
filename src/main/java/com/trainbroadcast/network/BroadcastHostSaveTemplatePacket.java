@@ -43,7 +43,8 @@ public record BroadcastHostSaveTemplatePacket(BlockPos hostPos, String station, 
                     || !BroadcastHostPacketSupport.canUseHost(player, packet.hostPos()))
                 return;
             if (BroadcastHostPacketSupport.isThrottled(player, "save_template", 500L)) {
-                UiToastPacket.show(player, "保存过于频繁，请稍后再试", true);
+                UiToastPacket.show(player, net.minecraft.network.chat.Component.translatable(
+                    "create_stationbroadcast.toast.save_too_frequent"), true);
                 return;
             }
             String station = BroadcastHostPacketSupport.validateStation(packet.station());
@@ -52,9 +53,11 @@ public record BroadcastHostSaveTemplatePacket(BlockPos hostPos, String station, 
                 return;
 
             boolean saved = TemplateManager.INSTANCE.saveStationTemplate(station, type, packet.template());
-            String notice = saved
-                ? "已保存到 config/trainbroadcast/stations/" + station + ".json"
-                : "模板保存失败，请检查服务端配置目录权限";
+            net.minecraft.network.chat.Component notice = saved
+                ? net.minecraft.network.chat.Component.translatable(
+                    "create_stationbroadcast.host.notice.template_saved", station)
+                : net.minecraft.network.chat.Component.translatable(
+                    "create_stationbroadcast.host.notice.template_failed");
             PacketDistributor.sendToPlayer(player, new BroadcastHostTemplateDataPacket(
                 packet.hostPos(), station, type.id(), packet.template(), notice));
         });

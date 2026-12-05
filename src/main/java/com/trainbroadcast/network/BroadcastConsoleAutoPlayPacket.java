@@ -13,6 +13,7 @@ import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -106,7 +107,7 @@ public record BroadcastConsoleAutoPlayPacket(BlockPos consolePos, boolean enable
                 return;
             String stationId = console.getStationId() == null ? "" : console.getStationId().trim();
             if (stationId.isEmpty()) {
-                UiToastPacket.show(player, "请先绑定站点，再设置自动播放", true);
+                UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.bind_station_first"), true);
                 return;
             }
 
@@ -144,7 +145,7 @@ public record BroadcastConsoleAutoPlayPacket(BlockPos consolePos, boolean enable
                 packet.intervalSeconds(), sanitized);
             AutoPlayManager.reset(stationId);
             BroadcastConsoleBlock.sendOpen(player, packet.consolePos());
-            UiToastPacket.show(player, "自动播放设置已保存", false);
+            UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.autoplay_saved"), false);
         });
     }
 }

@@ -68,7 +68,8 @@ public record BroadcastHostTrainStatusRequestPacket(BlockPos hostPos, boolean fu
                         row.terminal(), row.platform(), row.arrivalClock(), row.departureClock(),
                         row.changeNote()))
                     .toList();
-            List<String> log = BroadcastLog.recent(packet.fullLog() ? 200 : 12, stationId);
+            List<net.minecraft.network.chat.Component> log =
+                BroadcastLog.recent(packet.fullLog() ? 200 : 12, stationId);
             String nowPlaying = TrainStatusCollector.currentPlaying(level, managed);
             PacketDistributor.sendToPlayer(player, new BroadcastHostTrainStatusPacket(
                 packet.hostPos(), rows, log, nowPlaying));

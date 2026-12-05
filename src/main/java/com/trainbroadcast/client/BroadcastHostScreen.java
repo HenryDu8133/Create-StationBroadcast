@@ -29,6 +29,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
@@ -51,18 +52,26 @@ public class BroadcastHostScreen extends Screen {
     private static final int SPEAKER_TOGGLE_W = 92;
 
     private enum Tab {
-        ALLOCATION("音箱分配"),
-        PLAYBACK("音频播控"),
-        TOPOLOGY("拓补图"),
-        MIXER("调音台"),
-        TRAIN_STATUS("列车状态"),
-        LOG("广播日志");
+        ALLOCATION("create_stationbroadcast.host.tab.allocation"),
+        PLAYBACK("create_stationbroadcast.host.tab.playback"),
+        TOPOLOGY("create_stationbroadcast.host.tab.topology"),
+        MIXER("create_stationbroadcast.host.tab.mixer"),
+        TRAIN_STATUS("create_stationbroadcast.host.tab.train_status"),
+        LOG("create_stationbroadcast.host.tab.log");
 
-        final String title;
+        final String titleKey;
 
-        Tab(String title) {
-            this.title = title;
+        Tab(String titleKey) {
+            this.titleKey = titleKey;
         }
+
+        Component title() {
+            return Component.translatable(this.titleKey);
+        }
+    }
+
+    private enum StatusKind {
+        INFO, OK, WARN, ERROR
     }
 
     private static class TopologyNode {
@@ -88,7 +97,8 @@ public class BroadcastHostScreen extends Screen {
     private String savedRemoteAudioUrl;
     private final Set<String> savedSelectedStations = new LinkedHashSet<>();
     private String savedSelectedPresetToken;
-    private String status = "";
+    private Component status = Component.empty();
+    private StatusKind statusKind = StatusKind.INFO;
     private Tab currentTab = Tab.ALLOCATION;
     private boolean defaultTabResolved;
     private int topologyScroll = 0;
@@ -96,7 +106,7 @@ public class BroadcastHostScreen extends Screen {
     private int logPageScroll = 0;
     private int logPageMaxScroll = 0;
     private List<BroadcastHostTrainStatusPacket.TrainRow> trainRows = List.of();
-    private List<String> broadcastLog = List.of();
+    private List<Component> broadcastLog = List.of();
     private String nowPlayingAudio = "";
 
     private final Map<String, String> stationTokens = new java.util.LinkedHashMap<>();
@@ -177,7 +187,7 @@ public class BroadcastHostScreen extends Screen {
     private Button presetNextBtn;
 
     public BroadcastHostScreen(BroadcastHostOpenPacket packet) {
-        super(Component.literal("广播主机"));
+        super(Component.translatable("create_stationbroadcast.host.title"));
         this.hostPos = packet.hostPos();
         this.speakers = new ArrayList<>(packet.speakers());
         this.consoles = new ArrayList<>(packet.consoles());
@@ -312,19 +322,19 @@ public class BroadcastHostScreen extends Screen {
         int topY = 16;
         this.suppressHostResponders = true;
 
-        this.hostStationIdBox = new EditBox(this.font, 85, topY, 100, 20, Component.literal("站点编号"));
+        this.hostStationIdBox = new EditBox(this.font, 85, topY, 100, 20, Component.translatable("create_stationbroadcast.host.label.station_id"));
         this.hostStationIdBox.setMaxLength(64);
         this.hostStationIdBox.setValue(this.hostStationId);
         this.hostStationIdBox.setResponder(value -> onHostConfigEdited());
         this.addRenderableWidget(this.hostStationIdBox);
 
-        this.hostChineseNameBox = new EditBox(this.font, 225, topY, 100, 20, Component.literal("中文名称"));
+        this.hostChineseNameBox = new EditBox(this.font, 225, topY, 100, 20, Component.translatable("create_stationbroadcast.host.label.chinese_name"));
         this.hostChineseNameBox.setMaxLength(64);
         this.hostChineseNameBox.setValue(this.hostChineseName);
         this.hostChineseNameBox.setResponder(value -> onHostConfigEdited());
         this.addRenderableWidget(this.hostChineseNameBox);
 
-        this.saveConfigBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("保存配置"), btn -> saveHostConfig())
+        this.saveConfigBtn = this.addRenderableWidget(TerminalButton.builder(Component.translatable("create_stationbroadcast.host.button.save_config"), btn -> saveHostConfig())
             .bounds(335, topY, 70, 20).build(TerminalButton::new));
 
         this.suppressHostResponders = false;
@@ -334,7 +344,7 @@ public class BroadcastHostScreen extends Screen {
         int tabWidth = Math.min(68, (this.width - 40 - (tabCount - 1) * 4) / tabCount);
         for (int i = 0; i < tabCount; i++) {
             Tab tab = Tab.values()[i];
-            Button btn = TerminalButton.builder(Component.literal(tab.title), b -> switchTab(tab))
+            Button btn = TerminalButton.builder(tab.title(), b -> switchTab(tab))
                 .bounds(20 + i * (tabWidth + 4), tabY, tabWidth, 20)
                 .build(TerminalButton::new);
             this.tabButtons.add(btn);
@@ -351,7 +361,7 @@ public class BroadcastHostScreen extends Screen {
             .bounds(0, 0, 24, 18).build(TerminalButton::new));
         this.mixerNextBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.mixerPage++; refreshWidgets(); })
             .bounds(0, 0, 24, 18).build(TerminalButton::new));
-        this.mixerModeBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("模式:单箱"), b -> {
+        this.mixerModeBtn = this.addRenderableWidget(TerminalButton.builder(Component.translatable("create_stationbroadcast.host.button.mode_single"), b -> {
             this.mixerZoneMode = !this.mixerZoneMode;
             this.mixerPage = 0;
             refreshWidgets();
@@ -425,15 +435,15 @@ public class BroadcastHostScreen extends Screen {
             .bounds(x1 + leftW - 32, y + height - 26, 24, 20).build(TerminalButton::new));
 
         int audioY = y + 48;
-        this.audioUrlBox = new EditBox(this.font, x2 + 8, audioY, rightW - 80, 20, Component.literal("音频服务地址"));
+        this.audioUrlBox = new EditBox(this.font, x2 + 8, audioY, rightW - 80, 20, Component.translatable("create_stationbroadcast.host.label.audio_url"));
         this.audioUrlBox.setMaxLength(512);
         this.audioUrlBox.setValue(this.remoteAudioUrl);
         this.audioUrlBox.setEditable(this.canConfigureRemoteAudio);
         if (!this.canConfigureRemoteAudio)
-            this.audioUrlBox.setTooltip(Tooltip.create(Component.literal("需要 OP 2 级权限")));
+            this.audioUrlBox.setTooltip(Tooltip.create(Component.translatable("create_stationbroadcast.host.tip.op_required")));
         this.addRenderableWidget(this.audioUrlBox);
 
-        this.syncButton = this.addRenderableWidget(TerminalButton.builder(Component.literal("同步"), btn -> refreshAudioIndex())
+        this.syncButton = this.addRenderableWidget(TerminalButton.builder(Component.translatable("create_stationbroadcast.host.button.sync"), btn -> refreshAudioIndex())
             .bounds(x2 + rightW - 68, audioY, 60, 20).build(TerminalButton::new));
 
         int listY = audioY + 34;
@@ -443,9 +453,9 @@ public class BroadcastHostScreen extends Screen {
             .bounds(x2 + rightW - 32, listY + PRESET_PAGE_SIZE * 12 + 4, 24, 20).build(TerminalButton::new));
 
         int controlY = y + height - 34;
-        this.playBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("▶ 即点即播"), btn -> play())
+        this.playBtn = this.addRenderableWidget(TerminalButton.builder(Component.translatable("create_stationbroadcast.host.button.play"), btn -> play())
             .bounds(x2 + 8, controlY, rightW / 2 - 12, 24).build(TerminalButton::new));
-        this.stopBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("■ 停止播放"), btn -> stopPlay())
+        this.stopBtn = this.addRenderableWidget(TerminalButton.builder(Component.translatable("create_stationbroadcast.host.button.stop"), btn -> stopPlay())
             .bounds(x2 + rightW / 2 + 4, controlY, rightW / 2 - 12, 24).build(TerminalButton::new));
     }
 
@@ -472,7 +482,7 @@ public class BroadcastHostScreen extends Screen {
             .bounds(x2 + 8, y + height - 26, 24, 20).build(TerminalButton::new));
         this.mappingPresetNextBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal(">"), b -> { this.mappingPresetPage++; refreshWidgets(); })
             .bounds(x2 + rightW - 32, y + height - 26, 24, 20).build(TerminalButton::new));
-        this.mappingClearBtn = this.addRenderableWidget(TerminalButton.builder(Component.literal("清除映射"), b -> clearMapping())
+        this.mappingClearBtn = this.addRenderableWidget(TerminalButton.builder(Component.translatable("create_stationbroadcast.host.button.clear_mapping"), b -> clearMapping())
             .bounds(x2 + rightW / 2 - 40, y + height - 26, 80, 20).build(TerminalButton::new));
     }
 
@@ -487,7 +497,7 @@ public class BroadcastHostScreen extends Screen {
 
     private void assignMapping(int row) {
         if (this.mappingStation.isEmpty()) {
-            this.status = "请先选择左侧站点";
+            setStatus("create_stationbroadcast.host.mapping.select_left_first", StatusKind.OK);
             return;
         }
         int index = this.mappingPresetPage * MAPPING_PAGE_SIZE + row;
@@ -497,7 +507,7 @@ public class BroadcastHostScreen extends Screen {
         this.stationTokens.put(this.mappingStation, token);
         PacketDistributor.sendToServer(
             new com.trainbroadcast.network.BroadcastHostSetMappingPacket(this.hostPos, this.mappingStation, token));
-        this.status = "已映射 " + this.mappingStation + " → " + token;
+        setStatus("create_stationbroadcast.host.mapping.mapped", StatusKind.OK, this.mappingStation, token);
         refreshWidgets();
     }
 
@@ -507,7 +517,7 @@ public class BroadcastHostScreen extends Screen {
         this.stationTokens.remove(this.mappingStation);
         PacketDistributor.sendToServer(
             new com.trainbroadcast.network.BroadcastHostSetMappingPacket(this.hostPos, this.mappingStation, ""));
-        this.status = "已清除 " + this.mappingStation + " 的音频映射";
+        setStatus("create_stationbroadcast.host.mapping.cleared", StatusKind.OK, this.mappingStation);
         refreshWidgets();
     }
 
@@ -520,14 +530,16 @@ public class BroadcastHostScreen extends Screen {
         drawPanel(gui, x1, y, leftW, height);
         drawPanel(gui, x2, y, rightW, height);
 
-        gui.drawString(this.font, "站点", x1 + 8, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "选择音频", x2 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.mapping.station"), x1 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.mapping.select_audio"), x2 + 8, y + 8, TEXT_MAIN, false);
 
         renderButtons(gui, this.mappingStationBtns, mouseX, mouseY, partialTick);
         this.mappingPrevBtn.render(gui, mouseX, mouseY, partialTick);
         this.mappingNextBtn.render(gui, mouseX, mouseY, partialTick);
 
-        gui.drawString(this.font, this.mappingStation.isEmpty() ? "当前未选择站点" : "当前站点: " + this.mappingStation,
+        gui.drawString(this.font, this.mappingStation.isEmpty()
+                ? Component.translatable("create_stationbroadcast.host.mapping.none_selected")
+                : Component.translatable("create_stationbroadcast.host.mapping.current", this.mappingStation),
             x2 + 8, y + 22, TEXT_WARN, false);
 
         int listY = y + 34;
@@ -591,7 +603,8 @@ public class BroadcastHostScreen extends Screen {
         this.mixerPage = Math.max(0, Math.min(this.mixerPage, this.mixerPages - 1));
 
         this.masterStrip = new MixerChannelStrip(this.mixerMasterX, this.mixerStripY,
-            this.mixerMasterW, this.mixerStripH, "总输出", "MASTER", true);
+            this.mixerMasterW, this.mixerStripH,
+            Component.translatable("create_stationbroadcast.host.mixer.master").getString(), "MASTER", true);
         this.masterStrip.setValue(MixerChannelStrip.volumeToFader(this.masterVolume));
         this.masterStrip.setPlaying(managed.stream().anyMatch(BroadcastHostOpenPacket.SpeakerEntry::isPlaying));
 
@@ -747,7 +760,9 @@ public class BroadcastHostScreen extends Screen {
         final String lowerHostId = this.hostStationId.toLowerCase(java.util.Locale.ROOT);
         this.selectedStationsPage2.removeIf(station -> !station.toLowerCase(java.util.Locale.ROOT).contains(lowerHostId));
 
-        this.status = manual ? "正在保存配置..." : "正在自动保存配置...";
+        setStatus(manual
+            ? "create_stationbroadcast.host.status.saving"
+            : "create_stationbroadcast.host.status.auto_saving", StatusKind.WARN);
         PacketDistributor.sendToServer(new BroadcastHostUpdateConfigPacket(
             this.hostPos,
             this.hostStationId,
@@ -780,7 +795,7 @@ public class BroadcastHostScreen extends Screen {
         if (this.audioUrlBox != null && !this.audioUrlBox.isFocused())
             this.audioUrlBox.setValue(this.savedRemoteAudioUrl);
         this.suppressHostResponders = false;
-        this.status = packet.notice();
+        setStatus(packet.notice(), StatusKind.OK);
         refreshWidgets();
     }
 
@@ -899,7 +914,9 @@ public class BroadcastHostScreen extends Screen {
                 enabled && entry.isPlaying(), entry.volume(), enabled));
             this.topologyRoot = null;
         }
-        this.status = enabled ? "已启用音箱" : "已停用音箱";
+        setStatus(enabled
+            ? "create_stationbroadcast.host.status.speaker_enabled"
+            : "create_stationbroadcast.host.status.speaker_disabled", StatusKind.OK);
     }
 
     private void selectTopologySpeaker(BroadcastHostOpenPacket.SpeakerEntry entry) {
@@ -925,9 +942,9 @@ public class BroadcastHostScreen extends Screen {
     public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
         gui.fill(0, 0, this.width, this.height, SCREEN_BG);
 
-        gui.drawString(this.font, "广播主机", 20, 22, TEXT_MAIN, false);
-        gui.drawString(this.font, "编号:", 55, 22, TEXT_DIM, false);
-        gui.drawString(this.font, "名称:", 195, 22, TEXT_DIM, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.title"), 20, 22, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.label.id_short"), 55, 22, TEXT_DIM, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.label.name_short"), 195, 22, TEXT_DIM, false);
 
         this.hostStationIdBox.render(gui, mouseX, mouseY, partialTick);
         this.hostChineseNameBox.render(gui, mouseX, mouseY, partialTick);
@@ -947,10 +964,13 @@ public class BroadcastHostScreen extends Screen {
             case LOG -> renderLogPage(gui, contentY, contentHeight);
         }
 
-        if (!this.status.isEmpty()) {
-            int color = this.status.contains("失败") || this.status.contains("没有") ? TEXT_ERROR
-                : this.status.contains("保存") || this.status.contains("同步") ? TEXT_WARN
-                : TEXT_GREEN;
+        if (!this.status.getString().isEmpty()) {
+            int color = switch (this.statusKind) {
+                case ERROR -> TEXT_ERROR;
+                case WARN -> TEXT_WARN;
+                case INFO -> TEXT_MAIN;
+                case OK -> TEXT_GREEN;
+            };
             gui.drawString(this.font, this.status, 20, this.height - 18, color, false);
         }
         ClientToasts.render(gui, this.font, this.width, this.height, false);
@@ -966,9 +986,9 @@ public class BroadcastHostScreen extends Screen {
         drawPanel(gui, x2, y, w, height);
         drawPanel(gui, x3, y, w, height);
 
-        gui.drawString(this.font, "匹配的列车站", x1 + 8, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "当前绑定", x2 + 8, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "可选音箱", x3 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page1.matched_stations"), x1 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page1.current_bound"), x2 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page1.available_speakers"), x3 + 8, y + 8, TEXT_MAIN, false);
 
         renderButtons(gui, this.p1StationBtns, mouseX, mouseY, partialTick);
         renderButtons(gui, this.p1MiddleBtns, mouseX, mouseY, partialTick);
@@ -990,11 +1010,14 @@ public class BroadcastHostScreen extends Screen {
         drawPanel(gui, x1, y, leftW, height);
         drawPanel(gui, x2, y, rightW, height);
 
-        gui.drawString(this.font, "播放区域", x1 + 8, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "当前范围: " + selectedStationsSummary(), x2 + 8, y + 8, TEXT_MAIN, false);
-        gui.drawString(this.font, "目标音箱: " + selectedSpeakerCount() + " 个", x2 + 8, y + 24, TEXT_GREEN, false);
-        gui.drawString(this.font, "presets 音频库", x2 + 8, y + 56, TEXT_MAIN, false);
-        gui.drawString(this.font, "库版本: " + (this.audioVersion.isEmpty() ? "未同步" : this.audioVersion), x2 + 110, y + 56, TEXT_DIM, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page2.play_area"), x1 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page2.current_scope", selectedStationsSummary()), x2 + 8, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page2.target_speakers", selectedSpeakerCount()), x2 + 8, y + 24, TEXT_GREEN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page2.preset_library"), x2 + 8, y + 56, TEXT_MAIN, false);
+        String libVersion = this.audioVersion.isEmpty()
+            ? Component.translatable("create_stationbroadcast.host.page2.not_synced").getString()
+            : this.audioVersion;
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.page2.library_version", libVersion), x2 + 110, y + 56, TEXT_DIM, false);
 
         renderButtons(gui, this.p2StationBtns, mouseX, mouseY, partialTick);
 
@@ -1034,11 +1057,13 @@ public class BroadcastHostScreen extends Screen {
             int controlY = y + height - 34;
             int barY = controlY - 10;
 
-            String displayTxt;
+            Component displayTxt;
             if (!currentTitle.isEmpty())
-                displayTxt = "正在播放: " + currentTitle;
+                displayTxt = Component.translatable("create_stationbroadcast.host.nowplaying.with_title", currentTitle);
             else
-                displayTxt = currentToken.isEmpty() ? "正在播放" : "正在播放: " + currentToken;
+                displayTxt = currentToken.isEmpty()
+                    ? Component.translatable("create_stationbroadcast.host.nowplaying.playing")
+                    : Component.translatable("create_stationbroadcast.host.nowplaying.with_title", currentToken);
             gui.drawString(this.font, displayTxt, x2 + 8, barY - 12, TEXT_GREEN, false);
 
             gui.fill(x2 + 8, barY, x2 + rightW - 8, barY + 4, 0xFF1E222B);
@@ -1063,7 +1088,7 @@ public class BroadcastHostScreen extends Screen {
         drawPanel(gui, 20, y, this.width - 40, height);
         gui.enableScissor(22, y + 2, this.width - 22, y + height - 2);
 
-        gui.drawString(this.font, "网络拓扑图", 30, y + 10, TEXT_WARN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.topology.title"), 30, y + 10, TEXT_WARN, false);
 
         if (this.topologyRoot == null) {
             this.topologyRoot = buildTopologyTree();
@@ -1092,8 +1117,10 @@ public class BroadcastHostScreen extends Screen {
 
         if (hoveredSpeaker != null) {
             String name = hoveredSpeaker.customName() != null && !hoveredSpeaker.customName().isBlank() ? hoveredSpeaker.customName() : hoveredSpeaker.pos().toShortString();
-            gui.renderTooltip(this.font, Component.literal("音箱: " + name
-                + (hoveredSpeaker.enabled() ? "" : "（已停用）")), mouseX, mouseY);
+            Component tip = Component.translatable("create_stationbroadcast.host.topology.speaker_tooltip", name);
+            if (!hoveredSpeaker.enabled())
+                tip = tip.copy().append(Component.translatable("create_stationbroadcast.host.topology.disabled_suffix"));
+            gui.renderTooltip(this.font, tip, mouseX, mouseY);
         }
 
         renderSelectedSpeakerInfo(gui, y, height, mouseX, mouseY);
@@ -1110,8 +1137,11 @@ public class BroadcastHostScreen extends Screen {
 
         String name = selected.customName() != null && !selected.customName().isBlank()
             ? selected.customName() : selected.pos().toShortString();
-        String info = "已选中: " + name + "  音量 " + Math.round(selected.volume() * 100)
-            + "%  状态 " + (selected.enabled() ? "已启用" : "已停用");
+        Component stateComp = Component.translatable(selected.enabled()
+            ? "create_stationbroadcast.host.state.enabled"
+            : "create_stationbroadcast.host.state.disabled");
+        String info = Component.translatable("create_stationbroadcast.host.topology.selected_info",
+            name, Math.round(selected.volume() * 100), stateComp).getString();
         gui.drawString(this.font,
             this.font.plainSubstrByWidth(info, Math.max(20, speakerToggleX() - 40)),
             32, barY + 6, selected.enabled() ? TEXT_MAIN : TEXT_ERROR, false);
@@ -1122,7 +1152,9 @@ public class BroadcastHostScreen extends Screen {
             && mouseY >= by && mouseY < by + 16;
         gui.fill(bx, by, bx + SPEAKER_TOGGLE_W, by + 16, hovered ? 0xFF2A2F38 : 0xFF1E222B);
         gui.renderOutline(bx, by, SPEAKER_TOGGLE_W, 16, selected.enabled() ? TEXT_ERROR : TEXT_GREEN);
-        String label = selected.enabled() ? "停用音箱" : "启用音箱";
+        String label = Component.translatable(selected.enabled()
+            ? "create_stationbroadcast.host.button.disable_speaker"
+            : "create_stationbroadcast.host.button.enable_speaker").getString();
         gui.drawString(this.font, label, bx + (SPEAKER_TOGGLE_W - this.font.width(label)) / 2, by + 4,
             selected.enabled() ? TEXT_ERROR : TEXT_GREEN, false);
     }
@@ -1133,7 +1165,7 @@ public class BroadcastHostScreen extends Screen {
 
     private void renderMixerPage(GuiGraphics gui, int y, int height, int mouseX, int mouseY, float partialTick) {
         drawPanel(gui, 20, y, this.width - 40, height);
-        gui.drawString(this.font, "调音台", 30, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Tab.MIXER.title(), 30, y + 8, TEXT_MAIN, false);
 
         if (this.mixerPages > 1)
             gui.drawString(this.font, (this.mixerPage + 1) + "/" + this.mixerPages,
@@ -1143,7 +1175,9 @@ public class BroadcastHostScreen extends Screen {
             this.mixerStripY + this.mixerStripH, PANEL_BORDER);
 
         if (this.mixerStrips.isEmpty())
-            gui.drawString(this.font, this.mixerZoneMode ? "没有分区音箱" : "没有绑定音箱",
+            gui.drawString(this.font, Component.translatable(this.mixerZoneMode
+                    ? "create_stationbroadcast.host.mixer.no_zone_speakers"
+                    : "create_stationbroadcast.host.mixer.no_bound_speakers"),
                 this.mixerAreaX + 4, this.mixerStripY + 10, TEXT_DIM, false);
 
         for (MixerChannelStrip strip : this.mixerStrips)
@@ -1153,7 +1187,7 @@ public class BroadcastHostScreen extends Screen {
 
         if (this.masterStrip != null) {
             int level = this.masterStrip.meterPercent();
-            gui.drawString(this.font, "电平 " + level, this.mixerMasterX, y + 8, TEXT_WARN, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.mixer.level", level), this.mixerMasterX, y + 8, TEXT_WARN, false);
         }
 
         this.mixerModeBtn.render(gui, mouseX, mouseY, partialTick);
@@ -1173,7 +1207,9 @@ public class BroadcastHostScreen extends Screen {
     private TopologyNode buildTopologyTree() {
         TopologyNode root = new TopologyNode();
         root.id = "host";
-        root.name = this.hostChineseName.isEmpty() ? "广播主机" : this.hostChineseName;
+        root.name = this.hostChineseName.isEmpty()
+            ? Component.translatable("create_stationbroadcast.host.title").getString()
+            : this.hostChineseName;
         root.icon = new net.minecraft.world.item.ItemStack(com.trainbroadcast.ModBlocks.BROADCAST_HOST.get());
 
         List<String> stations = getFilteredStations();
@@ -1185,7 +1221,8 @@ public class BroadcastHostScreen extends Screen {
             String consoleName = console.chineseName() == null ? "" : console.chineseName().trim();
             if (consoleName.isEmpty())
                 consoleName = console.stationId() == null || console.stationId().isBlank()
-                    ? "广播控制台" : "控制台 " + console.stationId();
+                    ? Component.translatable("create_stationbroadcast.host.topology.console_default").getString()
+                    : Component.translatable("create_stationbroadcast.host.topology.console_with_id", console.stationId()).getString();
             consoleNode.name = consoleName;
             consoleNode.icon = new net.minecraft.world.item.ItemStack(
                 com.trainbroadcast.ModBlocks.BROADCAST_CONSOLE_ITEM.get());
@@ -1310,7 +1347,7 @@ public class BroadcastHostScreen extends Screen {
 
     private void renderTrainStatusPage(GuiGraphics gui, int y, int height) {
         drawPanel(gui, 20, y, this.width - 40, height);
-        gui.drawString(this.font, "列车状态", 30, y + 8, TEXT_MAIN, false);
+        gui.drawString(this.font, Tab.TRAIN_STATUS.title(), 30, y + 8, TEXT_MAIN, false);
 
         int bottomHeight = Math.min(124, Math.max(76, height / 3));
         int listTop = y + 24;
@@ -1324,7 +1361,7 @@ public class BroadcastHostScreen extends Screen {
         int rowY = listTop - this.trainStatusScroll;
 
         if (this.trainRows.isEmpty()) {
-            gui.drawString(this.font, "暂无相关列车",
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.train.none"),
                 30, rowY + 4, TEXT_DIM, false);
         } else {
             for (BroadcastHostTrainStatusPacket.TrainRow row : this.trainRows) {
@@ -1342,22 +1379,26 @@ public class BroadcastHostScreen extends Screen {
 
         int barY = y + height - bottomHeight;
         gui.fill(26, barY, this.width - 26, barY + 1, PANEL_BORDER);
-        String playing = this.nowPlayingAudio.isEmpty() ? "无" : this.nowPlayingAudio;
-        gui.drawString(this.font, TextWrap.ellipsis(this.font, "正在播放: " + playing, this.width - 60),
+        String playing = this.nowPlayingAudio.isEmpty()
+            ? Component.translatable("create_stationbroadcast.host.train.none_audio").getString()
+            : this.nowPlayingAudio;
+        gui.drawString(this.font, TextWrap.ellipsis(this.font,
+                Component.translatable("create_stationbroadcast.host.nowplaying.with_title", playing).getString(),
+                this.width - 60),
             30, barY + 6, TEXT_GREEN, false);
-        gui.drawString(this.font, "最近播报:", 30, barY + 20, TEXT_MAIN, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.train.recent"), 30, barY + 20, TEXT_MAIN, false);
 
         int top = barY + 32;
         int bottom = y + height - 8;
         gui.enableScissor(26, top - 2, this.width - 26, bottom);
         if (this.broadcastLog.isEmpty()) {
-            gui.drawString(this.font, "暂无记录", 88, barY + 20, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.train.no_records"), 88, barY + 20, TEXT_DIM, false);
         } else {
             int logY = top;
             int textW = this.width - 80;
             outer:
-            for (String entry : this.broadcastLog) {
-                for (String line : TextWrap.wrap(this.font, entry, textW, 3)) {
+            for (Component entry : this.broadcastLog) {
+                for (String line : TextWrap.wrap(this.font, entry.getString(), textW, 3)) {
                     if (logY + 10 > bottom)
                         break outer;
                     gui.drawString(this.font, line, 40, logY, TEXT_DIM, false);
@@ -1371,8 +1412,8 @@ public class BroadcastHostScreen extends Screen {
 
     private void renderLogPage(GuiGraphics gui, int y, int height) {
         drawPanel(gui, 20, y, this.width - 40, height);
-        gui.drawString(this.font, "广播日志", 30, y + 8, TEXT_MAIN, false);
-        String count = "最近 " + this.broadcastLog.size() + " 条 / 最多保留 200 条";
+        gui.drawString(this.font, Tab.LOG.title(), 30, y + 8, TEXT_MAIN, false);
+        String count = Component.translatable("create_stationbroadcast.host.log.count", this.broadcastLog.size()).getString();
         gui.drawString(this.font, count, this.width - 30 - this.font.width(count),
             y + 8, TEXT_DIM, false);
 
@@ -1386,10 +1427,10 @@ public class BroadcastHostScreen extends Screen {
 
         gui.enableScissor(22, listTop, this.width - 22, listBottom);
         if (this.broadcastLog.isEmpty()) {
-            gui.drawString(this.font, "暂无播报记录", textX, listTop, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.host.log.no_records"), textX, listTop, TEXT_DIM, false);
         } else {
-            for (String entry : this.broadcastLog) {
-                for (String line : TextWrap.wrap(this.font, entry, textW, 4)) {
+            for (Component entry : this.broadcastLog) {
+                for (String line : TextWrap.wrap(this.font, entry.getString(), textW, 4)) {
                     if (lineY + lineH > listTop && lineY < listBottom)
                         gui.drawString(this.font, line, textX, lineY, TEXT_DIM, false);
                     lineY += lineH;
@@ -1412,50 +1453,57 @@ public class BroadcastHostScreen extends Screen {
         }
     }
 
-    private static String trainDetail(BroadcastHostTrainStatusPacket.TrainRow row) {
-        StringBuilder sb = new StringBuilder();
-        if (!row.line().isEmpty())
-            sb.append(row.line());
+    private static Component trainDetail(BroadcastHostTrainStatusPacket.TrainRow row) {
+        MutableComponent result = Component.empty();
+        boolean has = false;
+        if (!row.line().isEmpty()) {
+            result.append(row.line());
+            has = true;
+        }
         if (!row.category().isEmpty()) {
-            if (sb.length() > 0) sb.append(' ');
-            sb.append(row.category());
+            if (has) result.append(" ");
+            result.append(row.category());
+            has = true;
         }
         if (!row.platform().isEmpty()) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("站台 ").append(row.platform());
+            if (has) result.append(" · ");
+            result.append(Component.translatable("create_stationbroadcast.host.train.detail.platform", row.platform()));
+            has = true;
         }
         if (!row.arrivalClock().isEmpty()) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("到 ").append(row.arrivalClock());
+            if (has) result.append(" · ");
+            result.append(Component.translatable("create_stationbroadcast.host.train.detail.arrival", row.arrivalClock()));
+            has = true;
         }
         if (!row.departureClock().isEmpty()) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("开 ").append(row.departureClock());
+            if (has) result.append(" · ");
+            result.append(Component.translatable("create_stationbroadcast.host.train.detail.departure", row.departureClock()));
+            has = true;
         }
-        if (sb.length() > 0)
-            sb.append("  ·  ");
+        if (has)
+            result.append("  ·  ");
         if (row.etaSeconds() >= 0) {
             int seconds = row.etaSeconds();
             if (seconds >= 60)
-                sb.append("约 ").append(seconds / 60).append(" 分 ").append(seconds % 60).append(" 秒后到站");
+                result.append(Component.translatable("create_stationbroadcast.host.train.detail.eta_minutes", seconds / 60, seconds % 60));
             else
-                sb.append("约 ").append(seconds).append(" 秒后到站");
+                result.append(Component.translatable("create_stationbroadcast.host.train.detail.eta_seconds", seconds));
         } else if (row.distance() > 0) {
-            sb.append("距下一站 ").append(row.distance()).append(" 格");
+            result.append(Component.translatable("create_stationbroadcast.host.train.detail.distance", row.distance()));
         } else {
-            sb.append("—");
+            result.append("—");
         }
         if (row.etaSeconds() >= 0 && row.distance() > 0)
-            sb.append("  · 直线 ").append(row.distance()).append(" 格");
+            result.append("  · ").append(Component.translatable("create_stationbroadcast.host.train.detail.straight_distance", row.distance()));
         if (row.delaySeconds() > 0) {
-            sb.append("  · 晚点 ").append(row.delaySeconds()).append(" 分");
+            result.append("  · ").append(Component.translatable("create_stationbroadcast.host.train.detail.delay", row.delaySeconds()));
             String reason = delayReasonText(row.delayReason());
             if (!reason.isEmpty())
-                sb.append("（").append(reason).append("）");
+                result.append(Component.translatable("create_stationbroadcast.host.train.detail.reason", reason));
         }
         if (!row.changeNote().isEmpty())
-            sb.append("  · ").append(row.changeNote());
-        return sb.toString();
+            result.append("  · ").append(row.changeNote());
+        return result;
     }
 
     private static String delayReasonText(String key) {
@@ -1566,7 +1614,9 @@ public class BroadcastHostScreen extends Screen {
             this.mixerPrevBtn.active = this.mixerPage > 0;
             this.mixerNextBtn.active = this.mixerPage < this.mixerPages - 1;
             this.mixerModeBtn.visible = true;
-            this.mixerModeBtn.setMessage(Component.literal(this.mixerZoneMode ? "模式:分区" : "模式:单箱"));
+            this.mixerModeBtn.setMessage(Component.translatable(this.mixerZoneMode
+                ? "create_stationbroadcast.host.button.mode_zone"
+                : "create_stationbroadcast.host.button.mode_single"));
         }
     }
 
@@ -1736,26 +1786,26 @@ public class BroadcastHostScreen extends Screen {
 
     private void refreshAudioIndex() {
         if (!this.canConfigureRemoteAudio) {
-            this.status = "只有管理员可以同步";
+            setStatus("create_stationbroadcast.host.status.sync_admin_only", StatusKind.WARN);
             return;
         }
         String url = this.audioUrlBox.getValue().trim();
         if (url.isEmpty()) {
-            this.status = "请填写地址";
+            setStatus("create_stationbroadcast.host.status.enter_url", StatusKind.OK);
             return;
         }
-        this.status = "正在同步音频库...";
+        setStatus("create_stationbroadcast.host.status.syncing", StatusKind.WARN);
         PacketDistributor.sendToServer(new BroadcastHostAudioIndexRequestPacket(this.hostPos, url));
     }
 
     private void play() {
         if (this.selectedStationsPage2.isEmpty()) {
-            this.status = "请先选择播放区域";
+            setStatus("create_stationbroadcast.host.status.select_play_area", StatusKind.OK);
             return;
         }
         String preset = currentPresetToken();
         if (preset.isEmpty()) {
-            this.status = "请先选择音频";
+            setStatus("create_stationbroadcast.host.status.select_audio", StatusKind.OK);
             return;
         }
 
@@ -1777,9 +1827,9 @@ public class BroadcastHostScreen extends Screen {
             0,
             targets));
 
-        this.status = targets.isEmpty()
-            ? "当前选区无音箱，已请求主机本地试听: " + preset
-            : "▶ 正在请求播放: " + preset;
+        setStatus(targets.isEmpty()
+            ? "create_stationbroadcast.host.status.no_speaker_local"
+            : "create_stationbroadcast.host.status.playing", StatusKind.OK, preset);
     }
 
     private void stopPlay() {
@@ -1787,13 +1837,13 @@ public class BroadcastHostScreen extends Screen {
         if (session != -1L)
             PacketDistributor.sendToServer(new com.trainbroadcast.network.AnnouncementFinishedPacket(session));
         AnnouncementSequencer.stop();
-        this.status = "■ 播放已停止";
+        setStatus("create_stationbroadcast.host.status.stopped", StatusKind.OK);
     }
 
     private void applyAudioIndex(BroadcastHostAudioIndexDataPacket packet) {
         if (!this.hostPos.equals(packet.hostPos()))
             return;
-        this.status = packet.notice();
+        setStatus(packet.notice() == null ? Component.empty() : packet.notice(), StatusKind.OK);
         this.audioVersion = packet.version();
         if (packet.success()) {
             this.audioTokens = packet.categorizedTokens();
@@ -1802,7 +1852,7 @@ public class BroadcastHostScreen extends Screen {
             ensureSelectedPreset();
             flushHostConfigSave(false);
             if (!this.presetTokens.isEmpty())
-                this.status = "已识别 " + this.presetTokens.size() + " 个 preset 音频";
+                setStatus("create_stationbroadcast.host.status.recognized", StatusKind.OK, this.presetTokens.size());
         } else {
             this.audioTokens = Map.of();
             this.selectedPresetToken = "";
@@ -1842,12 +1892,12 @@ public class BroadcastHostScreen extends Screen {
 
     private String selectedStationsSummary() {
         if (this.selectedStationsPage2.isEmpty())
-            return "未选择";
+            return Component.translatable("create_stationbroadcast.host.summary.none").getString();
         if (this.selectedStationsPage2.size() <= 3)
             return this.selectedStationsPage2.stream()
                 .map(StationDirectory::regionDisplayName)
                 .collect(java.util.stream.Collectors.joining(", "));
-        return this.selectedStationsPage2.size() + " 个站点";
+        return Component.translatable("create_stationbroadcast.host.summary.stations", this.selectedStationsPage2.size()).getString();
     }
 
     private String displaySpeakerName(BroadcastHostOpenPacket.SpeakerEntry speaker) {
@@ -1876,11 +1926,27 @@ public class BroadcastHostScreen extends Screen {
         return values.subList(from, to);
     }
 
+    private void setStatus(String key, StatusKind kind, Object... args) {
+        this.status = Component.translatable(key, args);
+        this.statusKind = kind;
+    }
+
+    private void setStatus(Component status, StatusKind kind) {
+        this.status = status == null ? Component.empty() : status;
+        this.statusKind = kind;
+    }
+
     public String getTemplateValue() { return ""; }
     public void setTemplateValue(String value) {}
-    public void setStatus(String status) { this.status = status == null ? "" : status; }
-    protected void saveTemplate() { this.status = "此功能已废弃"; }
-    public static String eventName(Object ignored) { return "预设音频"; }
+    public void setStatus(Component status) {
+        this.status = status == null ? Component.empty() : status;
+        this.statusKind = StatusKind.OK;
+    }
+    public void setStatusKey(String key, Object... args) {
+        setStatus(key, StatusKind.OK, args);
+    }
+    protected void saveTemplate() { setStatus("create_stationbroadcast.host.status.deprecated", StatusKind.INFO); }
+    public static String eventName(Object ignored) { return Component.translatable("create_stationbroadcast.host.event.preset_audio").getString(); }
 
     @Override
     public boolean isPauseScreen() {

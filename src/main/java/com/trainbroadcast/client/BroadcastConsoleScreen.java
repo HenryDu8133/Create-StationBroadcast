@@ -37,7 +37,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 @OnlyIn(Dist.CLIENT)
 public class BroadcastConsoleScreen extends Screen {
 
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("yyyy年MM月dd日 HH:mm:ss");
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private static final int WIN_BG = 0xFFF2F2F2;
     private static final int WIN_BORDER = 0xFF8E9296;
@@ -75,8 +75,18 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int ICON_LOG = 6;
     private static final int ICON_AUTOPLAY = 7;
 
-    private static final String[] COLS = {"车次", "线路", "发站", "到站", "终到站",
-        "到点", "开点", "站台", "状态", "晚点", "变更情况"};
+    private static final String[] COLS = {
+        "create_stationbroadcast.console.col.train",
+        "create_stationbroadcast.console.col.line",
+        "create_stationbroadcast.console.col.from",
+        "create_stationbroadcast.console.col.to",
+        "create_stationbroadcast.console.col.terminal",
+        "create_stationbroadcast.console.col.arrival",
+        "create_stationbroadcast.console.col.departure",
+        "create_stationbroadcast.console.col.platform",
+        "create_stationbroadcast.console.col.status",
+        "create_stationbroadcast.console.col.delay",
+        "create_stationbroadcast.console.col.change"};
     private static final float[] WEIGHTS = {0.10F, 0.11F, 0.12F, 0.12F, 0.12F,
         0.07F, 0.07F, 0.06F, 0.08F, 0.07F, 0.08F};
 
@@ -110,12 +120,13 @@ public class BroadcastConsoleScreen extends Screen {
     private int speakerCount;
 
     private List<BroadcastHostTrainStatusPacket.TrainRow> rows = List.of();
-    private List<String> broadcastLog = List.of();
+    private List<Component> broadcastLog = List.of();
     private String nowPlaying = "";
     private int scroll;
     private int selectedRow = -1;
     private int pollTicks;
-    private String status = "";
+    private Component status = Component.empty();
+    private int statusKind = 0;
 
     private boolean bindDialogOpen;
     private boolean broadcastDialogOpen;
@@ -126,7 +137,11 @@ public class BroadcastConsoleScreen extends Screen {
     private int selectedPreset = -1;
     private int selectedBeep = -1;
     private int manualPriority;
-    private static final String[] PRIORITY_LABELS = {"普通", "重要", "优先", "紧急"};
+    private static final String[] PRIORITY_LABELS = {
+        "create_stationbroadcast.console.priority.normal",
+        "create_stationbroadcast.console.priority.important",
+        "create_stationbroadcast.console.priority.urgent",
+        "create_stationbroadcast.console.priority.emergency"};
     private final Set<String> chosenStations = new LinkedHashSet<>();
 
     private boolean contextMenuOpen;
@@ -242,7 +257,7 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int DELAY_H = 300;
 
     public BroadcastConsoleScreen(BroadcastConsoleOpenPacket packet) {
-        super(Component.literal("全自动铁路客运广播系统"));
+        super(Component.translatable("create_stationbroadcast.console.title"));
         this.consolePos = packet.consolePos();
         applyOpen(packet);
         this.bindDialogOpen = this.stationId.isEmpty();
@@ -357,46 +372,46 @@ public class BroadcastConsoleScreen extends Screen {
         int buttonX = this.winX + 8;
         this.toolBtnW = Math.min(BTN_W, Math.max(40, (this.winW - 28 - 6 * 6) / 7));
         int toolBtnW = this.toolBtnW;
-        this.refreshBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("刷新列表"),
+        this.refreshBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.refresh"),
                 b -> refreshList()).bounds(buttonX, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_REFRESH)));
-        this.stopBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("停止播放"),
+        this.stopBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.stop"),
                 b -> stopPlayback()).bounds(buttonX + toolBtnW + 6, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_STOP)));
-        this.manualBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("手动广播"),
+        this.manualBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.manual"),
                 b -> openBroadcastDialog()).bounds(buttonX + (toolBtnW + 6) * 2, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_BROADCAST)));
-        this.delayBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("晚点广播"),
+        this.delayBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.delay"),
                 b -> openDelayDialog()).bounds(buttonX + (toolBtnW + 6) * 3, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_DELAY)));
-        this.configBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("站点配置"),
+        this.configBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.config"),
                 b -> openBindDialog()).bounds(buttonX + (toolBtnW + 6) * 4, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_CONFIG)));
         this.logPageBtn = this.addRenderableWidget(ToolButton.toolBuilder(
-                Component.literal(this.logPageOpen ? "车次列表" : "广播日志"),
+                Component.translatable(this.logPageOpen ? "create_stationbroadcast.console.button.train_list" : "create_stationbroadcast.console.button.broadcast_log"),
                 b -> toggleLogPage()).bounds(buttonX + (toolBtnW + 6) * 5, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_LOG)));
         this.apPageBtn = this.addRenderableWidget(ToolButton.toolBuilder(
-                Component.literal(this.autoPlayPageOpen ? "车次列表" : "自动播放"),
+                Component.translatable(this.autoPlayPageOpen ? "create_stationbroadcast.console.button.train_list" : "create_stationbroadcast.console.button.autoplay"),
                 b -> toggleAutoPlayPage()).bounds(buttonX + (toolBtnW + 6) * 6, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_AUTOPLAY)));
 
         this.bindDlgX = (this.width - BIND_W) / 2;
         this.bindDlgY = (this.height - BIND_H) / 2;
         this.bindStationBox = new EditBox(this.font, this.bindDlgX + 100, this.bindDlgY + 30, 180, 18,
-            Component.literal("站点编号"));
+            Component.translatable("create_stationbroadcast.console.bind.station_id"));
         this.bindStationBox.setMaxLength(64);
         this.bindStationBox.setValue(this.stationId);
         this.addRenderableWidget(this.bindStationBox);
         this.bindNameBox = new EditBox(this.font, this.bindDlgX + 100, this.bindDlgY + 58, 180, 18,
-            Component.literal("中文名称"));
+            Component.translatable("create_stationbroadcast.console.bind.chinese_name"));
         this.bindNameBox.setMaxLength(64);
         this.bindNameBox.setValue(this.chineseName);
         this.addRenderableWidget(this.bindNameBox);
-        this.bindOkBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("确定"),
+        this.bindOkBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.ok"),
                 b -> submitBind()).bounds(this.bindDlgX + 136, this.bindDlgY + 112, 66, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.bindCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("取消"),
+        this.bindCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.cancel"),
                 b -> closeBindDialog()).bounds(this.bindDlgX + 210, this.bindDlgY + 112, 66, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
 
@@ -405,56 +420,56 @@ public class BroadcastConsoleScreen extends Screen {
         this.bcDlgX = (this.width - this.bcDlgW) / 2;
         this.bcDlgY = (this.height - this.bcDlgH) / 2;
         int footerY = this.bcDlgY + this.bcDlgH - 30;
-        this.bcStartBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("开始广播"),
+        this.bcStartBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.start_broadcast"),
                 b -> startManualBroadcast()).bounds(this.bcDlgX + this.bcDlgW - 264, footerY, 84, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.bcCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("取消"),
+        this.bcCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.cancel"),
                 b -> closeBroadcastDialog()).bounds(this.bcDlgX + this.bcDlgW - 174, footerY, 66, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.bcAllBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("全选"),
+        this.bcAllBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.select_all"),
                 b -> selectAllStations()).bounds(this.bcDlgX + this.bcDlgW - 124, this.bcDlgY + 34, 44, 16)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.bcNoneBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("清空"),
+        this.bcNoneBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.clear"),
                 b -> clearStations()).bounds(this.bcDlgX + this.bcDlgW - 76, this.bcDlgY + 34, 44, 16)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.bcTtsBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("文本播报"),
+        this.bcTtsBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.text_broadcast"),
                 b -> openTtsDialog()).bounds(this.bcDlgX + 12, footerY, 84, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
 
         this.delayDlgX = (this.width - DELAY_W) / 2;
         this.delayDlgY = (this.height - DELAY_H) / 2;
         this.delayMinutesBox = new EditBox(this.font, this.delayDlgX + 368, this.delayDlgY + 204, 100, 18,
-            Component.literal("晚点时间"));
+            Component.translatable("create_stationbroadcast.console.delay.minutes_hint"));
         this.delayMinutesBox.setMaxLength(3);
         this.delayMinutesBox.setValue("5");
         this.addRenderableWidget(this.delayMinutesBox);
-        this.delayStartBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("开始广播"),
+        this.delayStartBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.start_broadcast"),
                 b -> submitDelayBroadcast()).bounds(this.delayDlgX + DELAY_W - 244, this.delayDlgY + DELAY_H - 30, 90, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.delayCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("取消"),
+        this.delayCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.cancel"),
                 b -> closeDelayDialog()).bounds(this.delayDlgX + DELAY_W - 146, this.delayDlgY + DELAY_H - 30, 66, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
 
         this.detailDlgX = (this.width - DETAIL_W) / 2;
         this.detailDlgY = (this.height - DETAIL_H) / 2;
-        this.detailCloseBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("关闭"),
+        this.detailCloseBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.close"),
                 b -> closeDetail()).bounds(this.detailDlgX + DETAIL_W - 84, this.detailDlgY + DETAIL_H - 30, 66, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
 
         this.ttsDlgX = (this.width - TTS_W) / 2;
         this.ttsDlgY = (this.height - TTS_H) / 2;
         this.ttsJaBox = new EditBox(this.font, this.ttsDlgX + 56, this.ttsDlgY + 40, TTS_W - 76, 18,
-            Component.literal("日文文本"));
+            Component.translatable("create_stationbroadcast.console.tts.japanese_hint"));
         this.ttsJaBox.setMaxLength(500);
         this.addRenderableWidget(this.ttsJaBox);
         this.ttsZhBox = new EditBox(this.font, this.ttsDlgX + 56, this.ttsDlgY + 70, TTS_W - 76, 18,
-            Component.literal("中文文本"));
+            Component.translatable("create_stationbroadcast.console.tts.chinese_hint"));
         this.ttsZhBox.setMaxLength(500);
         this.addRenderableWidget(this.ttsZhBox);
-        this.ttsSendBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("合成并播放"),
+        this.ttsSendBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.synthesize"),
                 b -> submitTtsBroadcast()).bounds(this.ttsDlgX + TTS_W - 200, this.ttsDlgY + TTS_H - 30, 116, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.ttsCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("取消"),
+        this.ttsCancelBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.cancel"),
                 b -> closeTtsDialog()).bounds(this.ttsDlgX + TTS_W - 78, this.ttsDlgY + TTS_H - 30, 66, 20)
             .build(b -> new ToolButton(b, ICON_NONE)));
 
@@ -487,9 +502,9 @@ public class BroadcastConsoleScreen extends Screen {
         setVisible(this.apSaveBtn, ap);
         setVisible(this.apIntervalBox, ap);
         if (this.apToggleBtn != null)
-            this.apToggleBtn.setMessage(Component.literal(this.apEnabled ? "自动播放: 开" : "自动播放: 关"));
+            this.apToggleBtn.setMessage(Component.translatable(this.apEnabled ? "create_stationbroadcast.console.autoplay.on" : "create_stationbroadcast.console.autoplay.off"));
         if (this.apPageBtn != null)
-            this.apPageBtn.setMessage(Component.literal(this.autoPlayPageOpen ? "车次列表" : "自动播放"));
+            this.apPageBtn.setMessage(Component.translatable(this.autoPlayPageOpen ? "create_stationbroadcast.console.button.train_list" : "create_stationbroadcast.console.button.autoplay"));
 
         setVisible(this.bindStationBox, this.bindDialogOpen);
         setVisible(this.bindNameBox, this.bindDialogOpen);
@@ -524,12 +539,32 @@ public class BroadcastConsoleScreen extends Screen {
             box.visible = visible;
     }
 
+    private enum StatusKind {
+        INFO(0), OK(0), WARN(1), ERROR(2);
+
+        private final int code;
+
+        StatusKind(int code) {
+            this.code = code;
+        }
+    }
+
+    private void setStatus(String key, StatusKind kind, Object... args) {
+        this.status = Component.translatable(key, args);
+        this.statusKind = kind.code;
+    }
+
+    private void setStatus(Component component, StatusKind kind) {
+        this.status = component;
+        this.statusKind = kind.code;
+    }
+
     // ------------------------------------------------------------------
     // ------------------------------------------------------------------
 
     private void refreshList() {
         PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(this.consolePos, false));
-        this.status = "列表已刷新";
+        setStatus("create_stationbroadcast.console.status.refreshed", StatusKind.OK);
     }
 
     private void stopPlayback() {
@@ -539,7 +574,7 @@ public class BroadcastConsoleScreen extends Screen {
             PacketDistributor.sendToServer(new AnnouncementFinishedPacket(session));
         AnnouncementSequencer.stop();
         this.nowPlaying = "";
-        this.status = "已停止播放";
+        setStatus("create_stationbroadcast.console.status.stopped", StatusKind.OK);
     }
 
     private void openBindDialog() {
@@ -564,24 +599,24 @@ public class BroadcastConsoleScreen extends Screen {
         String id = this.bindStationBox == null ? "" : this.bindStationBox.getValue().trim();
         String name = this.bindNameBox == null ? "" : this.bindNameBox.getValue().trim();
         if (id.isEmpty()) {
-            this.status = "站点编号不能为空";
+            setStatus("create_stationbroadcast.console.status.bind_id_empty", StatusKind.ERROR);
             return;
         }
         PacketDistributor.sendToServer(new BroadcastConsoleBindPacket(this.consolePos, id, name));
         this.stationId = id;
         this.chineseName = name;
         this.bindDialogOpen = false;
-        this.status = "站点绑定已保存";
+        setStatus("create_stationbroadcast.console.status.bind_saved", StatusKind.OK);
         refreshWidgets();
     }
 
     private void openBroadcastDialog() {
         if (this.coveredStations.isEmpty()) {
-            this.status = "未匹配到站点";
+            setStatus("create_stationbroadcast.console.status.no_station", StatusKind.ERROR);
             return;
         }
         if (this.presets.isEmpty()) {
-            this.status = "音频库暂无 presets";
+            setStatus("create_stationbroadcast.console.status.presets_empty", StatusKind.ERROR);
             return;
         }
         closeContextMenu();
@@ -620,7 +655,9 @@ public class BroadcastConsoleScreen extends Screen {
         if (this.logPageOpen)
             this.autoPlayPageOpen = false;
         if (this.logPageBtn != null) {
-            this.logPageBtn.setMessage(Component.literal(this.logPageOpen ? "车次列表" : "广播日志"));
+            this.logPageBtn.setMessage(Component.translatable(this.logPageOpen
+                ? "create_stationbroadcast.console.button.train_list"
+                : "create_stationbroadcast.console.button.broadcast_log"));
         }
         refreshWidgets();
         PacketDistributor.sendToServer(new BroadcastHostTrainStatusRequestPacket(
@@ -633,7 +670,7 @@ public class BroadcastConsoleScreen extends Screen {
             this.logPageOpen = false;
             this.logPageScroll = 0;
             if (this.logPageBtn != null)
-                this.logPageBtn.setMessage(Component.literal("广播日志"));
+                this.logPageBtn.setMessage(Component.translatable("create_stationbroadcast.console.button.broadcast_log"));
             this.setFocused(null);
             this.apSelectedPreset = this.presets.isEmpty() ? -1
                 : Math.max(0, Math.min(this.apSelectedPreset < 0 ? 0 : this.apSelectedPreset,
@@ -680,18 +717,18 @@ public class BroadcastConsoleScreen extends Screen {
         String ja = this.ttsJaBox == null ? "" : this.ttsJaBox.getValue().trim();
         String zh = this.ttsZhBox == null ? "" : this.ttsZhBox.getValue().trim();
         if (ja.isEmpty() && zh.isEmpty()) {
-            this.status = "请输入文本";
+            setStatus("create_stationbroadcast.console.status.need_text", StatusKind.OK);
             return;
         }
         if (this.ttsRegions.isEmpty()) {
-            this.status = "请至少选择一个播放区域";
+            setStatus("create_stationbroadcast.console.status.need_region", StatusKind.OK);
             return;
         }
         PacketDistributor.sendToServer(new BroadcastConsoleTtsPacket(
             this.consolePos, ja, zh, List.copyOf(this.ttsRegions)));
         this.ttsDialogOpen = false;
         this.setFocused(null);
-        this.status = "已发送文本，正在合成语音…";
+        setStatus("create_stationbroadcast.console.status.tts_sent", StatusKind.OK);
         refreshWidgets();
     }
 
@@ -706,11 +743,11 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void startManualBroadcast() {
         if (this.selectedPreset < 0 || this.selectedPreset >= this.presets.size()) {
-            this.status = "请选择要播放的音频";
+            setStatus("create_stationbroadcast.console.status.need_audio", StatusKind.OK);
             return;
         }
         if (this.chosenStations.isEmpty()) {
-            this.status = "请至少选择一个播放区域";
+            setStatus("create_stationbroadcast.console.status.need_region", StatusKind.OK);
             return;
         }
         String token = this.presets.get(this.selectedPreset);
@@ -719,7 +756,7 @@ public class BroadcastConsoleScreen extends Screen {
         PacketDistributor.sendToServer(new BroadcastHostPlayPacket(
             this.consolePos, List.copyOf(this.chosenStations), token, prompt, this.manualPriority, List.of()));
         this.broadcastDialogOpen = false;
-        this.status = "已请求广播: " + token;
+        setStatus("create_stationbroadcast.console.status.broadcast_requested", StatusKind.OK, token);
         refreshWidgets();
     }
 
@@ -732,7 +769,7 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void openDelayDialog() {
         if (this.coveredStations.isEmpty()) {
-            this.status = "未匹配到站点，请先检查站点编号";
+            setStatus("create_stationbroadcast.console.status.no_station_check_id", StatusKind.ERROR);
             return;
         }
         closeContextMenu();
@@ -832,7 +869,10 @@ public class BroadcastConsoleScreen extends Screen {
         PacketDistributor.sendToServer(new BroadcastConsoleDelayPacket(
             this.consolePos, line, platform, train, reason, minutes));
         this.delayDialogOpen = false;
-        this.status = train.isEmpty() ? "已请求晚点广播" : "已请求晚点广播: " + train;
+        if (train.isEmpty())
+            setStatus("create_stationbroadcast.console.status.delay_requested", StatusKind.OK);
+        else
+            setStatus("create_stationbroadcast.console.status.delay_requested_train", StatusKind.OK, train);
         refreshWidgets();
     }
 
@@ -867,7 +907,7 @@ public class BroadcastConsoleScreen extends Screen {
         closeContextMenu();
         PacketDistributor.sendToServer(new BroadcastConsoleAnnouncePacket(
             this.consolePos, trainName, type.id()));
-        this.status = "已请求" + type.displayName() + ": " + trainName;
+        setStatus("create_stationbroadcast.console.status.announce_requested", StatusKind.OK, type.displayName(), trainName);
     }
 
     // ------------------------------------------------------------------
@@ -1361,9 +1401,11 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(iconX + 3, iconY + 2, iconX + 7, iconY + 8, 0xFFE9C7C7);
 
         String site = this.chineseName.isEmpty()
-            ? (this.stationId.isEmpty() ? "未绑定站点" : this.stationId)
+            ? (this.stationId.isEmpty()
+                ? Component.translatable("create_stationbroadcast.console.unbound_site").getString()
+                : this.stationId)
             : this.chineseName;
-        String title = "全自动铁路客运广播系统 - " + site + " - 自动播放模式";
+        String title = Component.translatable("create_stationbroadcast.console.title.with_site", site).getString();
         gui.drawString(this.font, fit(title, this.winW - 190), iconX + 14, top + 7, TEXT, false);
 
         String clock = LocalDateTime.now().format(CLOCK);
@@ -1393,15 +1435,20 @@ public class BroadcastConsoleScreen extends Screen {
             return;
         if (this.selectedRow >= 0 && this.selectedRow < this.rows.size()) {
             BroadcastHostTrainStatusPacket.TrainRow row = this.rows.get(this.selectedRow);
-            String line1 = "选中车次: " + value(row.name(), "—") + "   " + value(row.state(), "");
-            String line2 = value(row.fromStation(), "—") + " → " + value(row.toStation(), "—")
-                + "   站台 " + value(row.platform(), "—")
-                + "   到点 " + value(row.arrivalClock(), "—");
+            String line1 = Component.translatable("create_stationbroadcast.console.info.selected_train",
+                value(row.name(), "—"), value(row.state(), "")).getString();
+            String line2 = Component.translatable("create_stationbroadcast.console.info.route",
+                value(row.fromStation(), "—"), value(row.toStation(), "—"),
+                value(row.platform(), "—"), value(row.arrivalClock(), "—")).getString();
             gui.drawString(this.font, fit(line1, infoW), infoX, top + 14, TEXT_BLUE, false);
             gui.drawString(this.font, fit(line2, infoW), infoX, top + 30, TEXT_DIM, false);
         } else {
-            String lastLog = this.broadcastLog.isEmpty() ? "暂无播报记录" : this.broadcastLog.get(0);
-            gui.drawString(this.font, fit("最近播报: " + lastLog, infoW), infoX, top + 20, TEXT_DIM, false);
+            Component lastLog = this.broadcastLog.isEmpty()
+                ? Component.translatable("create_stationbroadcast.console.log.empty")
+                : this.broadcastLog.get(0);
+            gui.drawString(this.font, fit(Component.translatable(
+                "create_stationbroadcast.console.info.recent_log", lastLog).getString(), infoW),
+                infoX, top + 20, TEXT_DIM, false);
         }
     }
 
@@ -1413,7 +1460,7 @@ public class BroadcastConsoleScreen extends Screen {
 
         int x = this.tableX;
         for (int i = 0; i < COLS.length; i++) {
-            gui.drawString(this.font, COLS[i], x + 5, this.headerY + 5, TEXT, false);
+            gui.drawString(this.font, Component.translatable(COLS[i]), x + 5, this.headerY + 5, TEXT, false);
             x += this.colWidths[i];
             gui.fill(x - 1, this.headerY, x, this.headerY + HEADER_H, GRID);
         }
@@ -1422,7 +1469,9 @@ public class BroadcastConsoleScreen extends Screen {
         gui.enableScissor(this.tableX, this.bodyTop, this.tableX + this.tableW, this.bodyBottom);
 
         if (this.rows.isEmpty()) {
-            String empty = this.stationId.isEmpty() ? "未绑定站点" : "暂无列车数据";
+            String empty = this.stationId.isEmpty()
+                ? Component.translatable("create_stationbroadcast.console.table.unbound").getString()
+                : Component.translatable("create_stationbroadcast.console.table.no_data").getString();
             drawCentered(gui, empty, this.tableX + this.tableW / 2, this.bodyTop + 14, TEXT_DIM);
         } else {
             int hovered = hoveredRow(mouseX, mouseY);
@@ -1460,7 +1509,9 @@ public class BroadcastConsoleScreen extends Screen {
             value(row.departureClock(), "—"),
             value(row.platform(), "—"),
             value(row.state(), "—"),
-            row.delaySeconds() > 0 ? "+" + row.delaySeconds() + " 分" : "正点",
+            row.delaySeconds() > 0
+                ? Component.translatable("create_stationbroadcast.console.table.delay_minutes", row.delaySeconds()).getString()
+                : Component.translatable("create_stationbroadcast.console.table.ontime").getString(),
             value(row.changeNote(), "—")
         };
 
@@ -1509,8 +1560,9 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(x, top, x + 1, bottom, WIN_BORDER);
         gui.fill(x + w - 1, top, x + w, bottom, WIN_BORDER);
 
-        gui.drawString(this.font, "广播日志", x + 8, top + 5, TEXT, false);
-        String count = "最近 " + this.broadcastLog.size() + " 条 / 最多保留 200 条";
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.log.title"), x + 8, top + 5, TEXT, false);
+        String count = Component.translatable("create_stationbroadcast.console.log.count_with_max",
+            this.broadcastLog.size()).getString();
         gui.drawString(this.font, count, x + w - 10 - this.font.width(count), top + 5, TEXT_DIM, false);
 
         int listTop = top + 20;
@@ -1522,10 +1574,10 @@ public class BroadcastConsoleScreen extends Screen {
 
         gui.enableScissor(x + 1, listTop, x + w - 9, bottom - 2);
         if (this.broadcastLog.isEmpty()) {
-            gui.drawString(this.font, "暂无播报记录", textX, listTop, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.log.empty"), textX, listTop, TEXT_DIM, false);
         } else {
-            for (String entry : this.broadcastLog) {
-                for (String line : TextWrap.wrap(this.font, entry, textW, 4)) {
+            for (Component entry : this.broadcastLog) {
+                for (String line : TextWrap.wrap(this.font, entry.getString(), textW, 4)) {
                     if (y + lineH > listTop && y < bottom - 2)
                         gui.drawString(this.font, line, textX, y, TEXT_DIM, false);
                     y += lineH;
@@ -1554,35 +1606,35 @@ public class BroadcastConsoleScreen extends Screen {
     private void initAutoPlayWidgets() {
         int headerY = apTop() + 4;
         this.apToggleBtn = this.addRenderableWidget(ToolButton.toolBuilder(
-                Component.literal(this.apEnabled ? "自动播放: 开" : "自动播放: 关"),
+                Component.translatable(this.apEnabled ? "create_stationbroadcast.console.autoplay.on" : "create_stationbroadcast.console.autoplay.off"),
                 b -> toggleAutoPlayEnabled()).bounds(apX() + 118, headerY, 92, 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
         this.apIntervalBox = new EditBox(this.font, apX() + 254, headerY + 1, 40, 16,
-            Component.literal("空闲间隔"));
+            Component.translatable("create_stationbroadcast.console.autoplay.idle_interval"));
         this.apIntervalBox.setMaxLength(3);
         this.apIntervalBox.setValue(String.valueOf(this.apIntervalSeconds));
         this.addRenderableWidget(this.apIntervalBox);
-        this.apSaveBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("保存"),
+        this.apSaveBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.save"),
                 b -> saveAutoPlay()).bounds(apX() + apW() - 68, headerY, 60, 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
 
         int cy = apControlsY();
-        this.apDeleteBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("删除"),
+        this.apDeleteBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.delete"),
                 b -> deleteSelectedAutoPlayEntry()).bounds(apRightX(), cy, 42, 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.apUpBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("上移"),
+        this.apUpBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.autoplay.button.up"),
                 b -> moveSelectedAutoPlayEntry(-1)).bounds(apRightX() + 46, cy, 42, 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.apDownBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("下移"),
+        this.apDownBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.autoplay.button.down"),
                 b -> moveSelectedAutoPlayEntry(1)).bounds(apRightX() + 92, cy, 42, 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.apClearBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("清空"),
+        this.apClearBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.clear"),
                 b -> clearAutoPlayEntries()).bounds(apRightX() + 138, cy, 42, 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.apTestBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("试播"),
+        this.apTestBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.autoplay.button.test"),
                 b -> testSelectedAutoPlayEntry()).bounds(apRightX() + 184, cy, 42, 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
-        this.apAddBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.literal("加入列表 →"),
+        this.apAddBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.autoplay.button.add"),
                 b -> addSelectedPresetToAutoPlay()).bounds(apLeftX(), apAddY(), apLeftW(), 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
     }
@@ -1706,7 +1758,10 @@ public class BroadcastConsoleScreen extends Screen {
         String prompt = promptToken == null ? "" : promptToken.trim();
         this.apEntries.set(this.apSelectedEntry,
             new AutoPlayEntry(entry.token(), prompt, entry.regions(), entry.enabled()));
-        this.status = prompt.isEmpty() ? "已取消提示音" : "提示音已设为：" + prompt;
+        if (prompt.isEmpty())
+            setStatus("create_stationbroadcast.console.status.prompt_cleared", StatusKind.OK);
+        else
+            setStatus("create_stationbroadcast.console.status.prompt_set", StatusKind.OK, prompt);
     }
 
     private AutoPlayEntry selectedAutoPlayEntry() {
@@ -1717,13 +1772,14 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void toggleAutoPlayEnabled() {
         this.apEnabled = !this.apEnabled;
-        this.status = this.apEnabled ? "自动播放已开启，记得保存" : "自动播放已关闭，记得保存";
+        setStatus(this.apEnabled ? "create_stationbroadcast.console.status.autoplay_on"
+            : "create_stationbroadcast.console.status.autoplay_off", StatusKind.OK);
         refreshWidgets();
     }
 
     private void addSelectedPresetToAutoPlay() {
         if (this.apSelectedPreset < 0 || this.apSelectedPreset >= this.presets.size()) {
-            this.status = "请先选择音频";
+            setStatus("create_stationbroadcast.console.status.select_audio_first", StatusKind.OK);
             return;
         }
         String token = this.presets.get(this.apSelectedPreset);
@@ -1736,12 +1792,12 @@ public class BroadcastConsoleScreen extends Screen {
         this.apBeepScroll = 0;
         int visible = Math.max(1, apEntryListH() / AP_ENTRY_ROW_H);
         this.apEntryScroll = Math.max(0, this.apEntries.size() - visible);
-        this.status = "已加入：" + token + "，请确认播放区域后保存";
+        setStatus("create_stationbroadcast.console.status.entry_added", StatusKind.OK, token);
     }
 
     private void deleteSelectedAutoPlayEntry() {
         if (this.apSelectedEntry < 0 || this.apSelectedEntry >= this.apEntries.size()) {
-            this.status = "请先选中一条";
+            setStatus("create_stationbroadcast.console.status.select_one_first", StatusKind.OK);
             return;
         }
         this.apEntries.remove(this.apSelectedEntry);
@@ -1750,7 +1806,7 @@ public class BroadcastConsoleScreen extends Screen {
         else
             this.apSelectedEntry = Math.min(this.apSelectedEntry, this.apEntries.size() - 1);
         this.apEntryScroll = clamp(this.apEntryScroll, 0, apEntryMaxScroll());
-        this.status = "已删除选中条目";
+        setStatus("create_stationbroadcast.console.status.entry_deleted", StatusKind.OK);
     }
 
     private void moveSelectedAutoPlayEntry(int delta) {
@@ -1761,7 +1817,7 @@ public class BroadcastConsoleScreen extends Screen {
         AutoPlayEntry entry = this.apEntries.remove(index);
         this.apEntries.add(target, entry);
         this.apSelectedEntry = target;
-        this.status = "已调整播放顺序";
+        setStatus("create_stationbroadcast.console.status.order_changed", StatusKind.OK);
     }
 
     private void clearAutoPlayEntries() {
@@ -1769,7 +1825,7 @@ public class BroadcastConsoleScreen extends Screen {
         this.apSelectedEntry = -1;
         this.apEntryScroll = 0;
         this.apRegionScroll = 0;
-        this.status = "列表已清空，保存后生效";
+        setStatus("create_stationbroadcast.console.status.list_cleared", StatusKind.OK);
     }
 
     private void toggleAutoPlayEntryEnabled(int index) {
@@ -1778,7 +1834,9 @@ public class BroadcastConsoleScreen extends Screen {
         AutoPlayEntry entry = this.apEntries.get(index);
         this.apEntries.set(index, new AutoPlayEntry(entry.token(), entry.promptToken(),
             entry.regions(), !entry.enabled()));
-        this.status = this.apEntries.get(index).enabled() ? "已启用该条" : "已停用该条";
+        setStatus(this.apEntries.get(index).enabled()
+            ? "create_stationbroadcast.console.status.entry_enabled"
+            : "create_stationbroadcast.console.status.entry_disabled", StatusKind.OK);
     }
 
     private void toggleAutoPlayRegion(String region) {
@@ -1790,27 +1848,27 @@ public class BroadcastConsoleScreen extends Screen {
             regions.add(region);
         this.apEntries.set(this.apSelectedEntry,
             new AutoPlayEntry(entry.token(), entry.promptToken(), regions, entry.enabled()));
-        this.status = "已更新：" + entry.token() + " 的播放区域";
+        setStatus("create_stationbroadcast.console.status.region_updated", StatusKind.OK, entry.token());
     }
 
     private void testSelectedAutoPlayEntry() {
         AutoPlayEntry entry = selectedAutoPlayEntry();
         if (entry == null) {
-            this.status = "请先选中一条";
+            setStatus("create_stationbroadcast.console.status.select_one_first", StatusKind.OK);
             return;
         }
         if (entry.regions().isEmpty()) {
-            this.status = "请选择播放区域";
+            setStatus("create_stationbroadcast.console.status.select_region", StatusKind.OK);
             return;
         }
         PacketDistributor.sendToServer(new BroadcastConsoleAutoPlayTestPacket(
             this.consolePos, entry.token(), entry.promptToken(), entry.regions()));
-        this.status = "已请求试播：" + entry.token();
+        setStatus("create_stationbroadcast.console.status.test_requested", StatusKind.OK, entry.token());
     }
 
     private void saveAutoPlay() {
         if (this.stationId.isEmpty()) {
-            this.status = "请先绑定站点";
+            setStatus("create_stationbroadcast.console.status.bind_first", StatusKind.OK);
             return;
         }
         int interval = this.apIntervalSeconds;
@@ -1832,7 +1890,7 @@ public class BroadcastConsoleScreen extends Screen {
                 entry.regions(), entry.enabled()));
         PacketDistributor.sendToServer(new BroadcastConsoleAutoPlayPacket(
             this.consolePos, this.apEnabled, interval, entries));
-        this.status = "自动播放设置已保存";
+        setStatus("create_stationbroadcast.console.status.autoplay_saved", StatusKind.OK);
     }
 
     private void drawAutoPlayPage(GuiGraphics gui, int mouseX, int mouseY) {
@@ -1846,21 +1904,21 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(x + w - 1, top, x + w, bottom, WIN_BORDER);
         gui.fill(x, bottom - 1, x + w, bottom, WIN_BORDER);
 
-        gui.drawString(this.font, "自动播放列表", x + 8, top + 5, TEXT, false);
-        gui.drawString(this.font, "空闲间隔", x + 216, top + 9, TEXT, false);
-        gui.drawString(this.font, "秒", x + 300, top + 9, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.list"), x + 8, top + 5, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.idle_interval"), x + 216, top + 9, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.seconds"), x + 300, top + 9, TEXT, false);
         gui.fill(x + 8, top + 42, x + w - 8, top + 43, GRID);
 
         int lx = apLeftX();
         int ly = apPresetListY();
         int lw = apLeftW();
         int lh = apPresetListH();
-        gui.drawString(this.font, "音频库", lx, apContentTop(), TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.library"), lx, apContentTop(), TEXT, false);
         drawListFrame(gui, lx, ly, lw, lh);
         this.apPresetScroll = clamp(this.apPresetScroll, 0, apPresetMaxScroll());
         gui.enableScissor(lx + 1, ly + 1, lx + lw - 1, ly + lh - 1);
         if (this.presets.isEmpty()) {
-            gui.drawString(this.font, "音频库暂未同步", lx + 4, ly + 4, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.library_not_synced"), lx + 4, ly + 4, TEXT_DIM, false);
         } else {
             for (int i = 0; i < this.presets.size(); i++) {
                 int rowY = ly + i * AP_ROW_H - this.apPresetScroll * AP_ROW_H;
@@ -1883,14 +1941,15 @@ public class BroadcastConsoleScreen extends Screen {
 
         int rx = apRightX();
         int rw = apRightW();
-        gui.drawString(this.font, "播放列表（" + this.apEntries.size() + " 条）", rx, apContentTop(), TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.playlist_count",
+            this.apEntries.size()), rx, apContentTop(), TEXT, false);
         int ey = apEntryListY();
         int eh = apEntryListH();
         drawListFrame(gui, rx, ey, rw, eh);
         this.apEntryScroll = clamp(this.apEntryScroll, 0, apEntryMaxScroll());
         gui.enableScissor(rx + 1, ey + 1, rx + rw - 1, ey + eh - 1);
         if (this.apEntries.isEmpty()) {
-            gui.drawString(this.font, "暂无条目", rx + 6, ey + 6, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.no_entries"), rx + 6, ey + 6, TEXT_DIM, false);
         } else {
             for (int i = 0; i < this.apEntries.size(); i++) {
                 int rowY = ey + i * AP_ENTRY_ROW_H - this.apEntryScroll * AP_ENTRY_ROW_H;
@@ -1907,7 +1966,10 @@ public class BroadcastConsoleScreen extends Screen {
                 drawCheckBox(gui, rx + 4, rowY + 3, entry.enabled());
                 gui.drawString(this.font, (i + 1) + ".", rx + 17, rowY + 4, TEXT_DIM, false);
                 String summary = (entry.promptToken().isEmpty() ? "" : "♪ ")
-                    + (entry.regions().isEmpty() ? "未选区域" : entry.regions().size() + " 个区域");
+                    + (entry.regions().isEmpty()
+                        ? Component.translatable("create_stationbroadcast.console.autoplay.no_region").getString()
+                        : Component.translatable("create_stationbroadcast.console.autoplay.region_count",
+                            entry.regions().size()).getString());
                 int summaryWidth = this.font.width(summary);
                 int summaryColor = entry.regions().isEmpty() ? TEXT_RED : TEXT_DIM;
                 gui.drawString(this.font, summary, rx + rw - 8 - summaryWidth, rowY + 4, summaryColor, false);
@@ -1925,8 +1987,9 @@ public class BroadcastConsoleScreen extends Screen {
         drawListFrame(gui, rx, ry, regionW, rh);
         AutoPlayEntry selected = selectedAutoPlayEntry();
         String regionTitle = selected == null
-            ? "播放区域"
-            : "播放区域（已选 " + selected.regions().size() + "）";
+            ? Component.translatable("create_stationbroadcast.console.autoplay.region_title").getString()
+            : Component.translatable("create_stationbroadcast.console.autoplay.region_selected",
+                selected.regions().size()).getString();
         gui.drawString(this.font, fit(regionTitle, regionW - 8), rx + 4, ry + 4, TEXT, false);
         if (selected != null) {
             this.apRegionScroll = clamp(this.apRegionScroll, 0, apRegionMaxScroll());
@@ -1953,10 +2016,10 @@ public class BroadcastConsoleScreen extends Screen {
         int bx = apBeepX();
         int bw = apBeepPanelW();
         drawListFrame(gui, bx, ry, bw, rh);
-        gui.drawString(this.font, "提示音", bx + 4, ry + 4, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.beep"), bx + 4, ry + 4, TEXT, false);
         int beepListTop = ry + 16;
         if (this.beepTokens.isEmpty()) {
-            gui.drawString(this.font, "音频库暂无提示音", bx + 4, beepListTop + 2, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.autoplay.beep_not_synced"), bx + 4, beepListTop + 2, TEXT_DIM, false);
         } else {
             this.apBeepScroll = clamp(this.apBeepScroll, 0, apBeepMaxScroll());
             gui.enableScissor(bx + 1, beepListTop, bx + bw - 1, ry + rh - 1);
@@ -1967,7 +2030,7 @@ public class BroadcastConsoleScreen extends Screen {
                 boolean selectedRow = selected != null && (i == 0
                     ? selected.promptToken().isEmpty()
                     : selected.promptToken().equals(this.beepTokens.get(i - 1)));
-                String label = i == 0 ? "不设置" : this.beepTokens.get(i - 1);
+                String label = i == 0 ? Component.translatable("create_stationbroadcast.console.none").getString() : this.beepTokens.get(i - 1);
                 if (selectedRow)
                     gui.fill(bx + 1, rowY, bx + bw - 1, rowY + AP_ROW_H, ROW_SELECT);
                 gui.drawString(this.font, fit((selectedRow ? "▶ " : "   ") + label, bw - 12),
@@ -2008,7 +2071,7 @@ public class BroadcastConsoleScreen extends Screen {
         int listTop = apRegionY() + 16;
         if (inside(mouseX, mouseY, apBeepX(), listTop, apBeepPanelW(), apRegionPanelH() - 17)) {
             if (selected == null) {
-                this.status = "请先选中一条音频";
+                setStatus("create_stationbroadcast.console.status.select_one_audio", StatusKind.OK);
                 return true;
             }
             int row = (int) ((mouseY - listTop - 2) / AP_ROW_H) + this.apBeepScroll;
@@ -2064,11 +2127,12 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void drawTtsDialog(GuiGraphics gui) {
         gui.fill(0, 0, this.width, this.height, 0x55000000);
-        drawDialogFrame(gui, this.ttsDlgX, this.ttsDlgY, TTS_W, TTS_H, "文本播报");
-        gui.drawString(this.font, "日文", this.ttsDlgX + 16, this.ttsDlgY + 45, TEXT, false);
-        gui.drawString(this.font, "中文", this.ttsDlgX + 16, this.ttsDlgY + 75, TEXT, false);
-        gui.drawString(this.font, "播放区域（已选 " + this.ttsRegions.size() + "）",
-            this.ttsDlgX + 16, this.ttsDlgY + 98, TEXT, false);
+        drawDialogFrame(gui, this.ttsDlgX, this.ttsDlgY, TTS_W, TTS_H,
+            "create_stationbroadcast.console.tts.title");
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.tts.japanese"), this.ttsDlgX + 16, this.ttsDlgY + 45, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.tts.chinese"), this.ttsDlgX + 16, this.ttsDlgY + 75, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.tts.region_selected",
+                this.ttsRegions.size()), this.ttsDlgX + 16, this.ttsDlgY + 98, TEXT, false);
 
         int listX = ttsListX();
         int listY = ttsListY();
@@ -2127,8 +2191,9 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(this.logX + this.logW - 1, this.logY, this.logX + this.logW,
             this.logY + this.logH, WIN_BORDER);
 
-        gui.drawString(this.font, "广播日志", this.logX + 6, this.logY + 4, TEXT, false);
-        String count = "最近 " + this.broadcastLog.size() + " 条";
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.log.title"), this.logX + 6, this.logY + 4, TEXT, false);
+        String count = Component.translatable("create_stationbroadcast.console.log.count_recent",
+            this.broadcastLog.size()).getString();
         gui.drawString(this.font, count, this.logX + this.logW - 6 - this.font.width(count),
             this.logY + 4, TEXT_DIM, false);
 
@@ -2140,11 +2205,11 @@ public class BroadcastConsoleScreen extends Screen {
         gui.enableScissor(this.logX + 2, top, this.logX + this.logW - 2, bottom);
         int y = top;
         if (this.broadcastLog.isEmpty()) {
-            gui.drawString(this.font, "暂无播报记录", textX, y, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.log.empty"), textX, y, TEXT_DIM, false);
         } else {
             outer:
-            for (String entry : this.broadcastLog) {
-                for (String line : TextWrap.wrap(this.font, entry, textW, 4)) {
+            for (Component entry : this.broadcastLog) {
+                for (String line : TextWrap.wrap(this.font, entry.getString(), textW, 4)) {
                     if (y + lineH > bottom)
                         break outer;
                     gui.drawString(this.font, line, textX, y, TEXT_DIM, false);
@@ -2161,18 +2226,24 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(this.winX + 2, top, this.winX + this.winW - 2, this.winY + this.winH - 2, 0xFFEDEDED);
         gui.fill(this.winX + 2, top, this.winX + this.winW - 2, top + 1, WIN_EDGE_DARK);
 
-        String state = playing() ? "正在播放" : "空闲";
-        String text = "当前状态: " + state
-            + "   |   站点: " + (this.stationId.isEmpty() ? "未绑定" : this.stationId)
-            + "   |   覆盖站点: " + this.coveredStations.size()
-            + "   |   音箱: " + this.speakerCount
-            + (this.nowPlaying.isEmpty() ? "" : "   |   播放: " + this.nowPlaying);
-        int statusWidth = this.status.isEmpty() ? 0 : this.font.width(this.status) + 12;
+        String state = Component.translatable(playing()
+            ? "create_stationbroadcast.console.state.playing"
+            : "create_stationbroadcast.console.state.idle").getString();
+        String text = Component.translatable("create_stationbroadcast.console.bar.current",
+            state,
+            this.stationId.isEmpty()
+                ? Component.translatable("create_stationbroadcast.console.bar.unbound")
+                : this.stationId,
+            this.coveredStations.size(),
+            this.speakerCount).getString()
+            + (this.nowPlaying.isEmpty() ? ""
+                : Component.translatable("create_stationbroadcast.console.bar.now_playing",
+                    this.nowPlaying).getString());
+        int statusWidth = this.status.getString().isEmpty() ? 0 : this.font.width(this.status.getString()) + 12;
         gui.drawString(this.font, fit(text, this.winW - statusWidth - 20), this.winX + 8, top + 7, TEXT, false);
-        if (!this.status.isEmpty()) {
-            int color = this.status.contains("不能") || this.status.contains("暂无")
-                || this.status.contains("未匹配") ? TEXT_RED : TEXT_GREEN;
-            gui.drawString(this.font, this.status, this.winX + this.winW - 8 - this.font.width(this.status),
+        if (!this.status.getString().isEmpty()) {
+            int color = this.statusKind == StatusKind.ERROR.code ? TEXT_RED : TEXT_GREEN;
+            gui.drawString(this.font, this.status, this.winX + this.winW - 8 - this.font.width(this.status.getString()),
                 top + 7, color, false);
         }
     }
@@ -2183,21 +2254,26 @@ public class BroadcastConsoleScreen extends Screen {
 
     private void drawBindDialog(GuiGraphics gui) {
         gui.fill(0, 0, this.width, this.height, 0x55000000);
-        drawDialogFrame(gui, this.bindDlgX, this.bindDlgY, BIND_W, BIND_H, "站点绑定");
-        gui.drawString(this.font, "站点编号", this.bindDlgX + 16, this.bindDlgY + 36, TEXT, false);
-        gui.drawString(this.font, "中文名称", this.bindDlgX + 16, this.bindDlgY + 64, TEXT, false);
+        drawDialogFrame(gui, this.bindDlgX, this.bindDlgY, BIND_W, BIND_H,
+            "create_stationbroadcast.console.dialog.bind_title");
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bind.station_id"),
+            this.bindDlgX + 16, this.bindDlgY + 36, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bind.chinese_name"),
+            this.bindDlgX + 16, this.bindDlgY + 64, TEXT, false);
     }
 
     private void drawBroadcastDialog(GuiGraphics gui, int mouseX, int mouseY) {
         gui.fill(0, 0, this.width, this.height, 0x55000000);
-        drawDialogFrame(gui, this.bcDlgX, this.bcDlgY, this.bcDlgW, this.bcDlgH, "手动广播");
+        drawDialogFrame(gui, this.bcDlgX, this.bcDlgY, this.bcDlgW, this.bcDlgH,
+            "create_stationbroadcast.console.dialog.manual_title");
 
         int listX = this.bcDlgX + 12;
         int listY = this.bcDlgY + 52;
         int listW = this.bcDlgW / 2 - 16;
         int listH = this.bcListH();
 
-        gui.drawString(this.font, "音频预设", listX, this.bcDlgY + 34, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.broadcast.presets"),
+            listX, this.bcDlgY + 34, TEXT, false);
         gui.fill(listX, listY - 1, listX + listW, listY, GRID);
         gui.fill(listX, listY, listX + listW, listY + listH, 0xFFFFFFFF);
         gui.fill(listX, listY + listH - 1, listX + listW, listY + listH, GRID);
@@ -2221,7 +2297,8 @@ public class BroadcastConsoleScreen extends Screen {
 
         int stationX = this.bcDlgX + this.bcDlgW / 2 + 8;
         int stationW = this.bcDlgW / 2 - 20;
-        gui.drawString(this.font, "播放区域（已选 " + this.chosenStations.size() + "）",
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.broadcast.play_regions",
+                this.chosenStations.size()).getString(),
             stationX, this.bcDlgY + 34, TEXT, false);
         gui.fill(stationX, listY - 1, stationX + stationW, listY, GRID);
         gui.fill(stationX, listY, stationX + stationW, listY + listH, 0xFFFFFFFF);
@@ -2254,7 +2331,8 @@ public class BroadcastConsoleScreen extends Screen {
         int beepY = this.bcBeepY();
         int beepW = this.bcBeepW();
         int beepH = this.bcBeepH();
-        gui.drawString(this.font, "提示音", beepX, beepY - 13, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.broadcast.beep"),
+            beepX, beepY - 13, TEXT, false);
         gui.fill(beepX, beepY, beepX + beepW, beepY + beepH, 0xFFFFFFFF);
         gui.fill(beepX, beepY, beepX + beepW, beepY + 1, WIN_BORDER);
         gui.fill(beepX, beepY + beepH - 1, beepX + beepW, beepY + beepH, WIN_BORDER);
@@ -2273,7 +2351,9 @@ public class BroadcastConsoleScreen extends Screen {
                 gui.fill(beepX + 1, rowY, beepX + beepW - 1, rowY + PRESET_ROW_H, ROW_SELECT);
             else if (hovered)
                 gui.fill(beepX + 1, rowY, beepX + beepW - 1, rowY + PRESET_ROW_H, ROW_HOVER);
-            String label = i == 0 ? "不设置" : this.beepTokens.get(i - 1);
+            String label = i == 0
+                ? Component.translatable("create_stationbroadcast.console.broadcast.beep_none").getString()
+                : this.beepTokens.get(i - 1);
             gui.drawString(this.font, fit((selected ? "▶ " : "   ") + label, beepW - 8),
                 beepX + 4, rowY + 3, selected ? TEXT_BLUE : TEXT, false);
         }
@@ -2282,7 +2362,8 @@ public class BroadcastConsoleScreen extends Screen {
         int prioX = bcPriorityX();
         int prioY = bcPriorityY();
         int prioBtnW = Math.max(1, bcPriorityBtnW());
-        gui.drawString(this.font, "广播优先级", prioX, prioY - 13, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.broadcast.priority"),
+            prioX, prioY - 13, TEXT, false);
         for (int i = 0; i < PRIORITY_LABELS.length; i++) {
             int x = prioX + i * (prioBtnW + PRIORITY_GAP);
             boolean selected = i == this.manualPriority;
@@ -2294,12 +2375,16 @@ public class BroadcastConsoleScreen extends Screen {
             gui.fill(x, prioY + PRIORITY_H - 1, x + prioBtnW, prioY + PRIORITY_H, BTN_BORDER);
             gui.fill(x, prioY, x + 1, prioY + PRIORITY_H, BTN_BORDER);
             gui.fill(x + prioBtnW - 1, prioY, x + prioBtnW, prioY + PRIORITY_H, BTN_BORDER);
-            gui.drawString(this.font, PRIORITY_LABELS[i],
-                x + (prioBtnW - this.font.width(PRIORITY_LABELS[i])) / 2, prioY + 4,
+            String prioLabel = Component.translatable(PRIORITY_LABELS[i]).getString();
+            gui.drawString(this.font, prioLabel,
+                x + (prioBtnW - this.font.width(prioLabel)) / 2, prioY + 4,
                 selected ? TEXT_BLUE : TEXT, false);
         }
-        gui.drawString(this.font, this.presets.isEmpty() ? "音频库为空" : "已选音频: " + this.presets.get(
-                Math.max(0, Math.min(this.selectedPreset, this.presets.size() - 1))),
+        String chosenAudio = this.presets.isEmpty()
+            ? Component.translatable("create_stationbroadcast.console.broadcast.library_empty").getString()
+            : Component.translatable("create_stationbroadcast.console.broadcast.chosen_audio",
+                this.presets.get(Math.max(0, Math.min(this.selectedPreset, this.presets.size() - 1)))).getString();
+        gui.drawString(this.font, chosenAudio,
             this.bcDlgX + 12, this.bcDlgY + this.bcDlgH - 44, TEXT_DIM, false);
     }
 
@@ -2310,18 +2395,20 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(x, y, x + 1, y + h, WIN_BORDER);
         gui.fill(x + w - 1, y, x + w, y + h, WIN_BORDER);
         gui.fill(x + 1, y + 1, x + w - 1, y + 18, ACCENT_BLUE);
-        gui.drawString(this.font, title, x + 8, y + 6, 0xFFFFFFFF, false);
+        gui.drawString(this.font, Component.translatable(title), x + 8, y + 6, 0xFFFFFFFF, false);
     }
 
     private void drawDelayDialog(GuiGraphics gui) {
         gui.fill(0, 0, this.width, this.height, 0x55000000);
-        drawDialogFrame(gui, this.delayDlgX, this.delayDlgY, DELAY_W, DELAY_H, "晚点广播");
+        drawDialogFrame(gui, this.delayDlgX, this.delayDlgY, DELAY_W, DELAY_H,
+            "create_stationbroadcast.console.dialog.delay_title");
 
         int trainX = delayTrainListX();
         int trainY = delayTrainListY();
         int trainW = delayTrainListW();
         int trainH = delayTrainListH();
-        gui.drawString(this.font, "车次", trainX, this.delayDlgY + 20, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.col.train"),
+            trainX, this.delayDlgY + 20, TEXT, false);
         gui.fill(trainX, trainY, trainX + trainW, trainY + trainH, 0xFFFFFFFF);
         gui.fill(trainX, trainY, trainX + trainW, trainY + 1, WIN_BORDER);
         gui.fill(trainX, trainY + trainH - 1, trainX + trainW, trainY + trainH, WIN_BORDER);
@@ -2337,7 +2424,9 @@ public class BroadcastConsoleScreen extends Screen {
             boolean selected = i == this.delayTrainSel;
             if (selected)
                 gui.fill(trainX + 1, rowY, trainX + trainW - 1, rowY + DELAY_ROW_H - 1, ROW_SELECT);
-            String text = i == 0 ? "不指定" : this.rows.get(i - 1).name();
+            String text = i == 0
+                ? Component.translatable("create_stationbroadcast.console.delay.unspecified").getString()
+                : this.rows.get(i - 1).name();
             gui.drawString(this.font, fit(text, trainW - 12), trainX + 6, rowY + 3,
                 selected ? TEXT_BLUE : TEXT, false);
         }
@@ -2347,7 +2436,8 @@ public class BroadcastConsoleScreen extends Screen {
         int listY = delayListY();
         int listW = delayListW();
         int listH = delayListH();
-        gui.drawString(this.font, "线路", listX, this.delayDlgY + 20, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.col.line"),
+            listX, this.delayDlgY + 20, TEXT, false);
         gui.fill(listX, listY, listX + listW, listY + listH, 0xFFFFFFFF);
         gui.fill(listX, listY, listX + listW, listY + 1, WIN_BORDER);
         gui.fill(listX, listY + listH - 1, listX + listW, listY + listH, WIN_BORDER);
@@ -2362,16 +2452,20 @@ public class BroadcastConsoleScreen extends Screen {
             boolean selected = i == this.delayLineSel;
             if (selected)
                 gui.fill(listX + 1, rowY, listX + listW - 1, rowY + DELAY_ROW_H - 1, ROW_SELECT);
-            String text = i == 0 ? "不指定" : this.lines.get(i - 1);
+            String text = i == 0
+                ? Component.translatable("create_stationbroadcast.console.delay.unspecified").getString()
+                : this.lines.get(i - 1);
             gui.drawString(this.font, fit(text, listW - 12), listX + 6, rowY + 3,
                 selected ? TEXT_BLUE : TEXT, false);
         }
         gui.disableScissor();
 
         int rightX = this.delayDlgX + 368;
-        gui.drawString(this.font, "涉及站台", rightX, this.delayDlgY + 20, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.delay.platforms"),
+            rightX, this.delayDlgY + 20, TEXT, false);
         if (this.platforms.isEmpty())
-            gui.drawString(this.font, "未配置站台", rightX, this.delayDlgY + 42, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.delay.no_platforms"),
+                rightX, this.delayDlgY + 42, TEXT_DIM, false);
         for (int i = 0; i < this.platforms.size() && i < 8; i++) {
             int px = delayPlatformX(i);
             int py = delayPlatformY(i);
@@ -2387,9 +2481,11 @@ public class BroadcastConsoleScreen extends Screen {
                 selected ? 0xFFFFFFFF : TEXT);
         }
 
-        gui.drawString(this.font, "晚点原因", rightX, this.delayDlgY + 84, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.delay.reason"),
+            rightX, this.delayDlgY + 84, TEXT, false);
         if (this.delayReasons.isEmpty())
-            gui.drawString(this.font, "音频库未同步", rightX, this.delayDlgY + 100, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.delay.library_unsynced"),
+                rightX, this.delayDlgY + 100, TEXT_DIM, false);
         for (int i = 0; i < this.delayReasons.size(); i++) {
             String key = this.delayReasons.get(i);
             int rx = delayReasonX(i);
@@ -2404,73 +2500,93 @@ public class BroadcastConsoleScreen extends Screen {
             gui.drawString(this.font, fit(delayReasonLabel(key), 72), rx + 6, ry + 4,
                 selected ? TEXT_BLUE : TEXT, false);
         }
-        gui.drawString(this.font, "晚点时间(分钟)", rightX, this.delayDlgY + 190, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.delay.minutes"),
+            rightX, this.delayDlgY + 190, TEXT, false);
     }
 
     private static String delayReasonLabel(String key) {
         return switch (key) {
-            case "default_delay" -> "其他原因";
-            case "delaytrain" -> "列车晚点";
-            case "prev" -> "前车晚点";
-            case "prio" -> "优先待避";
-            case "signal" -> "红灯信号";
-            case "track" -> "线路故障";
-            case "staff" -> "人员不足";
-            case "ops" -> "运营调整";
-            case "special" -> "特殊列车";
-            case "oos" -> "列车停运";
-            case "stalled" -> "技术故障";
-            case "extended_stop" -> "延长停靠";
-            case "derailed" -> "列车脱轨";
+            case "default_delay" -> Component.translatable("create_stationbroadcast.console.delayreason.default").getString();
+            case "delaytrain" -> Component.translatable("create_stationbroadcast.console.delayreason.train").getString();
+            case "prev" -> Component.translatable("create_stationbroadcast.console.delayreason.prev").getString();
+            case "prio" -> Component.translatable("create_stationbroadcast.console.delayreason.priority").getString();
+            case "signal" -> Component.translatable("create_stationbroadcast.console.delayreason.signal").getString();
+            case "track" -> Component.translatable("create_stationbroadcast.console.delayreason.track").getString();
+            case "staff" -> Component.translatable("create_stationbroadcast.console.delayreason.staff").getString();
+            case "ops" -> Component.translatable("create_stationbroadcast.console.delayreason.ops").getString();
+            case "special" -> Component.translatable("create_stationbroadcast.console.delayreason.special").getString();
+            case "oos" -> Component.translatable("create_stationbroadcast.console.delayreason.oos").getString();
+            case "stalled" -> Component.translatable("create_stationbroadcast.console.delayreason.stalled").getString();
+            case "extended_stop" -> Component.translatable("create_stationbroadcast.console.delayreason.extended_stop").getString();
+            case "derailed" -> Component.translatable("create_stationbroadcast.console.delayreason.derailed").getString();
             default -> key;
         };
     }
 
     private void drawDetail(GuiGraphics gui) {
         gui.fill(0, 0, this.width, this.height, 0x66000000);
-        drawDialogFrame(gui, this.detailDlgX, this.detailDlgY, DETAIL_W, DETAIL_H, "车次详情");
+        drawDialogFrame(gui, this.detailDlgX, this.detailDlgY, DETAIL_W, DETAIL_H,
+            "create_stationbroadcast.console.detail.title");
         int x = this.detailDlgX + 16;
         int y = this.detailDlgY + 28;
         if (this.detailRow < 0 || this.detailRow >= this.rows.size()) {
-            gui.drawString(this.font, "车次数据已刷新", x, y, TEXT_DIM, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.detail.refreshed"),
+                x, y, TEXT_DIM, false);
             return;
         }
         BroadcastHostTrainStatusPacket.TrainRow row = this.rows.get(this.detailRow);
         int col2 = x + 212;
         int lineH = 17;
 
-        gui.drawString(this.font, "车次: " + value(row.name(), "—"), x, y, TEXT, false);
-        gui.drawString(this.font, "状态: " + value(row.state(), "—"), col2, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.train", value(row.name(), "—")), x, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.state", value(row.state(), "—")), col2, y, TEXT, false);
         y += lineH;
-        gui.drawString(this.font, "线路: " + value(row.line(), "—"), x, y, TEXT, false);
-        gui.drawString(this.font, "列车类型: " + value(row.category(), "—"), col2, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.line", value(row.line(), "—")), x, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.category", value(row.category(), "—")), col2, y, TEXT, false);
         y += lineH;
-        gui.drawString(this.font, "发站: " + value(row.fromStation(), "—"), x, y, TEXT, false);
-        gui.drawString(this.font, "到站: " + value(row.toStation(), "—"), col2, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.from", value(row.fromStation(), "—")), x, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.to", value(row.toStation(), "—")), col2, y, TEXT, false);
         y += lineH;
-        gui.drawString(this.font, "终到站: " + value(row.terminal(), "—"), x, y, TEXT, false);
-        gui.drawString(this.font, "站台: " + value(row.platform(), "—"), col2, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.terminal", value(row.terminal(), "—")), x, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.platform", value(row.platform(), "—")), col2, y, TEXT, false);
         y += lineH;
-        gui.drawString(this.font, "到点: " + value(row.arrivalClock(), "—"), x, y, TEXT, false);
-        gui.drawString(this.font, "开点: " + value(row.departureClock(), "—"), col2, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.arrival", value(row.arrivalClock(), "—")), x, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.departure", value(row.departureClock(), "—")), col2, y, TEXT, false);
         y += lineH;
         String delay = row.delaySeconds() > 0
-            ? "晚点 " + row.delaySeconds() + " 分" : "正点";
+            ? Component.translatable("create_stationbroadcast.console.detail.delay_minutes", row.delaySeconds()).getString()
+            : Component.translatable("create_stationbroadcast.console.detail.on_time").getString();
         String reason = delayReasonText(row.delayReason());
         if (!reason.isEmpty() && row.delaySeconds() > 0)
-            delay += "（" + reason + "）";
-        gui.drawString(this.font, "运行: " + delay, x, y, row.delaySeconds() > 0 ? TEXT_RED : TEXT_GREEN, false);
-        gui.drawString(this.font, "变更: " + value(row.changeNote(), "无"), col2, y,
+            delay += Component.translatable("create_stationbroadcast.console.detail.delay_reason_suffix", reason).getString();
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.running", delay), x, y,
+            row.delaySeconds() > 0 ? TEXT_RED : TEXT_GREEN, false);
+        String change = row.changeNote().isEmpty()
+            ? Component.translatable("create_stationbroadcast.console.detail.change_none").getString()
+            : row.changeNote();
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.change", change), col2, y,
             row.changeNote().isEmpty() ? TEXT_DIM : TEXT_RED, false);
         y += lineH;
-        String eta = row.etaSeconds() >= 0 ? "约 " + (row.etaSeconds() / 60) + " 分 " + (row.etaSeconds() % 60) + " 秒"
+        String eta = row.etaSeconds() >= 0
+            ? Component.translatable("create_stationbroadcast.console.detail.eta_estimate",
+                row.etaSeconds() / 60, row.etaSeconds() % 60).getString()
             : "—";
-        gui.drawString(this.font, "预计到站: " + eta, x, y, TEXT_DIM, false);
-        gui.drawString(this.font, "距下一站: " + (row.distance() > 0 ? row.distance() + " 格" : "—"),
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.eta", eta), x, y, TEXT_DIM, false);
+        String distance = row.distance() > 0
+            ? Component.translatable("create_stationbroadcast.console.detail.blocks", row.distance()).getString()
+            : "—";
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.next_station", distance),
             col2, y, TEXT_DIM, false);
         y += lineH + 6;
-        gui.drawString(this.font, "广播: " + (this.nowPlaying.isEmpty() ? "空闲" : this.nowPlaying),
+        String broadcast = this.nowPlaying.isEmpty()
+            ? Component.translatable("create_stationbroadcast.console.detail.idle").getString()
+            : this.nowPlaying;
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.broadcast", broadcast),
             x, y, TEXT_DIM, false);
+    }
+
+    private static String detailLine(String key, Object value) {
+        return Component.translatable(key, value).getString();
     }
 
     private void drawContextMenu(GuiGraphics gui, int mouseX, int mouseY) {
@@ -2484,7 +2600,8 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(x + CONTEXT_W - 1, y, x + CONTEXT_W, y + CONTEXT_H, WIN_BORDER);
 
         gui.fill(x + 1, y + 1, x + CONTEXT_W - 1, y + 16, 0xFFF0F3F7);
-        gui.drawString(this.font, "广播操作", x + 8, y + 5, TEXT_DIM, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.context.title"),
+            x + 8, y + 5, TEXT_DIM, false);
 
         boolean hover1 = inside(mouseX, mouseY, x + 1, y + 16, CONTEXT_W - 2, 16);
         boolean hover2 = inside(mouseX, mouseY, x + 1, y + 32, CONTEXT_W - 2, 16);
@@ -2499,11 +2616,11 @@ public class BroadcastConsoleScreen extends Screen {
         if (hover4)
             gui.fill(x + 1, y + 68, x + CONTEXT_W - 1, y + 84, ROW_HOVER);
 
-        gui.drawString(this.font, "进站预告", x + 20, y + 20, TEXT, false);
-        gui.drawString(this.font, "关门提示", x + 20, y + 36, TEXT, false);
-        gui.drawString(this.font, "晚点广播", x + 20, y + 52, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.context.arrival"), x + 20, y + 20, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.context.close_door"), x + 20, y + 36, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.context.delay"), x + 20, y + 52, TEXT, false);
         gui.fill(x + 6, y + 66, x + CONTEXT_W - 6, y + 67, GRID);
-        gui.drawString(this.font, "查看详情", x + 8, y + 72, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.context.detail"), x + 8, y + 72, TEXT, false);
     }
 
     private static String delayReasonText(String key) {

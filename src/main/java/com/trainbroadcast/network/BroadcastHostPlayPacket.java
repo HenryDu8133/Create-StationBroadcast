@@ -22,6 +22,7 @@ import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -116,7 +117,7 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         String audioToken = packet.audioToken() == null ? "" : packet.audioToken().trim();
         String promptToken = packet.promptToken() == null ? "" : packet.promptToken().trim();
         if (stations.isEmpty() || audioToken.isEmpty()) {
-            UiToastPacket.show(operator, "请先选择站点、预设音频和目标音箱", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.play_select_required"), true);
             return;
         }
 
@@ -153,12 +154,13 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             speakers.add(speaker);
         }
         if (speakers.isEmpty() && (blocked > 0 || muted > 0)) {
-            UiToastPacket.show(operator, muted == resolvedSpeakers.size() && muted > 0
-                ? "目标区域的音箱均已停用，本次已跳过"
-                : "目标区域正在播放相同或更高优先级的广播，本次已跳过", true);
+            UiToastPacket.show(operator, Component.translatable(
+                muted == resolvedSpeakers.size() && muted > 0
+                    ? "create_stationbroadcast.toast.play_all_muted"
+                    : "create_stationbroadcast.toast.play_priority_blocked"), true);
             return;
         }
-        LOGGER.debug("TrainBroadcast 手动广播 档位={} 实际优先级={} 目标音箱={} 跳过(高优先级)={} 跳过(已停用)={}",
+        LOGGER.debug("TrainBroadcast manual broadcast tier={} effectivePriority={} targetSpeakers={} skipped(highPriority)={} skipped(muted)={}",
             packet.priority(), effectivePriority, speakers.size(), blocked, muted);
 
         List<String> tokens = new ArrayList<>(2);
@@ -171,16 +173,18 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
             audioSources.put(token, new PlayAnnouncementPacket.AudioSource(clip.url(), clip.hash())));
         if (audioSources.isEmpty()) {
             LOGGER.debug("TrainBroadcast host preview token not found in remote index: stations={} token={}", stations, audioToken);
-            UiToastPacket.show(operator, "远端音频索引里没有找到该预设，请先同步音频库", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.play_preset_not_in_index"), true);
             return;
         }
 
         long session = NEXT_SESSION.incrementAndGet();
         long startTime = System.currentTimeMillis();
-        String title = "手动播报" + priorityLabel(packet.priority());
+        String title = Component.translatable("create_stationbroadcast.toast.title_manual").getString()
+            + priorityLabel(packet.priority());
         for (String station : stations)
-            com.trainbroadcast.BroadcastLog.add(station, "手动播放" + priorityLabel(packet.priority())
-                + " " + audioToken);
+            com.trainbroadcast.BroadcastLog.add(station, Component.translatable(
+                "create_stationbroadcast.toast.log_manual_play",
+                priorityLabel(packet.priority()), audioToken));
 
         float masterVolume = 1.0F;
         if (operator.level().getBlockEntity(packet.hostPos())
@@ -226,17 +230,24 @@ public record BroadcastHostPlayPacket(BlockPos hostPos, List<String> stations, S
         LOGGER.debug("TrainBroadcast host preview session={} stations={} token={} priority={} speakers={} listeners={}",
             session, stations, audioToken, packet.priority(), speakers.size(), listeners.size());
         boolean failed = speakers.isEmpty();
-        String result = failed ? "当前选区没有在线音箱，无法播放"
-            : "已向 " + speakers.size() + " 个音箱覆盖区域广播，当前在线听众：" + listeners.size()
-                + (blocked > 0 ? "（" + blocked + " 个音箱正在播更高优先级内容，已跳过）" : "");
+        Component result;
+        if (failed) {
+            result = Component.translatable("create_stationbroadcast.toast.play_no_online_speakers");
+        } else {
+            result = Component.translatable("create_stationbroadcast.toast.play_success",
+                speakers.size(), listeners.size());
+            if (blocked > 0)
+                result = Component.empty().append(result).append(Component.translatable(
+                    "create_stationbroadcast.toast.play_success_blocked_suffix", blocked));
+        }
         UiToastPacket.show(operator, result, failed);
     }
 
     public static String priorityLabel(int priority) {
         return switch (priority) {
-            case 1 -> "·重要";
-            case 2 -> "·优先";
-            case 3 -> "·紧急";
+            case 1 -> Component.translatable("create_stationbroadcast.toast.priority_important").getString();
+            case 2 -> Component.translatable("create_stationbroadcast.toast.priority_high").getString();
+            case 3 -> Component.translatable("create_stationbroadcast.toast.priority_urgent").getString();
             default -> "";
         };
     }

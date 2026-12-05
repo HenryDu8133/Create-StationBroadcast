@@ -9,6 +9,8 @@ import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -16,7 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> rows,
-                                             List<String> log, String nowPlaying)
+                                             List<Component> log, String nowPlaying)
         implements CustomPacketPayload {
 
     private static final int MAX_ROWS = 64;
@@ -50,8 +52,8 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
                     buf.writeUtf(safe(row.changeNote(), 128), 128);
                 }
                 buf.writeVarInt(packet.log().size());
-                for (String line : packet.log())
-                    buf.writeUtf(safe(line, 256), 256);
+                for (Component line : packet.log())
+                    ComponentSerialization.STREAM_CODEC.encode(buf, line);
                 buf.writeUtf(safe(packet.nowPlaying(), 256), 256);
             },
             buf -> {
@@ -71,9 +73,9 @@ public record BroadcastHostTrainStatusPacket(BlockPos hostPos, List<TrainRow> ro
                 int logCount = buf.readVarInt();
                 if (logCount < 0 || logCount > MAX_LOG)
                     throw new DecoderException("Invalid broadcast log count: " + logCount);
-                List<String> log = new ArrayList<>(logCount);
+                List<Component> log = new ArrayList<>(logCount);
                 for (int i = 0; i < logCount; i++)
-                    log.add(buf.readUtf(256));
+                    log.add(ComponentSerialization.STREAM_CODEC.decode(buf));
                 return new BroadcastHostTrainStatusPacket(hostPos, rows, log, buf.readUtf(256));
             });
 

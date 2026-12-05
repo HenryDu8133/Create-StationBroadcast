@@ -2,6 +2,8 @@ package com.trainbroadcast.announcement;
 
 import java.util.Locale;
 
+import net.minecraft.network.chat.Component;
+
 public enum AnnouncementType {
     APPROACHING(true),
     ARRIVAL(true),
@@ -30,25 +32,19 @@ public enum AnnouncementType {
         return name().toLowerCase(Locale.ROOT);
     }
 
-    public String displayName() {
-        return switch (this) {
-            case APPROACHING -> "进站预告";
-            case ARRIVAL -> "到站广播";
-            case ARRIVAL_TERMINAL -> "终到广播";
-            case DEPARTURE -> "发车广播";
-            case DOOR_CLOSE -> "关门提示";
-            case DELAY_SIGNAL -> "晚点信息";
-            case CANCELLED -> "车次取消";
-            case SIGNAL_WAIT -> "信号等待";
-            case SCHEDULE_WAIT -> "时刻表等待";
-            case SCHEDULE_COMPLETE -> "时刻表完成";
-            case SCHEDULE_MESSAGE -> "时刻表消息";
-            case TRANSIT_STATUS -> "运行状态";
-            case END_OF_TRACKS -> "线路受阻";
-            case DERAILMENT -> "脱轨告警";
-            case TRACK_OBSERVER -> "观测点";
-            case WAYPOINT -> "途经点";
-        };
+    /** Translation key for the display name, e.g. {@code create_stationbroadcast.announcement.approaching}. */
+    public String translationKey() {
+        return "create_stationbroadcast.announcement." + id();
+    }
+
+    /** Localized display name (resolved against the current client locale). */
+    public Component displayName() {
+        return Component.translatable(translationKey());
+    }
+
+    /** Resolved display name as a plain string, for log output and legacy string contexts. */
+    public String displayNameString() {
+        return displayName().getString();
     }
 
     public static AnnouncementType byId(String id) {

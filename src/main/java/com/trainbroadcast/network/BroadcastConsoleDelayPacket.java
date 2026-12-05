@@ -13,6 +13,7 @@ import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -66,7 +67,7 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
 
             List<String> covered = BroadcastConsoleBlock.coveredStations(operator.server, stationId);
             if (covered.isEmpty()) {
-                UiToastPacket.show(operator, "本站没有匹配的音箱站点，无法广播", true);
+                UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.no_matching_speakers"), true);
                 return;
             }
 
@@ -78,7 +79,7 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
                     targets.add(station);
             }
             if (targets.isEmpty()) {
-                UiToastPacket.show(operator, "所选站台没有匹配的音箱站点，无法广播", true);
+                UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.platform_no_matching_speakers"), true);
                 return;
             }
 
@@ -101,17 +102,22 @@ public record BroadcastConsoleDelayPacket(BlockPos consolePos, String line, Stri
             List<String> tokens = TemplateManager.INSTANCE.buildManualTokens(
                 targets.get(0), AnnouncementType.DELAY_SIGNAL, ctx);
             if (tokens.isEmpty()) {
-                UiToastPacket.show(operator, "晚点模板为空，无法广播", true);
+                UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.delay_template_empty"), true);
                 return;
             }
 
-            String title = "晚点广播 " + (train.isEmpty() ? "" : train + " ")
-                + (ctx.get("line").isEmpty() ? "" : ctx.get("line") + " ")
-                + (ctx.get("platform").isEmpty() ? "" : ctx.get("platform") + " 站台 ")
-                + minutes + " 分";
+            String platformWord = Component.translatable("create_stationbroadcast.toast.platform_word").getString();
+            String title = Component.translatable("create_stationbroadcast.toast.title_delay",
+                train.isEmpty() ? "" : train + " ",
+                ctx.get("line").isEmpty() ? "" : ctx.get("line") + " ",
+                ctx.get("platform").isEmpty() ? "" : ctx.get("platform") + " " + platformWord + " ",
+                minutes).getString();
             int speakers = ConsoleAnnouncementDispatcher.play(operator, targets, tokens, title, 1, false);
             UiToastPacket.show(operator,
-                speakers > 0 ? "已向 " + speakers + " 个音箱发送晚点广播" : "没有可用音箱", speakers <= 0);
+                speakers > 0
+                    ? Component.translatable("create_stationbroadcast.toast.delay_sent", speakers)
+                    : Component.translatable("create_stationbroadcast.toast.no_speakers"),
+                speakers <= 0);
         });
     }
 }

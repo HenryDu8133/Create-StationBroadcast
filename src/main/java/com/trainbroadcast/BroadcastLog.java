@@ -7,26 +7,34 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
+import net.minecraft.network.chat.Component;
+
 public final class BroadcastLog {
 
     private static final int MAX_ENTRIES = 200;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
-    private record Entry(String station, String text) {
+    private record Entry(String station, Component text) {
     }
 
     private static final Deque<Entry> RECENT = new ArrayDeque<>();
 
-    public static synchronized void add(String station, String text) {
-        if (text == null || text.isBlank())
+    public static synchronized void add(String station, String literalText) {
+        if (literalText == null || literalText.isBlank())
+            return;
+        add(station, Component.literal(literalText));
+    }
+
+    public static synchronized void add(String station, Component text) {
+        if (text == null)
             return;
         String site = station == null ? "" : station.trim();
-        RECENT.addFirst(new Entry(site, LocalTime.now().format(TIME) + "  " + text));
+        RECENT.addFirst(new Entry(site, Component.literal(LocalTime.now().format(TIME) + "  ").append(text)));
         while (RECENT.size() > MAX_ENTRIES)
             RECENT.removeLast();
     }
 
-    public static synchronized List<String> recent(int count, String stationFilter) {
+    public static synchronized List<Component> recent(int count, String stationFilter) {
         int limit = Math.max(0, count);
         String filter = stationFilter == null ? "" : stationFilter.trim().toLowerCase(Locale.ROOT);
         return RECENT.stream()

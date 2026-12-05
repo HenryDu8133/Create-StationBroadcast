@@ -183,7 +183,7 @@ public class SpeakerEvents {
         if (player.isShiftKeyDown()) {
             if (server) {
                 SpeakerItem.clearBindings(stack);
-                player.displayClientMessage(Component.literal("已清除音箱绑定"), true);
+                player.displayClientMessage(Component.translatable("create_stationbroadcast.status.binding_cleared"), true);
             }
             event.setCanceled(true);
             return;

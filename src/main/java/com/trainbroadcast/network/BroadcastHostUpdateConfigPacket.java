@@ -67,7 +67,7 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
         context.enqueueWork(() -> {
             Player player = context.player();
             if (player == null) return;
-            // 只允许站在主机旁的操作者保存配置，避免任意玩家远程改写主机参数
+            // Only the operator standing next to the host may save the config, to prevent remote edits by any player
             if (!(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)
                     || !BroadcastHostPacketSupport.canUseHost(serverPlayer, packet.pos()))
                 return;
@@ -79,7 +79,7 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
 
             BlockEntity be = level.getBlockEntity(packet.pos());
             if (be instanceof BroadcastHostBlockEntity hostBe) {
-                // 远程音频地址属于管理员配置项：非管理员只能沿用服务端已保存的值，无法自行改写
+                // The remote audio address is an admin setting: non-admins keep the server-saved value and cannot change it
                 String sourceUrl = packet.sourceUrl();
                 if (!player.hasPermissions(2)) {
                     BroadcastHostProfileManager.HostProfile current =
@@ -102,7 +102,9 @@ public record BroadcastHostUpdateConfigPacket(BlockPos pos, String stationId, St
                         applied.sourceUrl,
                         applied.selectedStations,
                         applied.selectedPresetToken,
-                        applied.reusedExistingProfile ? "已读取同编号主机配置并同步到音箱" : "配置已保存到站点配置文件"));
+                        net.minecraft.network.chat.Component.translatable(applied.reusedExistingProfile
+                            ? "create_stationbroadcast.host.notice.profile_reused"
+                            : "create_stationbroadcast.host.notice.config_saved")));
             } else {
                 LOGGER.debug("Broadcast host save ignored: block entity at {} is {}", packet.pos(),
                     be == null ? "null" : be.getClass().getName());

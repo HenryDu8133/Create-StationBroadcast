@@ -5,6 +5,7 @@ import com.trainbroadcast.announcement.RemoteAudioIndexManager;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -38,17 +39,20 @@ public record BroadcastHostAudioIndexRequestPacket(BlockPos hostPos, String sour
                 return;
             if (!BroadcastHostPacketSupport.canUseHost(player, packet.hostPos())) {
                 send(player, packet.hostPos(), new RemoteAudioIndexManager.RefreshResult(
-                    false, false, packet.sourceUrl(), "", java.util.Map.of(), "请靠近广播主机后重试"));
+                    false, false, packet.sourceUrl(), "", java.util.Map.of(),
+                    Component.translatable("create_stationbroadcast.audio.move_closer")));
                 return;
             }
             if (!player.hasPermissions(2)) {
                 send(player, packet.hostPos(), new RemoteAudioIndexManager.RefreshResult(
-                    false, false, packet.sourceUrl(), "", java.util.Map.of(), "只有管理员可以设置远程音频地址"));
+                    false, false, packet.sourceUrl(), "", java.util.Map.of(),
+                    Component.translatable("create_stationbroadcast.audio.admin_only")));
                 return;
             }
             if (BroadcastHostPacketSupport.isThrottled(player, "audio_index", 3000L)) {
                 send(player, packet.hostPos(), new RemoteAudioIndexManager.RefreshResult(
-                    false, false, packet.sourceUrl(), "", java.util.Map.of(), "刷新过于频繁，请稍后再试"));
+                    false, false, packet.sourceUrl(), "", java.util.Map.of(),
+                    Component.translatable("create_stationbroadcast.audio.refresh_too_frequent")));
                 return;
             }
 
@@ -56,7 +60,8 @@ public record BroadcastHostAudioIndexRequestPacket(BlockPos hostPos, String sour
                 RemoteAudioIndexManager.RefreshResult response = error == null && result != null
                     ? result
                     : new RemoteAudioIndexManager.RefreshResult(
-                        false, false, packet.sourceUrl(), "", java.util.Map.of(), "读取音频清单失败");
+                        false, false, packet.sourceUrl(), "", java.util.Map.of(),
+                        Component.translatable("create_stationbroadcast.audio.read_failed"));
                 player.server.execute(() -> send(player, packet.hostPos(), response));
             });
         });

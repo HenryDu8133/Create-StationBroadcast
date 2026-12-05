@@ -13,6 +13,7 @@ import com.mojang.logging.LogUtils;
 import com.trainbroadcast.block.SpeakerBlockEntity;
 import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -76,7 +77,7 @@ public final class AutoPlayManager {
                 tickStation(server, stationId, profile, entries, state, elapsedMs);
             }
         } catch (Throwable t) {
-            LOGGER.error("TrainBroadcast 自动播放检测异常，已跳过本 tick", t);
+            LOGGER.error("TrainBroadcast auto-play tick failed, skipping this tick", t);
         }
     }
 
@@ -136,7 +137,8 @@ public final class AutoPlayManager {
             tokens.add(entry.promptToken());
         tokens.add(entry.token());
         ConsoleAnnouncementDispatcher.DispatchResult result = ConsoleAnnouncementDispatcher.autoPlay(
-            server, entry.regions(), tokens, "空闲播放 · " + entry.token());
+            server, entry.regions(), tokens,
+            Component.translatable("create_stationbroadcast.status.idle_play", entry.token()).getString());
         state.idleMs = 0;
         if (result.speakers() > 0) {
             state.phase = Phase.PLAYING;

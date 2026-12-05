@@ -11,13 +11,15 @@ import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastHostAudioIndexDataPacket(BlockPos hostPos, boolean success, String sourceUrl,
-                                                String version, Map<String, List<String>> categorizedTokens, String notice)
+                                                String version, Map<String, List<String>> categorizedTokens, Component notice)
         implements CustomPacketPayload {
 
     private static final int MAX_TOKENS = 8_192;
@@ -43,7 +45,7 @@ public record BroadcastHostAudioIndexDataPacket(BlockPos hostPos, boolean succes
                     }
                 }
 
-                buf.writeUtf(packet.notice(), 512);
+                ComponentSerialization.STREAM_CODEC.encode(buf, packet.notice());
             },
             buf -> {
                 BlockPos pos = buf.readBlockPos();
@@ -71,7 +73,7 @@ public record BroadcastHostAudioIndexDataPacket(BlockPos hostPos, boolean succes
                 }
 
                 return new BroadcastHostAudioIndexDataPacket(
-                    pos, success, url, version, categorizedTokens, buf.readUtf(512));
+                    pos, success, url, version, categorizedTokens, ComponentSerialization.STREAM_CODEC.decode(buf));
             });
 
     public BroadcastHostAudioIndexDataPacket {

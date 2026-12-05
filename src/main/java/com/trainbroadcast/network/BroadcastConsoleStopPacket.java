@@ -13,6 +13,7 @@ import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -67,7 +68,7 @@ public record BroadcastConsoleStopPacket(BlockPos consolePos) implements CustomP
             }
             for (long session : sessions)
                 PacketDistributor.sendToAllPlayers(new AnnouncementStopPacket(session, BlockPos.ZERO));
-            UiToastPacket.show(player, "已停止本站广播", false);
+            UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.station_broadcast_stopped"), false);
         });
     }
 }

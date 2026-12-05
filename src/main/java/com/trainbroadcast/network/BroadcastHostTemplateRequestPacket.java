@@ -6,6 +6,7 @@ import com.trainbroadcast.announcement.TemplateManager;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -46,7 +47,7 @@ public record BroadcastHostTemplateRequestPacket(BlockPos hostPos, String statio
                 return;
             String template = TemplateManager.INSTANCE.resolveTemplate(station, type);
             PacketDistributor.sendToPlayer(player, new BroadcastHostTemplateDataPacket(
-                packet.hostPos(), station, type.id(), template == null ? "" : template, ""));
+                packet.hostPos(), station, type.id(), template == null ? "" : template, Component.empty()));
         });
     }
 }

@@ -109,31 +109,31 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
                 instanceof BroadcastConsoleBlockEntity console))
             return;
         if (BroadcastHostPacketSupport.isThrottled(operator, "tts", 3000L)) {
-            UiToastPacket.show(operator, "语音合成请求过于频繁，请稍后再试", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.tts_too_frequent"), true);
             return;
         }
 
         String stationId = console.getStationId();
         if (stationId == null || stationId.isBlank()) {
-            UiToastPacket.show(operator, "控制台未绑定站点，无法播放文本播报", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.tts_no_station"), true);
             return;
         }
         String jaText = packet.jaText() == null ? "" : packet.jaText().trim();
         String zhText = packet.zhText() == null ? "" : packet.zhText().trim();
         if (jaText.isEmpty() && zhText.isEmpty()) {
-            UiToastPacket.show(operator, "请先输入日文或中文文本", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.tts_empty_text"), true);
             return;
         }
 
         String base = RemoteAudioIndexManager.sourceUrl();
         if (base.isBlank()) {
-            UiToastPacket.show(operator, "未配置音频服务端地址，无法合成语音", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.tts_no_service"), true);
             return;
         }
 
         List<String> covered = BroadcastConsoleBlock.coveredStations(operator.server, stationId);
         if (covered.isEmpty()) {
-            UiToastPacket.show(operator, "该编号没有匹配到站点，无法播放", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.tts_no_matching_station"), true);
             return;
         }
         List<String> targets = new ArrayList<>();
@@ -153,7 +153,7 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
         if (targets.isEmpty())
             targets.addAll(covered);
 
-        UiToastPacket.show(operator, "正在合成语音，请稍候…", false);
+        UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.tts_synthesizing"), false);
         MinecraftServer server = operator.server;
         UUID operatorId = operator.getUUID();
         List<String> playTargets = List.copyOf(targets);
@@ -174,11 +174,11 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
                     appendTts(base, zhText, "zh", sources, tokens);
 
                 if (tokens.isEmpty()) {
-                    fail(server, operatorId, "语音合成失败：没有生成任何音频");
+                    fail(server, operatorId, Component.translatable("create_stationbroadcast.toast.tts_no_audio"));
                     return;
                 }
 
-                String title = "文本播报";
+                String title = Component.translatable("create_stationbroadcast.toast.title_tts").getString();
                 server.execute(() -> {
                     ServerPlayer player = server.getPlayerList().getPlayer(operatorId);
                     if (player == null)
@@ -186,14 +186,15 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
                     int speakers = ConsoleAnnouncementDispatcher.playWithSources(
                         player, playTargets, tokens, title, sources);
                     if (speakers > 0) {
-                        UiToastPacket.show(player, "文本播报已发送：" + tokens.size() + " 段音频", false);
+                        UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.tts_sent",
+                            tokens.size()), false);
                     } else {
-                        UiToastPacket.show(player, "文本播报失败：没有可用音箱", true);
+                        UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.tts_no_speakers"), true);
                     }
                 });
             } catch (Exception e) {
-                LOGGER.debug("TrainBroadcast 文本转语音失败：{}", e.toString());
-                fail(server, operatorId, "文本转语音失败：" + e.getMessage());
+                LOGGER.debug("TrainBroadcast text-to-speech failed: {}", e.toString());
+                fail(server, operatorId, Component.translatable("create_stationbroadcast.toast.tts_failed", e.getMessage()));
             }
         });
     }
@@ -222,13 +223,13 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
         JsonObject json = GSON.fromJson(response.body(), JsonObject.class);
         if (json == null || !json.has("success") || !json.get("success").getAsBoolean())
             throw new IllegalStateException(json != null && json.has("message")
-                ? json.get("message").getAsString() : "服务端未返回音频");
+                ? json.get("message").getAsString() : "server returned no audio");
 
         String token = json.has("token") ? json.get("token").getAsString() : "";
         String url = json.has("url") ? json.get("url").getAsString()
             : json.has("path") ? json.get("path").getAsString() : "";
         if (token.isBlank() || url.isBlank())
-            throw new IllegalStateException("服务端返回缺少 token/url");
+            throw new IllegalStateException("server response missing token/url");
         if (!url.toLowerCase(Locale.ROOT).startsWith("http"))
             url = base + (url.startsWith("/") ? url : "/" + url);
 
@@ -236,11 +237,13 @@ public record BroadcastConsoleTtsPacket(BlockPos consolePos, String jaText, Stri
         tokens.add(token);
     }
 
-    private static void fail(MinecraftServer server, UUID operatorId, String message) {
+    private static void fail(MinecraftServer server, UUID operatorId, Component message) {
         server.execute(() -> {
             ServerPlayer player = server.getPlayerList().getPlayer(operatorId);
             if (player != null)
-                UiToastPacket.show(player, message == null ? "文本转语音失败" : message, true);
+                UiToastPacket.show(player, message == null
+                    ? Component.translatable("create_stationbroadcast.toast.tts_failed_generic")
+                    : message, true);
         });
     }
 

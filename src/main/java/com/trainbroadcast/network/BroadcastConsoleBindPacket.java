@@ -7,6 +7,7 @@ import com.trainbroadcast.block.entity.BroadcastConsoleBlockEntity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -47,7 +48,7 @@ public record BroadcastConsoleBindPacket(BlockPos consolePos, String stationId, 
 
             String stationId = BroadcastHostPacketSupport.validateStation(packet.stationId());
             if (stationId == null) {
-                UiToastPacket.show(player, "站点编号不能为空", true);
+                UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.station_id_required"), true);
                 return;
             }
             String chineseName = packet.chineseName() == null ? "" : packet.chineseName().trim();

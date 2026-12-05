@@ -15,6 +15,7 @@ import io.netty.handler.codec.DecoderException;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -84,7 +85,7 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
 
         String station = BroadcastHostPacketSupport.validateStation(packet.station());
         if (station == null || packet.targets().isEmpty()) {
-            UiToastPacket.show(operator, "请先选择 Create 站点和目标音箱", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.bind_speakers_required"), true);
             return;
         }
 
@@ -123,7 +124,6 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
             }
         }
 
-        String action = packet.remove() ? "解绑" : "绑定";
         if (hostBe != null && !hostBe.getStationId().isBlank()) {
             BroadcastHostProfileManager.HostProfile profile =
                 BroadcastHostProfileManager.INSTANCE.getProfile(hostBe.getStationId());
@@ -132,8 +132,10 @@ public record BroadcastHostBindSpeakersPacket(BlockPos hostPos, String station, 
                 profile == null ? "" : profile.sourceUrl,
                 hostBe.getSelectedStations(), hostBe.getSelectedPresetToken());
         }
-        UiToastPacket.show(operator,
-            action + "完成：已处理 " + changed + " 个音箱，目标站点 "
-                + com.trainbroadcast.StationDirectory.regionDisplayName(binding), false);
+        UiToastPacket.show(operator, Component.translatable(
+            packet.remove()
+                ? "create_stationbroadcast.toast.speakers_unbound"
+                : "create_stationbroadcast.toast.speakers_bound",
+            changed, com.trainbroadcast.StationDirectory.regionDisplayName(binding)), false);
     }
 }

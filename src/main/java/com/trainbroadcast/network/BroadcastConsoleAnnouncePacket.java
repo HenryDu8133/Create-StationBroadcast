@@ -21,6 +21,7 @@ import de.mrjulsen.crn.api.core.snapshot.TrainSnapshot;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -79,18 +80,18 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         if (type != AnnouncementType.APPROACHING && type != AnnouncementType.DOOR_CLOSE)
             return;
         if (!RailwayBackendApi.isActive()) {
-            UiToastPacket.show(operator, "CRN 列车数据尚未就绪", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.crn_not_ready"), true);
             return;
         }
 
         TrainSnapshot train = findTrain(packet.trainName());
         if (train == null) {
-            UiToastPacket.show(operator, "未找到该车次，请刷新列表", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.train_not_found"), true);
             return;
         }
         Optional<JourneySnapshot> journeyOpt = RailwayBackendApi.getJourney(train.trainId());
         if (journeyOpt.isEmpty()) {
-            UiToastPacket.show(operator, "该车次暂无运行时刻表", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.train_no_schedule"), true);
             return;
         }
         JourneySnapshot journey = journeyOpt.get();
@@ -116,7 +117,7 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
         if (targetStation.isEmpty() && managed.size() == 1)
             targetStation = managed.get(0);
         if (targetStation.isEmpty()) {
-            UiToastPacket.show(operator, "该车次当前/下一站不属于本站范围，无法广播", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.train_station_out_of_range"), true);
             return;
         }
 
@@ -127,18 +128,19 @@ public record BroadcastConsoleAnnouncePacket(BlockPos consolePos, String trainNa
             .build());
         List<String> tokens = TemplateManager.INSTANCE.buildManualTokens(targetStation, type, ctx);
         if (tokens.isEmpty()) {
-            UiToastPacket.show(operator, "该类型没有可用的播报模板", true);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.no_manual_template"), true);
             return;
         }
 
         int priority = type == AnnouncementType.APPROACHING ? 2 : 3;
         int speakers = ConsoleAnnouncementDispatcher.play(operator, List.of(targetStation), tokens,
-            type.displayName() + " · " + displayName(train), priority,
+            type.displayNameString() + " · " + displayName(train), priority,
             type == AnnouncementType.APPROACHING);
-        LOGGER.debug("TrainBroadcast 控制台手动播报 type={} 目标站点={} 音箱={} tokens={}",
+        LOGGER.debug("TrainBroadcast console manual announce type={} targetStation={} speakers={} tokens={}",
             type, targetStation, speakers, tokens);
         if (speakers > 0)
-            UiToastPacket.show(operator, "已向 " + speakers + " 个音箱发送" + type.displayName(), false);
+            UiToastPacket.show(operator, Component.translatable("create_stationbroadcast.toast.announce_sent",
+                speakers, type.displayName()), false);
     }
 
     private static TrainSnapshot findTrain(String name) {
