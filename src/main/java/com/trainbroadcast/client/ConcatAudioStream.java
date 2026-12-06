@@ -65,21 +65,20 @@ final class ConcatAudioStream implements FloatSampleSource {
             EofTrackingStream stream = this.current;
             if (stream == null)
                 return;
-            long[] left = {(long) Math.ceil(remaining)};
+            // readChunk 每次只解出一个 Ogg/Vorbis 包（约 512~2048 帧），
+            // 因此必须循环丢弃直到累计达到目标偏移，否则只会跳过不足 0.1 秒。
             long[] consumed = {0};
             boolean more;
             try {
-                more = stream.readChunk(value -> {
-                    consumed[0]++;
-                    if (left[0] > 0)
-                        left[0]--;
-                });
+                more = stream.readChunk(value -> consumed[0]++);
             } catch (IOException e) {
                 more = false;
             }
+            if (consumed[0] == 0 && more)
+                return; // 读不到样本，避免死循环
             remaining -= consumed[0];
             if (more)
-                return;
+                continue; // 当前片段尚未结束，继续丢弃
             try {
                 stream.close();
             } catch (IOException ignored) {
