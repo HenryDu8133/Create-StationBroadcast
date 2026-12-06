@@ -204,22 +204,21 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
     private static int speakerCount(ServerPlayer player, List<String> coveredStations) {
         if (coveredStations.isEmpty())
             return 0;
-        int count = 0;
+        java.util.Set<com.trainbroadcast.block.SpeakerBlockEntity> matched = new java.util.HashSet<>();
         for (com.trainbroadcast.block.SpeakerBlockEntity speaker : SpeakerRegistry.getLoadedSpeakers(player.server)) {
-            boolean matched = false;
             for (String bound : speaker.getBoundStations()) {
                 for (String station : coveredStations) {
                     if (bound != null && bound.equalsIgnoreCase(station)) {
-                        matched = true;
+                        matched.add(speaker);
                         break;
                     }
                 }
-                if (matched)
-                    break;
             }
-            if (matched)
-                count++;
         }
-        return count;
+        // 大厅音箱绑定的是大厅区域（大厅@站点编号），并不等于覆盖站点名，需一并计入，
+        // 与 ConsoleAnnouncementDispatcher/AnnouncementDetector 的大厅音箱解析保持一致。
+        for (String station : coveredStations)
+            matched.addAll(SpeakerRegistry.getHallSpeakersFor(station));
+        return matched.size();
     }
 }
