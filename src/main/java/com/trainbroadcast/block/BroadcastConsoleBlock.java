@@ -124,10 +124,30 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
             }
         }
 
+        boolean bgmEnabled = profile != null && profile.bgmEnabled;
+        int bgmMode = profile == null
+            ? BroadcastHostProfileManager.BGM_MODE_SEQUENTIAL
+            : BroadcastHostProfileManager.clampBgmMode(profile.bgmMode);
+        int bgmDuckPercent = profile == null
+            ? BroadcastHostProfileManager.DEFAULT_BGM_DUCK_PERCENT
+            : BroadcastHostProfileManager.clampBgmDuckPercent(profile.bgmDuckPercent);
+        List<BroadcastConsoleOpenPacket.BgmEntry> bgmEntries = new ArrayList<>();
+        if (profile != null && profile.bgmEntries != null) {
+            for (BroadcastHostProfileManager.BgmEntry entry : profile.bgmEntries) {
+                if (entry == null || entry.token == null || entry.token.isBlank())
+                    continue;
+                bgmEntries.add(new BroadcastConsoleOpenPacket.BgmEntry(
+                    entry.token,
+                    BroadcastHostProfileManager.clampBgmVolumePercent(entry.volumePercent),
+                    entry.enabled));
+            }
+        }
+
         PacketDistributor.sendToPlayer(player, new BroadcastConsoleOpenPacket(
             pos, stationId, chineseName, covered, StationDirectory.lineDisplayNames(),
             presetTokens(), beepTokens(), delayReasons(), platforms(covered),
-            speakerCount(player, covered), autoPlayEnabled, autoPlayInterval, autoPlayEntries));
+            speakerCount(player, covered), autoPlayEnabled, autoPlayInterval, autoPlayEntries,
+            bgmEnabled, bgmMode, bgmDuckPercent, bgmEntries, musicTokens()));
     }
 
     private static List<String> delayReasons() {
@@ -169,6 +189,14 @@ public class BroadcastConsoleBlock extends HorizontalDirectionalBlock implements
     private static List<String> presetTokens() {
         for (Map.Entry<String, List<String>> entry : RemoteAudioIndexManager.categorizedTokens().entrySet()) {
             if ("presets".equalsIgnoreCase(entry.getKey()) || "preset".equalsIgnoreCase(entry.getKey()))
+                return entry.getValue().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+        }
+        return List.of();
+    }
+
+    private static List<String> musicTokens() {
+        for (Map.Entry<String, List<String>> entry : RemoteAudioIndexManager.categorizedTokens().entrySet()) {
+            if ("music".equalsIgnoreCase(entry.getKey()))
                 return entry.getValue().stream().sorted(String.CASE_INSENSITIVE_ORDER).toList();
         }
         return List.of();

@@ -13,8 +13,10 @@ import com.trainbroadcast.network.AnnouncementFinishedPacket;
 import com.trainbroadcast.network.BroadcastConsoleAnnouncePacket;
 import com.trainbroadcast.network.BroadcastConsoleAutoPlayPacket;
 import com.trainbroadcast.network.BroadcastConsoleAutoPlayTestPacket;
+import com.trainbroadcast.network.BroadcastConsoleBgmPacket;
 import com.trainbroadcast.network.BroadcastConsoleBindPacket;
 import com.trainbroadcast.network.BroadcastConsoleOpenPacket.AutoPlayEntry;
+import com.trainbroadcast.network.BroadcastConsoleOpenPacket.BgmEntry;
 import com.trainbroadcast.network.BroadcastConsoleDelayPacket;
 import com.trainbroadcast.network.BroadcastConsoleOpenPacket;
 import com.trainbroadcast.network.BroadcastConsoleTtsPacket;
@@ -75,6 +77,7 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int ICON_DELAY = 5;
     private static final int ICON_LOG = 6;
     private static final int ICON_AUTOPLAY = 7;
+    private static final int ICON_BGM = 8;
 
     private static final String[] COLS = {
         "create_stationbroadcast.console.col.train",
@@ -108,6 +111,17 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int AP_DEFAULT_INTERVAL = 15;
     private static final int AP_MIN_INTERVAL = 5;
     private static final int AP_MAX_INTERVAL = 600;
+    private static final int BGM_ROW_H = 14;
+    private static final int BGM_ENTRY_ROW_H = 16;
+    private static final int BGM_MODE_SEQUENTIAL = 0;
+    private static final int BGM_MODE_SHUFFLE = 1;
+    private static final int BGM_MODE_SINGLE = 2;
+    private static final int BGM_DEFAULT_VOLUME = 100;
+    private static final int BGM_MIN_VOLUME = 0;
+    private static final int BGM_MAX_VOLUME = 200;
+    private static final int BGM_DEFAULT_DUCK = 15;
+    private static final int BGM_MIN_DUCK = 0;
+    private static final int BGM_MAX_DUCK = 100;
 
     private final BlockPos consolePos;
 
@@ -217,6 +231,28 @@ public class BroadcastConsoleScreen extends Screen {
     private Button apTestBtn;
     private Button apSaveBtn;
 
+    private boolean bgmPageOpen;
+    private boolean bgmEnabled;
+    private int bgmMode = BGM_MODE_SEQUENTIAL;
+    private int bgmDuckPercent = BGM_DEFAULT_DUCK;
+    private List<BgmEntry> bgmEntries = new ArrayList<>();
+    private List<String> musicTokens = List.of();
+    private int bgmSelectedEntry = -1;
+    private int bgmSelectedMusic = -1;
+    private int bgmMusicScroll;
+    private int bgmEntryScroll;
+    private EditBox bgmDuckBox;
+    private EditBox bgmVolumeBox;
+    private Button bgmPageBtn;
+    private Button bgmToggleBtn;
+    private Button bgmModeBtn;
+    private Button bgmAddBtn;
+    private Button bgmDeleteBtn;
+    private Button bgmUpBtn;
+    private Button bgmDownBtn;
+    private Button bgmClearBtn;
+    private Button bgmSaveBtn;
+
     private boolean ttsDialogOpen;
     private int ttsDlgX;
     private int ttsDlgY;
@@ -302,6 +338,20 @@ public class BroadcastConsoleScreen extends Screen {
             this.apSelectedEntry = 0;
         if (this.apIntervalBox != null && !this.apIntervalBox.isFocused())
             this.apIntervalBox.setValue(String.valueOf(this.apIntervalSeconds));
+        this.bgmEnabled = packet.bgmEnabled();
+        this.bgmMode = normalizeBgmMode(packet.bgmMode());
+        this.bgmDuckPercent = clamp(packet.bgmDuckPercent(), BGM_MIN_DUCK, BGM_MAX_DUCK);
+        this.bgmEntries = new ArrayList<>(packet.bgmEntries());
+        this.musicTokens = packet.musicTokens();
+        if (this.bgmSelectedEntry >= this.bgmEntries.size())
+            this.bgmSelectedEntry = -1;
+        if (this.bgmSelectedEntry < 0 && !this.bgmEntries.isEmpty())
+            this.bgmSelectedEntry = 0;
+        if (this.bgmSelectedMusic >= this.musicTokens.size())
+            this.bgmSelectedMusic = -1;
+        if (this.bgmDuckBox != null && !this.bgmDuckBox.isFocused())
+            this.bgmDuckBox.setValue(String.valueOf(this.bgmDuckPercent));
+        syncBgmVolumeBox();
         if (!this.delayReasons.contains(this.delayReason))
             this.delayReason = defaultDelayReason();
         if (!this.platforms.contains(String.valueOf(this.delayPlatformSel)))
@@ -371,7 +421,7 @@ public class BroadcastConsoleScreen extends Screen {
 
         int buttonY = this.winY + TITLE_H + 5;
         int buttonX = this.winX + 8;
-        this.toolBtnW = Math.min(BTN_W, Math.max(40, (this.winW - 28 - 6 * 6) / 7));
+        this.toolBtnW = Math.min(BTN_W, Math.max(40, (this.winW - 28 - 7 * 6) / 8));
         int toolBtnW = this.toolBtnW;
         this.refreshBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.refresh"),
                 b -> refreshList()).bounds(buttonX, buttonY, toolBtnW, BTN_H)
@@ -396,6 +446,10 @@ public class BroadcastConsoleScreen extends Screen {
                 Component.translatable(this.autoPlayPageOpen ? "create_stationbroadcast.console.button.train_list" : "create_stationbroadcast.console.button.autoplay"),
                 b -> toggleAutoPlayPage()).bounds(buttonX + (toolBtnW + 6) * 6, buttonY, toolBtnW, BTN_H)
             .build(b -> new ToolButton(b, ICON_AUTOPLAY)));
+        this.bgmPageBtn = this.addRenderableWidget(ToolButton.toolBuilder(
+                Component.translatable(this.bgmPageOpen ? "create_stationbroadcast.console.button.train_list" : "create_stationbroadcast.console.button.bgm"),
+                b -> toggleBgmPage()).bounds(buttonX + (toolBtnW + 6) * 7, buttonY, toolBtnW, BTN_H)
+            .build(b -> new ToolButton(b, ICON_BGM)));
 
         this.bindDlgX = (this.width - BIND_W) / 2;
         this.bindDlgY = (this.height - BIND_H) / 2;
@@ -475,6 +529,7 @@ public class BroadcastConsoleScreen extends Screen {
             .build(b -> new ToolButton(b, ICON_NONE)));
 
         initAutoPlayWidgets();
+        initBgmWidgets();
 
         refreshWidgets();
 
@@ -491,6 +546,7 @@ public class BroadcastConsoleScreen extends Screen {
         setVisible(this.configBtn, main);
         setVisible(this.logPageBtn, main);
         setVisible(this.apPageBtn, main);
+        setVisible(this.bgmPageBtn, main);
 
         boolean ap = main && this.autoPlayPageOpen;
         setVisible(this.apToggleBtn, ap);
@@ -506,6 +562,24 @@ public class BroadcastConsoleScreen extends Screen {
             this.apToggleBtn.setMessage(Component.translatable(this.apEnabled ? "create_stationbroadcast.console.autoplay.on" : "create_stationbroadcast.console.autoplay.off"));
         if (this.apPageBtn != null)
             this.apPageBtn.setMessage(Component.translatable(this.autoPlayPageOpen ? "create_stationbroadcast.console.button.train_list" : "create_stationbroadcast.console.button.autoplay"));
+
+        boolean bgm = main && this.bgmPageOpen;
+        setVisible(this.bgmToggleBtn, bgm);
+        setVisible(this.bgmModeBtn, bgm);
+        setVisible(this.bgmAddBtn, bgm);
+        setVisible(this.bgmDeleteBtn, bgm);
+        setVisible(this.bgmUpBtn, bgm);
+        setVisible(this.bgmDownBtn, bgm);
+        setVisible(this.bgmClearBtn, bgm);
+        setVisible(this.bgmSaveBtn, bgm);
+        setVisible(this.bgmDuckBox, bgm);
+        setVisible(this.bgmVolumeBox, bgm);
+        if (this.bgmToggleBtn != null)
+            this.bgmToggleBtn.setMessage(Component.translatable(this.bgmEnabled ? "create_stationbroadcast.console.autoplay.on" : "create_stationbroadcast.console.autoplay.off"));
+        if (this.bgmModeBtn != null)
+            this.bgmModeBtn.setMessage(bgmModeLabel());
+        if (this.bgmPageBtn != null)
+            this.bgmPageBtn.setMessage(Component.translatable(this.bgmPageOpen ? "create_stationbroadcast.console.button.train_list" : "create_stationbroadcast.console.button.bgm"));
 
         setVisible(this.bindStationBox, this.bindDialogOpen);
         setVisible(this.bindNameBox, this.bindDialogOpen);
@@ -653,8 +727,10 @@ public class BroadcastConsoleScreen extends Screen {
     private void toggleLogPage() {
         this.logPageOpen = !this.logPageOpen;
         this.logPageScroll = 0;
-        if (this.logPageOpen)
+        if (this.logPageOpen) {
             this.autoPlayPageOpen = false;
+            this.bgmPageOpen = false;
+        }
         if (this.logPageBtn != null) {
             this.logPageBtn.setMessage(Component.translatable(this.logPageOpen
                 ? "create_stationbroadcast.console.button.train_list"
@@ -669,9 +745,12 @@ public class BroadcastConsoleScreen extends Screen {
         this.autoPlayPageOpen = !this.autoPlayPageOpen;
         if (this.autoPlayPageOpen) {
             this.logPageOpen = false;
+            this.bgmPageOpen = false;
             this.logPageScroll = 0;
             if (this.logPageBtn != null)
                 this.logPageBtn.setMessage(Component.translatable("create_stationbroadcast.console.button.broadcast_log"));
+            if (this.bgmPageBtn != null)
+                this.bgmPageBtn.setMessage(Component.translatable("create_stationbroadcast.console.button.bgm"));
             this.setFocused(null);
             this.apSelectedPreset = this.presets.isEmpty() ? -1
                 : Math.max(0, Math.min(this.apSelectedPreset < 0 ? 0 : this.apSelectedPreset,
@@ -684,6 +763,32 @@ public class BroadcastConsoleScreen extends Screen {
                 this.apIntervalBox.setValue(String.valueOf(this.apIntervalSeconds));
             this.apPresetScroll = clamp(this.apPresetScroll, 0, apPresetMaxScroll());
             this.apEntryScroll = clamp(this.apEntryScroll, 0, apEntryMaxScroll());
+        }
+        refreshWidgets();
+    }
+
+    private void toggleBgmPage() {
+        this.bgmPageOpen = !this.bgmPageOpen;
+        if (this.bgmPageOpen) {
+            this.logPageOpen = false;
+            this.autoPlayPageOpen = false;
+            this.logPageScroll = 0;
+            if (this.logPageBtn != null)
+                this.logPageBtn.setMessage(Component.translatable("create_stationbroadcast.console.button.broadcast_log"));
+            if (this.apPageBtn != null)
+                this.apPageBtn.setMessage(Component.translatable("create_stationbroadcast.console.button.autoplay"));
+            this.setFocused(null);
+            if (this.bgmSelectedEntry >= this.bgmEntries.size())
+                this.bgmSelectedEntry = -1;
+            if (this.bgmSelectedEntry < 0 && !this.bgmEntries.isEmpty())
+                this.bgmSelectedEntry = 0;
+            if (this.bgmSelectedMusic >= this.musicTokens.size())
+                this.bgmSelectedMusic = -1;
+            if (this.bgmDuckBox != null)
+                this.bgmDuckBox.setValue(String.valueOf(this.bgmDuckPercent));
+            syncBgmVolumeBox();
+            this.bgmMusicScroll = clamp(this.bgmMusicScroll, 0, bgmMusicMaxScroll());
+            this.bgmEntryScroll = clamp(this.bgmEntryScroll, 0, bgmEntryMaxScroll());
         }
         refreshWidgets();
     }
@@ -967,7 +1072,9 @@ public class BroadcastConsoleScreen extends Screen {
         }
         if (this.autoPlayPageOpen && handleAutoPlayPageClick(mouseX, mouseY))
             return true;
-        if (!this.logPageOpen && !this.autoPlayPageOpen
+        if (this.bgmPageOpen && handleBgmPageClick(mouseX, mouseY))
+            return true;
+        if (!this.logPageOpen && !this.autoPlayPageOpen && !this.bgmPageOpen
                 && mouseX >= this.tableX && mouseX <= this.tableX + this.tableW
                 && mouseY >= this.bodyTop && mouseY <= this.bodyBottom) {
             int index = (int) ((mouseY - this.bodyTop + this.scroll) / ROW_H);
@@ -1246,6 +1353,15 @@ public class BroadcastConsoleScreen extends Screen {
             }
             return true;
         }
+        if (this.bgmPageOpen) {
+            int step = scrollY > 0 ? -1 : 1;
+            if (inside(mouseX, mouseY, apLeftX(), apPresetListY(), apLeftW(), apPresetListH())) {
+                this.bgmMusicScroll = clamp(this.bgmMusicScroll + step, 0, bgmMusicMaxScroll());
+            } else if (inside(mouseX, mouseY, apRightX(), apEntryListY(), apRightW(), apEntryListH())) {
+                this.bgmEntryScroll = clamp(this.bgmEntryScroll + step, 0, bgmEntryMaxScroll());
+            }
+            return true;
+        }
         if (this.logPageOpen) {
             int step = scrollY > 0 ? -30 : 30;
             this.logPageScroll = clamp(this.logPageScroll + step, 0, this.logPageMaxScroll);
@@ -1356,6 +1472,8 @@ public class BroadcastConsoleScreen extends Screen {
             drawLogPage(gui);
         else if (this.autoPlayPageOpen)
             drawAutoPlayPage(gui, mouseX, mouseY);
+        else if (this.bgmPageOpen)
+            drawBgmPage(gui, mouseX, mouseY);
         else {
             drawTable(gui, mouseX, mouseY);
             drawLogPanel(gui);
@@ -1430,7 +1548,7 @@ public class BroadcastConsoleScreen extends Screen {
         gui.fill(this.winX + 2, bottom - 1, this.winX + this.winW - 2, bottom, WIN_BORDER);
         gui.fill(this.winX + 2, top, this.winX + this.winW - 2, top + 1, WIN_EDGE_DARK);
 
-        int infoX = this.winX + 8 + (this.toolBtnW + 6) * 7 + 14;
+        int infoX = this.winX + 8 + (this.toolBtnW + 6) * 8 + 14;
         int infoW = this.winX + this.winW - 12 - infoX;
         if (infoW < 40)
             return;
@@ -2092,6 +2210,327 @@ public class BroadcastConsoleScreen extends Screen {
             int index = row * 2 + column;
             if (index >= 0 && index < this.playRegions.size())
                 toggleAutoPlayRegion(this.playRegions.get(index));
+            return true;
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------
+    // 站内背景音乐（BGM）页
+    // ------------------------------------------------------------------
+
+    private void initBgmWidgets() {
+        int headerY = apTop() + 4;
+        this.bgmToggleBtn = this.addRenderableWidget(ToolButton.toolBuilder(
+                Component.translatable(this.bgmEnabled ? "create_stationbroadcast.console.autoplay.on" : "create_stationbroadcast.console.autoplay.off"),
+                b -> toggleBgmEnabled()).bounds(apX() + 110, headerY, 82, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.bgmModeBtn = this.addRenderableWidget(ToolButton.toolBuilder(
+                bgmModeLabel(), b -> cycleBgmMode()).bounds(apX() + 196, headerY, 88, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.bgmDuckBox = new EditBox(this.font, apX() + 352, headerY + 1, 34, 16,
+            Component.translatable("create_stationbroadcast.console.bgm.duck_hint"));
+        this.bgmDuckBox.setMaxLength(3);
+        this.bgmDuckBox.setValue(String.valueOf(this.bgmDuckPercent));
+        this.addRenderableWidget(this.bgmDuckBox);
+        this.bgmSaveBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.save"),
+                b -> saveBgm()).bounds(apX() + apW() - 68, headerY, 60, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+
+        int cy = apControlsY();
+        this.bgmDeleteBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.delete"),
+                b -> deleteSelectedBgmEntry()).bounds(apRightX(), cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.bgmUpBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.autoplay.button.up"),
+                b -> moveSelectedBgmEntry(-1)).bounds(apRightX() + 46, cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.bgmDownBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.autoplay.button.down"),
+                b -> moveSelectedBgmEntry(1)).bounds(apRightX() + 92, cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.bgmClearBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.clear"),
+                b -> clearBgmEntries()).bounds(apRightX() + 138, cy, 42, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        this.bgmVolumeBox = new EditBox(this.font, apRightX() + 4, apRegionY() + 38, 44, 16,
+            Component.translatable("create_stationbroadcast.console.bgm.volume_hint"));
+        this.bgmVolumeBox.setMaxLength(3);
+        this.bgmVolumeBox.setValue(String.valueOf(BGM_DEFAULT_VOLUME));
+        this.addRenderableWidget(this.bgmVolumeBox);
+        this.bgmAddBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.autoplay.button.add"),
+                b -> addSelectedMusicToBgm()).bounds(apLeftX(), apAddY(), apLeftW(), 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
+        syncBgmVolumeBox();
+    }
+
+    private Component bgmModeLabel() {
+        return Component.translatable(switch (this.bgmMode) {
+            case BGM_MODE_SHUFFLE -> "create_stationbroadcast.console.bgm.mode.shuffle";
+            case BGM_MODE_SINGLE -> "create_stationbroadcast.console.bgm.mode.single";
+            default -> "create_stationbroadcast.console.bgm.mode.sequential";
+        });
+    }
+
+    private static int normalizeBgmMode(int mode) {
+        return mode == BGM_MODE_SHUFFLE || mode == BGM_MODE_SINGLE ? mode : BGM_MODE_SEQUENTIAL;
+    }
+
+    private BgmEntry selectedBgmEntry() {
+        if (this.bgmSelectedEntry < 0 || this.bgmSelectedEntry >= this.bgmEntries.size())
+            return null;
+        return this.bgmEntries.get(this.bgmSelectedEntry);
+    }
+
+    private void syncBgmVolumeBox() {
+        if (this.bgmVolumeBox == null)
+            return;
+        BgmEntry selected = selectedBgmEntry();
+        this.bgmVolumeBox.setValue(String.valueOf(selected == null ? BGM_DEFAULT_VOLUME : selected.volumePercent()));
+    }
+
+    private void applyBgmVolumeBox() {
+        BgmEntry selected = selectedBgmEntry();
+        if (selected == null || this.bgmVolumeBox == null)
+            return;
+        int volume = selected.volumePercent();
+        try {
+            volume = clamp(Integer.parseInt(this.bgmVolumeBox.getValue().trim()), BGM_MIN_VOLUME, BGM_MAX_VOLUME);
+        } catch (NumberFormatException ignored) {
+            volume = selected.volumePercent();
+        }
+        this.bgmEntries.set(this.bgmSelectedEntry, new BgmEntry(selected.token(), volume, selected.enabled()));
+        this.bgmVolumeBox.setValue(String.valueOf(volume));
+    }
+
+    private int bgmMusicMaxScroll() {
+        int visible = Math.max(1, apPresetListH() / BGM_ROW_H);
+        return Math.max(0, this.musicTokens.size() - visible);
+    }
+
+    private int bgmEntryMaxScroll() {
+        int visible = Math.max(1, apEntryListH() / BGM_ENTRY_ROW_H);
+        return Math.max(0, this.bgmEntries.size() - visible);
+    }
+
+    private void toggleBgmEnabled() {
+        this.bgmEnabled = !this.bgmEnabled;
+        setStatus(this.bgmEnabled ? "create_stationbroadcast.console.status.bgm_on"
+            : "create_stationbroadcast.console.status.bgm_off", StatusKind.OK);
+        refreshWidgets();
+    }
+
+    private void cycleBgmMode() {
+        this.bgmMode = (this.bgmMode + 1) % 3;
+        refreshWidgets();
+    }
+
+    private void addSelectedMusicToBgm() {
+        if (this.bgmSelectedMusic < 0 || this.bgmSelectedMusic >= this.musicTokens.size()) {
+            setStatus("create_stationbroadcast.console.status.select_audio_first", StatusKind.OK);
+            return;
+        }
+        String token = this.musicTokens.get(this.bgmSelectedMusic);
+        for (BgmEntry entry : this.bgmEntries) {
+            if (entry.token().equals(token)) {
+                setStatus("create_stationbroadcast.console.status.bgm_already_added", StatusKind.OK, token);
+                return;
+            }
+        }
+        this.bgmEntries.add(new BgmEntry(token, BGM_DEFAULT_VOLUME, true));
+        this.bgmSelectedEntry = this.bgmEntries.size() - 1;
+        syncBgmVolumeBox();
+        int visible = Math.max(1, apEntryListH() / BGM_ENTRY_ROW_H);
+        this.bgmEntryScroll = Math.max(0, this.bgmEntries.size() - visible);
+        setStatus("create_stationbroadcast.console.status.entry_added", StatusKind.OK, token);
+    }
+
+    private void deleteSelectedBgmEntry() {
+        if (this.bgmSelectedEntry < 0 || this.bgmSelectedEntry >= this.bgmEntries.size()) {
+            setStatus("create_stationbroadcast.console.status.select_one_first", StatusKind.OK);
+            return;
+        }
+        this.bgmEntries.remove(this.bgmSelectedEntry);
+        if (this.bgmEntries.isEmpty())
+            this.bgmSelectedEntry = -1;
+        else
+            this.bgmSelectedEntry = Math.min(this.bgmSelectedEntry, this.bgmEntries.size() - 1);
+        syncBgmVolumeBox();
+        this.bgmEntryScroll = clamp(this.bgmEntryScroll, 0, bgmEntryMaxScroll());
+        setStatus("create_stationbroadcast.console.status.entry_deleted", StatusKind.OK);
+    }
+
+    private void moveSelectedBgmEntry(int delta) {
+        int index = this.bgmSelectedEntry;
+        int target = index + delta;
+        if (index < 0 || index >= this.bgmEntries.size() || target < 0 || target >= this.bgmEntries.size())
+            return;
+        BgmEntry entry = this.bgmEntries.remove(index);
+        this.bgmEntries.add(target, entry);
+        this.bgmSelectedEntry = target;
+        setStatus("create_stationbroadcast.console.status.order_changed", StatusKind.OK);
+    }
+
+    private void clearBgmEntries() {
+        this.bgmEntries.clear();
+        this.bgmSelectedEntry = -1;
+        this.bgmEntryScroll = 0;
+        syncBgmVolumeBox();
+        setStatus("create_stationbroadcast.console.status.list_cleared", StatusKind.OK);
+    }
+
+    private void toggleBgmEntryEnabled(int index) {
+        if (index < 0 || index >= this.bgmEntries.size())
+            return;
+        BgmEntry entry = this.bgmEntries.get(index);
+        this.bgmEntries.set(index, new BgmEntry(entry.token(), entry.volumePercent(), !entry.enabled()));
+        setStatus(this.bgmEntries.get(index).enabled()
+            ? "create_stationbroadcast.console.status.entry_enabled"
+            : "create_stationbroadcast.console.status.entry_disabled", StatusKind.OK);
+    }
+
+    private void saveBgm() {
+        if (this.stationId.isEmpty()) {
+            setStatus("create_stationbroadcast.console.status.bind_first", StatusKind.OK);
+            return;
+        }
+        applyBgmVolumeBox();
+        int duck = this.bgmDuckPercent;
+        if (this.bgmDuckBox != null) {
+            try {
+                duck = clamp(Integer.parseInt(this.bgmDuckBox.getValue().trim()), BGM_MIN_DUCK, BGM_MAX_DUCK);
+            } catch (NumberFormatException ignored) {
+                duck = this.bgmDuckPercent;
+            }
+        }
+        this.bgmDuckPercent = duck;
+        if (this.bgmDuckBox != null)
+            this.bgmDuckBox.setValue(String.valueOf(duck));
+
+        List<BroadcastConsoleBgmPacket.Entry> entries = new ArrayList<>(this.bgmEntries.size());
+        for (BgmEntry entry : this.bgmEntries)
+            entries.add(new BroadcastConsoleBgmPacket.Entry(entry.token(), entry.volumePercent(), entry.enabled()));
+        PacketDistributor.sendToServer(new BroadcastConsoleBgmPacket(
+            this.consolePos, this.bgmEnabled, this.bgmMode, duck, entries));
+        setStatus("create_stationbroadcast.console.status.bgm_saved", StatusKind.OK);
+    }
+
+    private void drawBgmPage(GuiGraphics gui, int mouseX, int mouseY) {
+        int x = apX();
+        int w = apW();
+        int top = apTop();
+        int bottom = apBottom();
+        gui.fill(x, top, x + w, bottom, 0xFFFFFFFF);
+        gui.fill(x, top, x + w, top + 1, WIN_BORDER);
+        gui.fill(x, top, x + 1, bottom, WIN_BORDER);
+        gui.fill(x + w - 1, top, x + w, bottom, WIN_BORDER);
+        gui.fill(x, bottom - 1, x + w, bottom, WIN_BORDER);
+
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.title"), x + 8, top + 9, TEXT, false);
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.duck"), x + 290, top + 9, TEXT, false);
+        gui.drawString(this.font, "%", x + 389, top + 9, TEXT, false);
+        gui.fill(x + 8, top + 42, x + w - 8, top + 43, GRID);
+
+        int lx = apLeftX();
+        int ly = apPresetListY();
+        int lw = apLeftW();
+        int lh = apPresetListH();
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.library"), lx, apContentTop(), TEXT, false);
+        drawListFrame(gui, lx, ly, lw, lh);
+        this.bgmMusicScroll = clamp(this.bgmMusicScroll, 0, bgmMusicMaxScroll());
+        gui.enableScissor(lx + 1, ly + 1, lx + lw - 1, ly + lh - 1);
+        if (this.musicTokens.isEmpty()) {
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.library_empty"), lx + 4, ly + 4, TEXT_DIM, false);
+        } else {
+            for (int i = 0; i < this.musicTokens.size(); i++) {
+                int rowY = ly + i * BGM_ROW_H - this.bgmMusicScroll * BGM_ROW_H;
+                if (rowY + BGM_ROW_H <= ly || rowY >= ly + lh)
+                    continue;
+                boolean selected = i == this.bgmSelectedMusic;
+                boolean hovered = mouseX >= lx && mouseX < lx + lw
+                    && mouseY >= rowY && mouseY < rowY + BGM_ROW_H;
+                if (selected)
+                    gui.fill(lx + 1, rowY, lx + lw - 1, rowY + BGM_ROW_H, ROW_SELECT);
+                else if (hovered)
+                    gui.fill(lx + 1, rowY, lx + lw - 1, rowY + BGM_ROW_H, ROW_HOVER);
+                String token = this.musicTokens.get(i);
+                gui.drawString(this.font, fit((selected ? "▶ " : "   ") + token, lw - 8),
+                    lx + 4, rowY + 3, selected ? TEXT_BLUE : TEXT, false);
+            }
+        }
+        gui.disableScissor();
+        drawListScrollbar(gui, lx + lw - 5, ly + 2, lh - 4, this.bgmMusicScroll, bgmMusicMaxScroll());
+
+        int rx = apRightX();
+        int rw = apRightW();
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.playlist_count",
+            this.bgmEntries.size()), rx, apContentTop(), TEXT, false);
+        int ey = apEntryListY();
+        int eh = apEntryListH();
+        drawListFrame(gui, rx, ey, rw, eh);
+        this.bgmEntryScroll = clamp(this.bgmEntryScroll, 0, bgmEntryMaxScroll());
+        gui.enableScissor(rx + 1, ey + 1, rx + rw - 1, ey + eh - 1);
+        if (this.bgmEntries.isEmpty()) {
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.no_entries"), rx + 6, ey + 6, TEXT_DIM, false);
+        } else {
+            for (int i = 0; i < this.bgmEntries.size(); i++) {
+                int rowY = ey + i * BGM_ENTRY_ROW_H - this.bgmEntryScroll * BGM_ENTRY_ROW_H;
+                if (rowY + BGM_ENTRY_ROW_H <= ey || rowY >= ey + eh)
+                    continue;
+                BgmEntry entry = this.bgmEntries.get(i);
+                boolean selected = i == this.bgmSelectedEntry;
+                boolean hovered = mouseX >= rx && mouseX < rx + rw
+                    && mouseY >= rowY && mouseY < rowY + BGM_ENTRY_ROW_H;
+                if (selected)
+                    gui.fill(rx + 1, rowY, rx + rw - 1, rowY + BGM_ENTRY_ROW_H, ROW_SELECT);
+                else if (hovered)
+                    gui.fill(rx + 1, rowY, rx + rw - 1, rowY + BGM_ENTRY_ROW_H, ROW_HOVER);
+                drawCheckBox(gui, rx + 4, rowY + 3, entry.enabled());
+                gui.drawString(this.font, (i + 1) + ".", rx + 17, rowY + 4, TEXT_DIM, false);
+                String volume = entry.volumePercent() + "%";
+                int volumeWidth = this.font.width(volume);
+                gui.drawString(this.font, volume, rx + rw - 8 - volumeWidth, rowY + 4, TEXT_AMBER, false);
+                int nameWidth = rw - 34 - volumeWidth - 8;
+                gui.drawString(this.font, fit(entry.token(), Math.max(20, nameWidth)), rx + 28, rowY + 4,
+                    entry.enabled() ? TEXT : TEXT_DIM, false);
+            }
+        }
+        gui.disableScissor();
+        drawListScrollbar(gui, rx + rw - 5, ey + 2, eh - 4, this.bgmEntryScroll, bgmEntryMaxScroll());
+
+        int ry = apRegionY();
+        int rh = apRegionPanelH();
+        drawListFrame(gui, rx, ry, rw, rh);
+        BgmEntry selected = selectedBgmEntry();
+        gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.volume_title"), rx + 4, ry + 4, TEXT, false);
+        if (selected != null) {
+            gui.drawString(this.font, fit("♪ " + selected.token(), rw - 8), rx + 4, ry + 18, TEXT_BLUE, false);
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.volume_hint"),
+                rx + 54, ry + 42, TEXT_DIM, false);
+        } else {
+            gui.drawString(this.font, Component.translatable("create_stationbroadcast.console.bgm.select_one"), rx + 4, ry + 22, TEXT_DIM, false);
+        }
+    }
+
+    private boolean handleBgmPageClick(double mouseX, double mouseY) {
+        int lx = apLeftX();
+        int ly = apPresetListY();
+        if (inside(mouseX, mouseY, lx, ly, apLeftW(), apPresetListH())) {
+            int index = (int) ((mouseY - ly) / BGM_ROW_H) + this.bgmMusicScroll;
+            if (index >= 0 && index < this.musicTokens.size())
+                this.bgmSelectedMusic = index;
+            return true;
+        }
+        int rx = apRightX();
+        int ey = apEntryListY();
+        int rw = apRightW();
+        if (inside(mouseX, mouseY, rx, ey, rw, apEntryListH())) {
+            int index = (int) ((mouseY - ey) / BGM_ENTRY_ROW_H) + this.bgmEntryScroll;
+            if (index >= 0 && index < this.bgmEntries.size()) {
+                if (mouseX >= rx + 3 && mouseX < rx + 16) {
+                    toggleBgmEntryEnabled(index);
+                } else {
+                    this.bgmSelectedEntry = index;
+                    syncBgmVolumeBox();
+                }
+            }
             return true;
         }
         return false;
@@ -2817,6 +3256,15 @@ public class BroadcastConsoleScreen extends Screen {
                 gui.fill(x + 12, y + 4, x + 15, y + 5, 0xFF2D8A4A);
                 gui.fill(x + 12, y + 6, x + 14, y + 7, 0xFF2D8A4A);
                 gui.fill(x + 12, y + 8, x + 15, y + 9, 0xFF2D8A4A);
+            }
+            case ICON_BGM -> {
+                int color = 0xFF4A6E9C;
+                gui.fill(x + 9, y + 2, x + 11, y + 12, color);
+                gui.fill(x + 9, y + 2, x + 15, y + 5, color);
+                gui.fill(x + 4, y + 10, x + 10, y + 14, color);
+                int accent = 0xFFD9822B;
+                gui.fill(x + 1, y + 3, x + 3, y + 5, accent);
+                gui.fill(x + 1, y + 8, x + 3, y + 10, accent);
             }
             default -> {
             }

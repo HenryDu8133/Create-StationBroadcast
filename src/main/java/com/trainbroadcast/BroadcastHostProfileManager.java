@@ -38,6 +38,18 @@ public final class BroadcastHostProfileManager {
     public static final int MAX_AUTO_PLAY_INTERVAL_SECONDS = 600;
     public static final int MAX_AUTO_PLAY_ENTRIES = 128;
 
+    public static final int MAX_BGM_ENTRIES = 128;
+    public static final int DEFAULT_BGM_VOLUME_PERCENT = 100;
+    public static final int MIN_BGM_VOLUME_PERCENT = 0;
+    public static final int MAX_BGM_VOLUME_PERCENT = 200;
+    /** 广播期间 BGM 压低到的默认比例（百分比）。 */
+    public static final int DEFAULT_BGM_DUCK_PERCENT = 15;
+    public static final int MIN_BGM_DUCK_PERCENT = 0;
+    public static final int MAX_BGM_DUCK_PERCENT = 100;
+    public static final int BGM_MODE_SEQUENTIAL = 0;
+    public static final int BGM_MODE_SHUFFLE = 1;
+    public static final int BGM_MODE_SINGLE = 2;
+
     private final Map<String, HostProfile> profiles = new LinkedHashMap<>();
     private final Map<String, String> hostAssignments = new LinkedHashMap<>();
     private boolean loaded;
@@ -237,6 +249,63 @@ public final class BroadcastHostProfileManager {
             Math.min(MAX_AUTO_PLAY_INTERVAL_SECONDS, seconds));
     }
 
+    public synchronized void saveBgmSettings(String stationId, boolean enabled, int mode, int duckPercent,
+                                             List<BgmEntry> entries) {
+        loadIfNeeded();
+        String normalizedStationId = normalize(stationId);
+        if (normalizedStationId.isEmpty())
+            return;
+
+        HostProfile profile = copy(profiles.get(key(normalizedStationId)));
+        if (profile == null) {
+            profile = new HostProfile();
+            profile.stationId = normalizedStationId;
+        }
+        profile.bgmEnabled = enabled;
+        profile.bgmMode = clampBgmMode(mode);
+        profile.bgmDuckPercent = clampBgmDuckPercent(duckPercent);
+        profile.bgmEntries = sanitizeBgmEntries(entries);
+        profiles.put(key(normalizedStationId), profile);
+        writeFile();
+        LOGGER.debug("Saved BGM settings for station {} (enabled={}, mode={}, duck={}%, entries={})",
+            normalizedStationId, profile.bgmEnabled, profile.bgmMode, profile.bgmDuckPercent,
+            profile.bgmEntries.size());
+    }
+
+    private static List<BgmEntry> sanitizeBgmEntries(List<BgmEntry> entries) {
+        List<BgmEntry> result = new ArrayList<>();
+        if (entries == null)
+            return result;
+        for (BgmEntry entry : entries) {
+            if (entry == null)
+                continue;
+            String token = normalize(entry.token);
+            if (token.isEmpty())
+                continue;
+            BgmEntry copy = new BgmEntry();
+            copy.token = token;
+            copy.volumePercent = clampBgmVolumePercent(entry.volumePercent);
+            copy.enabled = entry.enabled;
+            result.add(copy);
+            if (result.size() >= MAX_BGM_ENTRIES)
+                break;
+        }
+        return result;
+    }
+
+    public static int clampBgmVolumePercent(int percent) {
+        return Math.max(MIN_BGM_VOLUME_PERCENT, Math.min(MAX_BGM_VOLUME_PERCENT, percent));
+    }
+
+    public static int clampBgmDuckPercent(int percent) {
+        return Math.max(MIN_BGM_DUCK_PERCENT, Math.min(MAX_BGM_DUCK_PERCENT, percent));
+    }
+
+    public static int clampBgmMode(int mode) {
+        return mode < BGM_MODE_SEQUENTIAL || mode > BGM_MODE_SINGLE
+            ? BGM_MODE_SEQUENTIAL : mode;
+    }
+
     private void applySpeakerBindings(MinecraftServer server, String stationId, HostProfile profile) {
         Set<String> relatedStations = new LinkedHashSet<>();
         for (String station : CreateStationResolver.collectStationNames(server)) {
@@ -382,6 +451,10 @@ public final class BroadcastHostProfileManager {
         copy.autoPlayEnabled = source.autoPlayEnabled;
         copy.autoPlayIntervalSeconds = clampAutoPlayInterval(source.autoPlayIntervalSeconds);
         copy.autoPlayEntries = sanitizeEntries(source.autoPlayEntries);
+        copy.bgmEnabled = source.bgmEnabled;
+        copy.bgmMode = clampBgmMode(source.bgmMode);
+        copy.bgmDuckPercent = clampBgmDuckPercent(source.bgmDuckPercent);
+        copy.bgmEntries = sanitizeBgmEntries(source.bgmEntries);
         copy.speakerBindings = new ArrayList<>();
         if (source.speakerBindings != null) {
             for (SpeakerBinding binding : source.speakerBindings) {
@@ -447,12 +520,22 @@ public final class BroadcastHostProfileManager {
         public boolean autoPlayEnabled;
         public int autoPlayIntervalSeconds = DEFAULT_AUTO_PLAY_INTERVAL_SECONDS;
         public List<AutoPlayEntry> autoPlayEntries = new ArrayList<>();
+        public boolean bgmEnabled;
+        public int bgmMode = BGM_MODE_SEQUENTIAL;
+        public int bgmDuckPercent = DEFAULT_BGM_DUCK_PERCENT;
+        public List<BgmEntry> bgmEntries = new ArrayList<>();
     }
 
     public static final class AutoPlayEntry {
         public String token = "";
         public String promptToken = "";
         public List<String> regions = new ArrayList<>();
+        public boolean enabled = true;
+    }
+
+    public static final class BgmEntry {
+        public String token = "";
+        public int volumePercent = DEFAULT_BGM_VOLUME_PERCENT;
         public boolean enabled = true;
     }
 

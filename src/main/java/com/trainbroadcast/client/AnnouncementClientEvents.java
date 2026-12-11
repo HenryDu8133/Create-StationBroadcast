@@ -13,10 +13,12 @@ public class AnnouncementClientEvents {
     public void onClientTick(ClientTickEvent.Post event) {
         AudioManager.maintain();
         AnnouncementSequencer.tick();
+        BgmController.tick();
     }
 
     @SubscribeEvent
     public void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         AnnouncementSequencer.stop();
+        BgmController.stop();
     }
 }

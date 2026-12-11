@@ -71,6 +71,7 @@ public class TrainBroadcast {
         NeoForge.EVENT_BUS.register(TemplateManager.INSTANCE);
         NeoForge.EVENT_BUS.addListener(TrainAudioReporter::onServerTick);
         NeoForge.EVENT_BUS.addListener(AutoPlayManager::onServerTick);
+        NeoForge.EVENT_BUS.addListener(BgmManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(TrainBroadcast::onServerStopping);
 
         modEventBus.addListener(TrainBroadcast::onConfigLoaded);
@@ -91,6 +92,7 @@ public class TrainBroadcast {
         SpeakerRegistry.clear();
         SpeakerEvents.clear();
         AutoPlayManager.clear();
+        BgmManager.clear();
         BroadcastHostProfileManager.INSTANCE.reset();
         DETECTOR.clear();
     }
@@ -225,6 +227,18 @@ public class TrainBroadcast {
             com.trainbroadcast.network.BroadcastHostSetMappingPacket.TYPE,
             com.trainbroadcast.network.BroadcastHostSetMappingPacket.STREAM_CODEC,
             com.trainbroadcast.network.BroadcastHostSetMappingPacket::handle);
+        registrar.playToServer(
+            com.trainbroadcast.network.BroadcastConsoleBgmPacket.TYPE,
+            com.trainbroadcast.network.BroadcastConsoleBgmPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BroadcastConsoleBgmPacket::handle);
+        registrar.playToClient(
+            com.trainbroadcast.network.BgmSyncPacket.TYPE,
+            com.trainbroadcast.network.BgmSyncPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BgmSyncPacket::handle);
+        registrar.playToClient(
+            com.trainbroadcast.network.BgmStopPacket.TYPE,
+            com.trainbroadcast.network.BgmStopPacket.STREAM_CODEC,
+            com.trainbroadcast.network.BgmStopPacket::handle);
     }
 
     // -------- Override persistence (supports repo set/save commands) --------

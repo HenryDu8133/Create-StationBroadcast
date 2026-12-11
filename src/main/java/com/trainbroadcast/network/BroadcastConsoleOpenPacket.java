@@ -21,19 +21,30 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
                                          List<String> delayReasons, List<String> platforms,
                                          int speakerCount,
                                          boolean autoPlayEnabled, int autoPlayIntervalSeconds,
-                                         List<AutoPlayEntry> autoPlayEntries) implements CustomPacketPayload {
+                                         List<AutoPlayEntry> autoPlayEntries,
+                                         boolean bgmEnabled, int bgmMode, int bgmDuckPercent,
+                                         List<BgmEntry> bgmEntries, List<String> musicTokens)
+        implements CustomPacketPayload {
 
     private static final int MAX_STATIONS = 512;
     private static final int MAX_LINES = 128;
     private static final int MAX_PRESETS = 4096;
     private static final int MAX_AUTO_PLAY_ENTRIES = 128;
     private static final int MAX_AUTO_PLAY_REGIONS = 64;
+    private static final int MAX_BGM_ENTRIES = 128;
+    private static final int MAX_MUSIC_TOKENS = 8192;
 
     public record AutoPlayEntry(String token, String promptToken, List<String> regions, boolean enabled) {
         public AutoPlayEntry {
             token = token == null ? "" : token;
             promptToken = promptToken == null ? "" : promptToken;
             regions = regions == null ? List.of() : List.copyOf(regions);
+        }
+    }
+
+    public record BgmEntry(String token, int volumePercent, boolean enabled) {
+        public BgmEntry {
+            token = token == null ? "" : token;
         }
     }
 
@@ -51,6 +62,8 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
         delayReasons = List.copyOf(delayReasons);
         platforms = List.copyOf(platforms);
         autoPlayEntries = List.copyOf(autoPlayEntries);
+        bgmEntries = List.copyOf(bgmEntries);
+        musicTokens = List.copyOf(musicTokens);
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, BroadcastConsoleOpenPacket packet) {
@@ -87,6 +100,18 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
             for (String region : entry.regions())
                 buf.writeUtf(safe(region, 128), 128);
         }
+        buf.writeBoolean(packet.bgmEnabled());
+        buf.writeVarInt(packet.bgmMode());
+        buf.writeVarInt(packet.bgmDuckPercent());
+        buf.writeVarInt(packet.bgmEntries().size());
+        for (BgmEntry entry : packet.bgmEntries()) {
+            buf.writeUtf(safe(entry.token(), 256), 256);
+            buf.writeVarInt(entry.volumePercent());
+            buf.writeBoolean(entry.enabled());
+        }
+        buf.writeVarInt(packet.musicTokens().size());
+        for (String token : packet.musicTokens())
+            buf.writeUtf(safe(token, 256), 256);
     }
 
     private static String safe(String value, int max) {
@@ -138,8 +163,24 @@ public record BroadcastConsoleOpenPacket(BlockPos consolePos, String stationId, 
                 regions.add(buf.readUtf(128));
             autoPlayEntries.add(new AutoPlayEntry(token, promptToken, regions, enabled));
         }
+        boolean bgmEnabled = buf.readBoolean();
+        int bgmMode = buf.readVarInt();
+        int bgmDuckPercent = buf.readVarInt();
+        int bgmCount = readCount(buf, MAX_BGM_ENTRIES, "bgm");
+        List<BgmEntry> bgmEntries = new ArrayList<>(bgmCount);
+        for (int i = 0; i < bgmCount; i++) {
+            String token = buf.readUtf(256);
+            int volumePercent = buf.readVarInt();
+            boolean enabled = buf.readBoolean();
+            bgmEntries.add(new BgmEntry(token, volumePercent, enabled));
+        }
+        int musicCount = readCount(buf, MAX_MUSIC_TOKENS, "music");
+        List<String> musicTokens = new ArrayList<>(musicCount);
+        for (int i = 0; i < musicCount; i++)
+            musicTokens.add(buf.readUtf(256));
         return new BroadcastConsoleOpenPacket(pos, stationId, chineseName, stations, lines, presets,
-            beeps, reasons, platforms, speakerCount, autoPlayEnabled, autoPlayInterval, autoPlayEntries);
+            beeps, reasons, platforms, speakerCount, autoPlayEnabled, autoPlayInterval, autoPlayEntries,
+            bgmEnabled, bgmMode, bgmDuckPercent, bgmEntries, musicTokens);
     }
 
     private static int readCount(RegistryFriendlyByteBuf buf, int max, String kind) {
