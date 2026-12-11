@@ -13,7 +13,6 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -88,7 +87,7 @@ public final class RemoteAudioIndexManager {
 
     public static Map<String, List<String>> categorizedTokens() {
         Map<String, List<String>> result = new LinkedHashMap<>();
-        cache.files().values().stream()
+        cache.all().stream()
             .limit(MAX_CLIENT_TOKENS)
             .forEach(file -> {
                 String cat = file.category() == null || file.category().isBlank() ? "uncategorized" : file.category();
@@ -357,22 +356,26 @@ public final class RemoteAudioIndexManager {
             String assetBase = sourceUrl.isBlank() ? effectiveBase : normalizeAssetBase(sourceUrl, effectiveBase);
             boolean unchanged = root.has("unchanged") && root.get("unchanged").getAsBoolean();
             if (unchanged && sameSource && !previous.files().isEmpty()) {
-                Cache next = new Cache(assetBase, version.isBlank() ? previous.version() : version, previous.files());
+                Cache next = new Cache(assetBase, version.isBlank() ? previous.version() : version,
+                    previous.files(), previous.all());
                 cache = next;
                 saveCache(next);
-                return success(next, true, Component.translatable("create_stationbroadcast.audio.index.unchanged", next.files().size()));
+                return success(next, true, Component.translatable("create_stationbroadcast.audio.index.unchanged", next.all().size()));
             }
 
-            Map<String, AudioFile> parsed = parseFiles(root.get("files"), assetBase);
+            List<AudioFile> parsed = parseFiles(root.get("files"), assetBase);
             if (parsed.isEmpty())
                 parsed = parseCategorizedTokens(root.get("categorizedTokens"), assetBase);
             if (parsed.isEmpty())
                 return failure(rawUrl, Component.translatable("create_stationbroadcast.audio.index.error.no_entries"));
 
-            Cache next = new Cache(assetBase, version, Map.copyOf(parsed));
+            Map<String, AudioFile> byToken = new LinkedHashMap<>();
+            for (AudioFile file : parsed)
+                byToken.put(file.token().toLowerCase(Locale.ROOT), file);
+            Cache next = new Cache(assetBase, version, Map.copyOf(byToken), List.copyOf(parsed));
             cache = next;
             saveCache(next);
-            return success(next, false, Component.translatable("create_stationbroadcast.audio.index.loaded", next.files().size()));
+            return success(next, false, Component.translatable("create_stationbroadcast.audio.index.loaded", next.all().size()));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return failure(rawUrl, Component.translatable("create_stationbroadcast.audio.index.error.interrupted"));
@@ -384,7 +387,7 @@ public final class RemoteAudioIndexManager {
 
     private static RefreshResult success(Cache value, boolean unchanged, Component notice) {
         Map<String, List<String>> categorized = new LinkedHashMap<>();
-        value.files().values().stream()
+        value.all().stream()
             .limit(MAX_CLIENT_TOKENS)
             .forEach(file -> {
                 String cat = file.category() == null || file.category().isBlank() ? "uncategorized" : file.category();
@@ -446,13 +449,13 @@ public final class RemoteAudioIndexManager {
         }
     }
 
-    private static Map<String, AudioFile> parseFiles(JsonElement filesElement, String assetBase) {
+    private static List<AudioFile> parseFiles(JsonElement filesElement, String assetBase) {
         if (filesElement == null || !filesElement.isJsonArray())
-            return Map.of();
+            return List.of();
 
         JsonArray rows = filesElement.getAsJsonArray();
         if (rows.size() > MAX_FILES)
-            return Map.of();
+            return List.of();
 
         Map<String, AudioFile> parsed = new LinkedHashMap<>();
         for (JsonElement row : rows) {
@@ -469,15 +472,16 @@ public final class RemoteAudioIndexManager {
             String hash = stringValue(file, "hash").trim().toLowerCase(Locale.ROOT);
             if (!hash.matches("[0-9a-f]{32}"))
                 hash = "";
-            parsed.put(token.toLowerCase(Locale.ROOT),
-                new AudioFile(token, resolvedUrl, hash, stringValue(file, "category")));
+            String category = stringValue(file, "category");
+            parsed.put(categoryKey(category, token),
+                new AudioFile(token, resolvedUrl, hash, category));
         }
-        return parsed;
+        return List.copyOf(parsed.values());
     }
 
-    private static Map<String, AudioFile> parseCategorizedTokens(JsonElement categorizedElement, String assetBase) {
+    private static List<AudioFile> parseCategorizedTokens(JsonElement categorizedElement, String assetBase) {
         if (categorizedElement == null || !categorizedElement.isJsonObject())
-            return Map.of();
+            return List.of();
 
         JsonObject categories = categorizedElement.getAsJsonObject();
         Map<String, AudioFile> parsed = new LinkedHashMap<>();
@@ -495,14 +499,19 @@ public final class RemoteAudioIndexManager {
                 String resolvedUrl = inferManagedAudioUrl(assetBase, category, token);
                 if (resolvedUrl == null)
                     continue;
-                parsed.put(token.toLowerCase(Locale.ROOT),
+                parsed.put(categoryKey(category, token),
                     new AudioFile(token, resolvedUrl, "", category));
                 total++;
                 if (total > MAX_FILES)
-                    return Collections.emptyMap();
+                    return List.of();
             }
         }
-        return parsed;
+        return List.copyOf(parsed.values());
+    }
+
+    private static String categoryKey(String category, String token) {
+        String cat = category == null ? "" : category.trim().toLowerCase(Locale.ROOT);
+        return cat + "\u0000" + token.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String inferManagedAudioUrl(String assetBase, String category, String token) {
@@ -608,14 +617,18 @@ public final class RemoteAudioIndexManager {
             if (disk == null || disk.files == null)
                 return Cache.empty();
             Map<String, AudioFile> files = new LinkedHashMap<>();
+            List<AudioFile> all = new ArrayList<>();
             for (AudioFile file : disk.files) {
-                if (file != null && file.token() != null && file.url() != null)
+                if (file != null && file.token() != null && file.url() != null) {
+                    all.add(file);
                     files.put(file.token().toLowerCase(Locale.ROOT), file);
+                }
             }
             return new Cache(
                 disk.sourceUrl == null ? "" : disk.sourceUrl,
                 disk.version == null ? "" : disk.version,
-                Map.copyOf(files));
+                Map.copyOf(files),
+                List.copyOf(all));
         } catch (Exception e) {
             LOGGER.debug("Failed to load cached remote audio index", e);
             return Cache.empty();
@@ -628,7 +641,7 @@ public final class RemoteAudioIndexManager {
             CacheFile disk = new CacheFile();
             disk.sourceUrl = value.sourceUrl();
             disk.version = value.version();
-            disk.files = new ArrayList<>(value.files().values());
+            disk.files = new ArrayList<>(value.all());
             Files.writeString(CACHE_FILE, GSON.toJson(disk));
         } catch (IOException e) {
             LOGGER.debug("Failed to save cached remote audio index", e);
@@ -644,9 +657,9 @@ public final class RemoteAudioIndexManager {
         }
     }
 
-    private record Cache(String sourceUrl, String version, Map<String, AudioFile> files) {
+    private record Cache(String sourceUrl, String version, Map<String, AudioFile> files, List<AudioFile> all) {
         static Cache empty() {
-            return new Cache("", "", Map.of());
+            return new Cache("", "", Map.of(), List.of());
         }
     }
 
