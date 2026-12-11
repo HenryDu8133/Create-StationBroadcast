@@ -49,6 +49,9 @@ public final class RemoteAudioIndexManager {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final int MAX_FILES = 20_000;
     private static final int MAX_CLIENT_TOKENS = 8_192;
+    // 客户端解析格式版本：解析逻辑变更时递增，使旧的本地缓存失效并强制全量重新解析。
+    // 服务端 version 仅由服务端文件集计算，无法反映客户端解析逻辑的变化。
+    private static final int CACHE_FORMAT = 2;
     private static final Path CACHE_FILE = FMLPaths.CONFIGDIR.get()
         .resolve("create_stationbroadcast").resolve("audio-index-cache.json");
     private static final ScheduledExecutorService WORKER = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -614,7 +617,7 @@ public final class RemoteAudioIndexManager {
             return Cache.empty();
         try {
             CacheFile disk = GSON.fromJson(Files.readString(CACHE_FILE), CacheFile.class);
-            if (disk == null || disk.files == null)
+            if (disk == null || disk.files == null || disk.format != CACHE_FORMAT)
                 return Cache.empty();
             Map<String, AudioFile> files = new LinkedHashMap<>();
             List<AudioFile> all = new ArrayList<>();
@@ -639,6 +642,7 @@ public final class RemoteAudioIndexManager {
         try {
             Files.createDirectories(CACHE_FILE.getParent());
             CacheFile disk = new CacheFile();
+            disk.format = CACHE_FORMAT;
             disk.sourceUrl = value.sourceUrl();
             disk.version = value.version();
             disk.files = new ArrayList<>(value.all());
@@ -664,6 +668,7 @@ public final class RemoteAudioIndexManager {
     }
 
     private static final class CacheFile {
+        int format;
         String sourceUrl;
         String version;
         List<AudioFile> files;
