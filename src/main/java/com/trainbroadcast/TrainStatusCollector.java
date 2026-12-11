@@ -16,7 +16,6 @@ import de.mrjulsen.crn.core.timing.StopTimes;
 import de.mrjulsen.crn.core.train.LiveTrainState;
 import de.mrjulsen.crn.core.train.ServiceState;
 
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
@@ -166,21 +165,17 @@ public final class TrainStatusCollector {
 
     private static String changeNote(TrainSnapshot train) {
         if (train.isCancelled())
-            return tr("create_stationbroadcast.status.cancelled");
+            return "create_stationbroadcast.status.cancelled";
         if (train.serviceState() == ServiceState.DISRUPTED)
-            return tr("create_stationbroadcast.status.disrupted");
+            return "create_stationbroadcast.status.disrupted";
         LiveTrainState live = train.liveState();
         if (live == LiveTrainState.SCHEDULE_PAUSED)
-            return tr("create_stationbroadcast.status.schedule_paused");
+            return "create_stationbroadcast.status.schedule_paused";
         if (live == LiveTrainState.DERAILED)
-            return tr("create_stationbroadcast.status.derailed");
+            return "create_stationbroadcast.status.derailed";
         if (live == LiveTrainState.STALLED)
-            return tr("create_stationbroadcast.status.stalled");
+            return "create_stationbroadcast.status.stalled";
         return "";
-    }
-
-    private static String tr(String key) {
-        return Component.translatable(key).getString();
     }
 
     private static String text(String value) {
@@ -190,18 +185,18 @@ public final class TrainStatusCollector {
     private static String stateText(TrainSnapshot train) {
         LiveTrainState live = train.liveState();
         if (train.isCancelled())
-            return tr("create_stationbroadcast.status.cancelled");
+            return "create_stationbroadcast.status.cancelled";
         if (live == null)
-            return tr("create_stationbroadcast.status.unknown");
+            return "create_stationbroadcast.status.unknown";
         return switch (live) {
-            case AT_STATION -> tr("create_stationbroadcast.status.at_station");
-            case EN_ROUTE -> tr("create_stationbroadcast.status.en_route");
-            case WAITING_FOR_SIGNAL -> tr("create_stationbroadcast.status.waiting_for_signal");
-            case DERAILED -> tr("create_stationbroadcast.status.derailed");
-            case STALLED -> tr("create_stationbroadcast.status.stalled");
-            case SCHEDULE_PAUSED -> tr("create_stationbroadcast.status.schedule_paused");
-            case SCHEDULE_COMPLETED -> tr("create_stationbroadcast.status.schedule_completed");
-            case NO_SCHEDULE -> tr("create_stationbroadcast.status.no_schedule");
+            case AT_STATION -> "create_stationbroadcast.status.at_station";
+            case EN_ROUTE -> "create_stationbroadcast.status.en_route";
+            case WAITING_FOR_SIGNAL -> "create_stationbroadcast.status.waiting_for_signal";
+            case DERAILED -> "create_stationbroadcast.status.derailed";
+            case STALLED -> "create_stationbroadcast.status.stalled";
+            case SCHEDULE_PAUSED -> "create_stationbroadcast.status.schedule_paused";
+            case SCHEDULE_COMPLETED -> "create_stationbroadcast.status.schedule_completed";
+            case NO_SCHEDULE -> "create_stationbroadcast.status.no_schedule";
         };
     }
 

@@ -63,6 +63,7 @@ public class BroadcastConsoleScreen extends Screen {
     private static final int TEXT_BLUE = 0xFF1F5C99;
     private static final int TEXT_RED = 0xFFC0392B;
     private static final int TEXT_GREEN = 0xFF1E7A45;
+    private static final int TEXT_AMBER = 0xFFB26A00;
     private static final int ACCENT_BLUE = 0xFF2F6FB5;
     private static final int CLOCK_BG = 0xFF14171A;
 
@@ -1436,7 +1437,7 @@ public class BroadcastConsoleScreen extends Screen {
         if (this.selectedRow >= 0 && this.selectedRow < this.rows.size()) {
             BroadcastHostTrainStatusPacket.TrainRow row = this.rows.get(this.selectedRow);
             String line1 = Component.translatable("create_stationbroadcast.console.info.selected_train",
-                value(row.name(), "—"), value(row.state(), "")).getString();
+                value(row.name(), "—"), localeText(row.state(), "")).getString();
             String line2 = Component.translatable("create_stationbroadcast.console.info.route",
                 value(row.fromStation(), "—"), value(row.toStation(), "—"),
                 value(row.platform(), "—"), value(row.arrivalClock(), "—")).getString();
@@ -1509,11 +1510,11 @@ public class BroadcastConsoleScreen extends Screen {
             value(row.arrivalClock(), "—"),
             value(row.departureClock(), "—"),
             value(row.platform(), "—"),
-            value(row.state(), "—"),
+            localeText(row.state(), "—"),
             row.delaySeconds() > 0
                 ? Component.translatable("create_stationbroadcast.console.table.delay_minutes", row.delaySeconds()).getString()
                 : Component.translatable("create_stationbroadcast.console.table.ontime").getString(),
-            value(row.changeNote(), "—")
+            localeText(row.changeNote(), "—")
         };
 
         int x = this.tableX;
@@ -1522,8 +1523,8 @@ public class BroadcastConsoleScreen extends Screen {
             int color = TEXT;
             if (i == 5 || i == 6)
                 color = TEXT_BLUE;
-            else if (i == 8 && anomaly)
-                color = TEXT_RED;
+            else if (i == 8)
+                color = anomaly ? TEXT_RED : stateColor(row.state());
             else if (i == 9 && row.delaySeconds() > 0)
                 color = TEXT_RED;
             else if (i == 10 && !row.changeNote().isEmpty())
@@ -2540,7 +2541,8 @@ public class BroadcastConsoleScreen extends Screen {
         int lineH = 17;
 
         gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.train", value(row.name(), "—")), x, y, TEXT, false);
-        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.state", value(row.state(), "—")), col2, y, TEXT, false);
+        gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.state", localeText(row.state(), "—")), col2, y,
+            stateColor(row.state()), false);
         y += lineH;
         gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.line", value(row.line(), "—")), x, y, TEXT, false);
         gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.category", value(row.category(), "—")), col2, y, TEXT, false);
@@ -2564,7 +2566,7 @@ public class BroadcastConsoleScreen extends Screen {
             row.delaySeconds() > 0 ? TEXT_RED : TEXT_GREEN, false);
         String change = row.changeNote().isEmpty()
             ? Component.translatable("create_stationbroadcast.console.detail.change_none").getString()
-            : row.changeNote();
+            : Component.translatable(row.changeNote()).getString();
         gui.drawString(this.font, detailLine("create_stationbroadcast.console.detail.change", change), col2, y,
             row.changeNote().isEmpty() ? TEXT_DIM : TEXT_RED, false);
         y += lineH;
@@ -2656,6 +2658,27 @@ public class BroadcastConsoleScreen extends Screen {
 
     private static String value(String text, String fallback) {
         return text == null || text.isBlank() ? fallback : text;
+    }
+
+    /** 服务端下发的状态/变更字段为翻译键，需在客户端按当前语言解析（避免中文模式下显示英文）。 */
+    private static String localeText(String key, String fallback) {
+        return key == null || key.isBlank() ? fallback : Component.translatable(key).getString();
+    }
+
+    /** 按列车运行状态给出区分色。 */
+    private static int stateColor(String state) {
+        if (state == null || state.isBlank())
+            return TEXT_DIM;
+        return switch (state) {
+            case "create_stationbroadcast.status.at_station" -> TEXT_GREEN;
+            case "create_stationbroadcast.status.en_route" -> TEXT_BLUE;
+            case "create_stationbroadcast.status.waiting_for_signal",
+                 "create_stationbroadcast.status.schedule_paused" -> TEXT_AMBER;
+            case "create_stationbroadcast.status.derailed",
+                 "create_stationbroadcast.status.stalled",
+                 "create_stationbroadcast.status.cancelled" -> TEXT_RED;
+            default -> TEXT_DIM;
+        };
     }
 
     private String fit(String text, int maxWidth) {

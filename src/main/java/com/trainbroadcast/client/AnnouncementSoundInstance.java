@@ -33,6 +33,11 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     static final ResourceLocation SOUND_LOCATION =
         ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "announcement");
 
+    /** 进入音箱覆盖区时的淡入时长（秒），避免音频瞬间起声。 */
+    private static final float FADE_IN_SECONDS = 1.5F;
+    /** 离开音箱覆盖区时的淡出时长（秒），避免音频瞬间截断。 */
+    private static final float FADE_OUT_SECONDS = 1.0F;
+
     interface ClipSource {
         InputStream open() throws IOException;
     }
@@ -45,6 +50,8 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     private volatile boolean stopped;
     private final boolean positional;
     private volatile float targetVolume;
+    /** 每 tick 的音量变化量，由目标音量变化时的淡入/淡出时长推导。 */
+    private volatile float fadeStep;
 
     AnnouncementSoundInstance(List<ClipSource> openers, float volume, float pitch, boolean positional,
                               double x, double y, double z, float skipSeconds) {
@@ -52,8 +59,10 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
         this.openers = new ArrayList<>(openers);
         this.skipSeconds = Math.max(0.0F, skipSeconds);
         this.positional = positional;
-        this.volume = volume;
-        this.targetVolume = volume;
+        // 从静音开始，交由 tick() 按 FADE_IN_SECONDS 淡入，避免进入覆盖区瞬间起声。
+        this.volume = 0.0F;
+        this.targetVolume = Math.max(0.0F, Math.min(2.0F, volume));
+        this.fadeStep = fadeStepFor(this.volume, this.targetVolume);
         this.pitch = pitch;
         this.looping = false;
         this.delay = 0;
@@ -148,16 +157,42 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     }
 
     void setVolume(float volume) {
-        this.targetVolume = Math.max(0.0F, Math.min(2.0F, volume));
+        float clamped = Math.max(0.0F, Math.min(2.0F, volume));
+        if (Math.abs(clamped - this.targetVolume) < 0.001F)
+            return;
+        this.targetVolume = clamped;
+        this.fadeStep = fadeStepFor(this.volume, clamped);
+    }
+
+    /** 依据目标与当前音量之差推导每 tick 步进；相同目标音量重复下发时不会打断进行中的淡入淡出。 */
+    private static float fadeStepFor(float current, float target) {
+        float delta = target - current;
+        if (Math.abs(delta) < 0.0001F)
+            return 0.0F;
+        float seconds = delta > 0.0F ? FADE_IN_SECONDS : FADE_OUT_SECONDS;
+        float ticks = Math.max(1.0F, seconds * 20.0F);
+        return delta / ticks;
     }
 
     @Override
     public void tick() {
+        // 音频流尚未就绪时保持静音，待真正发声后再淡入，避免淡入在无声阶段被空耗。
+        if (!this.opened && this.targetVolume > this.volume) {
+            this.volume = 0.0F;
+            return;
+        }
         float target = this.targetVolume;
-        if (Math.abs(target - this.volume) < 0.005F)
+        float step = this.fadeStep;
+        if (step == 0.0F) {
             this.volume = target;
-        else
-            this.volume += (target - this.volume) * 0.35F;
+            return;
+        }
+        if (Math.abs(target - this.volume) <= Math.abs(step)) {
+            this.volume = target;
+            this.fadeStep = 0.0F;
+        } else {
+            this.volume += step;
+        }
     }
 
     @Override

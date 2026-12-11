@@ -1414,7 +1414,7 @@ public class BroadcastHostScreen extends Screen {
         } else {
             for (BroadcastHostTrainStatusPacket.TrainRow row : this.trainRows) {
                 int color = row.anomaly() ? TEXT_ERROR : TEXT_MAIN;
-                String head = row.name() + "  " + row.state();
+                String head = row.name() + "  " + Component.translatable(row.state()).getString();
                 gui.drawString(this.font, head, 30, rowY, color, false);
                 if (!row.route().isEmpty())
                     gui.drawString(this.font, row.route(), 30 + this.font.width(head) + 12, rowY, TEXT_DIM, false);
@@ -1550,7 +1550,7 @@ public class BroadcastHostScreen extends Screen {
                 result.append(Component.translatable("create_stationbroadcast.host.train.detail.reason", reason));
         }
         if (!row.changeNote().isEmpty())
-            result.append("  · ").append(row.changeNote());
+            result.append("  · ").append(Component.translatable(row.changeNote()));
         return result;
     }
 
