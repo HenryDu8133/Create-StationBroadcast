@@ -33,42 +33,37 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     static final ResourceLocation SOUND_LOCATION =
         ResourceLocation.fromNamespaceAndPath(TrainBroadcast.MODID, "announcement");
 
-    /** 进入音箱覆盖区时的淡入时长（秒），避免音频瞬间起声。 */
-    private static final float FADE_IN_SECONDS = 1.5F;
-    /** 离开音箱覆盖区时的淡出时长（秒），避免音频瞬间截断。 */
-    private static final float FADE_OUT_SECONDS = 1.0F;
-
     interface ClipSource {
         InputStream open() throws IOException;
     }
 
     private final List<ClipSource> openers;
     private final float skipSeconds;
+    /** 音箱覆盖半径（格）；<=0 表示不做距离渐变，覆盖区内维持最大音量。 */
+    private final float rangeRadius;
 
     private volatile ConcatAudioStream stream;
     private volatile boolean opened;
     private volatile boolean stopped;
     private final boolean positional;
-    private volatile float targetVolume;
-    /** 每 tick 的音量变化量，由目标音量变化时的淡入/淡出时长推导。 */
-    private volatile float fadeStep;
+    /** 目标基础音量（音箱配置音量），由 setVolume 更新；实际音量再乘以距离增益。 */
+    private volatile float baseVolume;
 
     AnnouncementSoundInstance(List<ClipSource> openers, float volume, float pitch, boolean positional,
-                              double x, double y, double z, float skipSeconds) {
+                              double x, double y, double z, float skipSeconds, float rangeRadius) {
         super(SOUND_LOCATION, SoundSource.RECORDS, SoundInstance.createUnseededRandom());
         this.openers = new ArrayList<>(openers);
         this.skipSeconds = Math.max(0.0F, skipSeconds);
         this.positional = positional;
-        // 从静音开始，交由 tick() 按 FADE_IN_SECONDS 淡入，避免进入覆盖区瞬间起声。
-        this.volume = 0.0F;
-        this.targetVolume = Math.max(0.0F, Math.min(2.0F, volume));
-        this.fadeStep = fadeStepFor(this.volume, this.targetVolume);
+        this.rangeRadius = rangeRadius;
+        this.baseVolume = Math.max(0.0F, Math.min(2.0F, volume));
         this.pitch = pitch;
         this.looping = false;
         this.delay = 0;
         if (positional) {
             this.relative = false;
-            this.attenuation = SoundInstance.Attenuation.LINEAR;
+            // 距离衰减由本类的 distanceGain() 统一处理，禁用 Minecraft 原生衰减避免双重衰减。
+            this.attenuation = SoundInstance.Attenuation.NONE;
             this.x = x;
             this.y = y;
             this.z = z;
@@ -79,6 +74,8 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
             this.y = 0.0;
             this.z = 0.0;
         }
+        // 按当前玩家位置估算初始音量，保证音频一开始就以正确的距离增益发声，随后由 tick() 跟随距离变化。
+        this.volume = Math.max(0.0F, this.baseVolume * this.distanceGain());
     }
 
     @Override
@@ -157,42 +154,29 @@ final class AnnouncementSoundInstance extends AbstractSoundInstance implements T
     }
 
     void setVolume(float volume) {
-        float clamped = Math.max(0.0F, Math.min(2.0F, volume));
-        if (Math.abs(clamped - this.targetVolume) < 0.001F)
-            return;
-        this.targetVolume = clamped;
-        this.fadeStep = fadeStepFor(this.volume, clamped);
+        this.baseVolume = Math.max(0.0F, Math.min(2.0F, volume));
     }
 
-    /** 依据目标与当前音量之差推导每 tick 步进；相同目标音量重复下发时不会打断进行中的淡入淡出。 */
-    private static float fadeStepFor(float current, float target) {
-        float delta = target - current;
-        if (Math.abs(delta) < 0.0001F)
+    /**
+     * 依据玩家到音箱的当前距离计算音量增益：音箱处为 1，到覆盖半径处线性衰减为 0。
+     * 非定位音源或未配置半径时返回 1（音量完全由基础音量决定）。
+     */
+    private float distanceGain() {
+        if (!this.positional || this.rangeRadius <= 0.0F)
+            return 1.0F;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc == null || mc.player == null)
+            return 1.0F;
+        double distance = Math.sqrt(mc.player.position().distanceToSqr(this.x, this.y, this.z));
+        float gain = 1.0F - (float) (distance / this.rangeRadius);
+        if (gain <= 0.0F)
             return 0.0F;
-        float seconds = delta > 0.0F ? FADE_IN_SECONDS : FADE_OUT_SECONDS;
-        float ticks = Math.max(1.0F, seconds * 20.0F);
-        return delta / ticks;
+        return Math.min(1.0F, gain);
     }
 
     @Override
     public void tick() {
-        // 音频流尚未就绪时保持静音，待真正发声后再淡入，避免淡入在无声阶段被空耗。
-        if (!this.opened && this.targetVolume > this.volume) {
-            this.volume = 0.0F;
-            return;
-        }
-        float target = this.targetVolume;
-        float step = this.fadeStep;
-        if (step == 0.0F) {
-            this.volume = target;
-            return;
-        }
-        if (Math.abs(target - this.volume) <= Math.abs(step)) {
-            this.volume = target;
-            this.fadeStep = 0.0F;
-        } else {
-            this.volume += step;
-        }
+        this.volume = Math.max(0.0F, this.baseVolume * distanceGain());
     }
 
     @Override

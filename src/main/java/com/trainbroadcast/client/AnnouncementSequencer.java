@@ -40,7 +40,7 @@ public final class AnnouncementSequencer {
                                          Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                                          float volume, float pitch, int priority,
                                          boolean positional, double x, double y, double z,
-                                         float elapsedSeconds) {
+                                         float elapsedSeconds, float rangeRadius) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null) return;
         if (tokens == null || tokens.isEmpty() || speakerPos == null) return;
@@ -71,7 +71,7 @@ public final class AnnouncementSequencer {
         }
 
         Job fresh = new Job(mc, session, speakerPos, tokens, title, station, audioSources,
-            volume, pitch, priority, positional, x, y, z);
+            volume, pitch, priority, positional, x, y, z, rangeRadius);
         fresh.start(elapsedSeconds);
         JOBS.put(session, fresh);
         LOGGER.debug("TrainBroadcast announcing session={} speaker={} sources={}", session, speakerPos, JOBS.size());
@@ -230,6 +230,7 @@ public final class AnnouncementSequencer {
         private final double x;
         private final double y;
         private final double z;
+        private final float rangeRadius;
         private final float[] durations;
 
         private int startIndex;
@@ -241,7 +242,7 @@ public final class AnnouncementSequencer {
 
         Job(Minecraft mc, long session, BlockPos speakerPos, List<String> tokens, String title, String station,
             Map<String, PlayAnnouncementPacket.AudioSource> audioSources, float volume, float pitch, int priority,
-            boolean positional, double x, double y, double z) {
+            boolean positional, double x, double y, double z, float rangeRadius) {
             this.mc = mc;
             this.session = session;
             this.speakerPos = speakerPos;
@@ -256,6 +257,7 @@ public final class AnnouncementSequencer {
             this.x = x;
             this.y = y;
             this.z = z;
+            this.rangeRadius = rangeRadius;
             this.durations = new float[tokens.size()];
             for (int i = 0; i < tokens.size(); i++)
                 this.durations[i] = AudioManager.cachedDurationSeconds(tokens.get(i));
@@ -314,7 +316,7 @@ public final class AnnouncementSequencer {
 
             AnnouncementSoundInstance created = new AnnouncementSoundInstance(
                 openers, this.volume, this.pitch, this.positional,
-                this.x, this.y, this.z, remaining);
+                this.x, this.y, this.z, remaining, this.rangeRadius);
             this.instance = created;
             this.mc.getSoundManager().play(created);
         }

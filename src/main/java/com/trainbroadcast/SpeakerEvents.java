@@ -138,7 +138,7 @@ public class SpeakerEvents {
                 session, speaker.getActiveTokens(), speaker.getActiveTitle(), speaker.getActiveStation(),
                 volume, TrainBroadcastConfig.PITCH.get().floatValue(), speaker.getActivePriority(),
                 true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, elapsedSeconds,
-                speaker.getActiveAudioSources(), pos));
+                (float) SpeakerBlockEntity.rangeRadius(), speaker.getActiveAudioSources(), pos));
         }
 
         Iterator<Map.Entry<Long, Listening>> it = tracked.entrySet().iterator();

@@ -21,7 +21,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 public record PlayAnnouncementPacket(long session, List<String> tokens, String title, String station,
                                      float volume, float pitch, int priority,
                                      boolean positional, double x, double y, double z,
-                                     float elapsedSeconds, Map<String, AudioSource> audioSources,
+                                     float elapsedSeconds, float rangeRadius, Map<String, AudioSource> audioSources,
                                      BlockPos speakerPos)
         implements CustomPacketPayload {
 
@@ -48,6 +48,7 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
                 buf.writeDouble(payload.y());
                 buf.writeDouble(payload.z());
                 buf.writeFloat(payload.elapsedSeconds());
+                buf.writeFloat(payload.rangeRadius());
                 buf.writeVarInt(payload.audioSources().size());
                 payload.audioSources().forEach((token, source) -> {
                     buf.writeUtf(cut(token, 256), 256);
@@ -69,6 +70,7 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
                 double y = buf.readDouble();
                 double z = buf.readDouble();
                 float elapsed = buf.readFloat();
+                float rangeRadius = buf.readFloat();
                 int count = buf.readVarInt();
                 if (count < 0 || count > MAX_AUDIO_SOURCES)
                     throw new io.netty.handler.codec.DecoderException(
@@ -79,16 +81,16 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
                         new AudioSource(buf.readUtf(2048), buf.readUtf(64)));
                 BlockPos speakerPos = buf.readBlockPos();
                 return new PlayAnnouncementPacket(
-                    session, tokens, title, station, volume, pitch, priority, positional, x, y, z, elapsed, sources,
-                    speakerPos);
+                    session, tokens, title, station, volume, pitch, priority, positional, x, y, z, elapsed,
+                    rangeRadius, sources, speakerPos);
             });
 
     public PlayAnnouncementPacket(long session, List<String> tokens, String title, String station,
                                   float volume, float pitch, int priority,
                                   boolean positional, double x, double y, double z,
-                                  float elapsedSeconds, BlockPos speakerPos) {
+                                  float elapsedSeconds, float rangeRadius, BlockPos speakerPos) {
         this(session, tokens, title, station, volume, pitch, priority, positional, x, y, z,
-            elapsedSeconds, Map.of(), speakerPos);
+            elapsedSeconds, rangeRadius, Map.of(), speakerPos);
     }
 
     public PlayAnnouncementPacket {
@@ -109,7 +111,8 @@ public record PlayAnnouncementPacket(long session, List<String> tokens, String t
         context.enqueueWork(() -> AnnouncementSoundPlayer.play(
             payload.session(), payload.speakerPos(), payload.tokens(), payload.title(), payload.station(),
             payload.audioSources(), payload.volume(), payload.pitch(), payload.priority(),
-            payload.positional(), payload.x(), payload.y(), payload.z(), payload.elapsedSeconds()));
+            payload.positional(), payload.x(), payload.y(), payload.z(), payload.elapsedSeconds(),
+            payload.rangeRadius()));
     }
 
     public record AudioSource(String url, String hash) {}

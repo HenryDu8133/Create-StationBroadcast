@@ -265,7 +265,8 @@ public final class ConsoleAnnouncementDispatcher {
             PacketDistributor.sendToPlayer(player, new PlayAnnouncementPacket(
                 session, tokens, title, stations.get(0), volume,
                 TrainBroadcastConfig.PITCH.get().floatValue(), priority,
-                true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F, audioSources, pos));
+                true, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 0.0F,
+                (float) SpeakerBlockEntity.rangeRadius(), audioSources, pos));
             listeners.add(player.getUUID());
         }
 

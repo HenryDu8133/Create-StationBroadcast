@@ -148,7 +148,8 @@ public class TrainBroadcastConfig {
         SPEAKER_RANGE = b
             .comment("Hearing radius (in blocks) of a single speaker. A larger radius lets you cover the same",
                      "area with fewer speakers, which reduces server load. Server-side only.",
-                     "This is a hard cut-off (no distance falloff): players hear at full volume inside the radius.")
+                     "Inside the radius the announcement volume fades linearly with distance:",
+                     "loudest next to the speaker and silent at the radius edge.")
             .defineInRange("range", 20.0, 4.0, 256.0);
         SPEAKER_MAX_PER_ANNOUNCEMENT = b
             .comment("Safety cap on how many speakers a single announcement may trigger at once.",

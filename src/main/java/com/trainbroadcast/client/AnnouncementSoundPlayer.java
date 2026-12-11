@@ -17,12 +17,13 @@ public class AnnouncementSoundPlayer {
     public static void play(long session, BlockPos speakerPos, List<String> tokens, String title, String station,
                             Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
                             float volume, float pitch, int priority,
-                            boolean positional, double x, double y, double z, float elapsedSeconds) {
+                            boolean positional, double x, double y, double z, float elapsedSeconds,
+                            float rangeRadius) {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.player == null || mc.level == null)
             return;
         AnnouncementSequencer.play(session, speakerPos, tokens, title, station, audioSources, volume, pitch,
-            priority, positional, x, y, z, elapsedSeconds);
+            priority, positional, x, y, z, elapsedSeconds, rangeRadius);
     }
 
     public static void updateVolume(long session, BlockPos speakerPos, float volume) {
