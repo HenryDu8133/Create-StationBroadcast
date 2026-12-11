@@ -141,7 +141,7 @@ public class BroadcastHostBlock extends HorizontalDirectionalBlock implements En
                 be.getLevel().dimension().location(), be.getBlockPos(),
                 be.getCustomName(),
                 java.util.List.copyOf(be.getBoundStations()),
-                be.isPlayingAudio(),
+                be.isPlayingAudio() || be.isBgmPlaying(),
                 be.getVolume(),
                 !be.isMuted()))
             .toList();

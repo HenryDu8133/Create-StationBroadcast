@@ -129,6 +129,18 @@ public final class BgmController {
         duckFactor = 1.0F;
     }
 
+    /** 本地玩家当前正在收听的 BGM 所属站点编号；未播放时返回空串。 */
+    public static synchronized String currentStation() {
+        return instance == null ? "" : stationId;
+    }
+
+    /** 本地玩家当前正在收听的 BGM 曲目 token；未播放时返回空串。 */
+    public static synchronized String currentTrackToken() {
+        if (instance == null || playIndex < 0 || playIndex >= entries.size())
+            return "";
+        return entries.get(playIndex).token();
+    }
+
     public static synchronized void tick() {
         if (entries.isEmpty())
             return;

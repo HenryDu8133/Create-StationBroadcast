@@ -2670,6 +2670,14 @@ public class BroadcastConsoleScreen extends Screen {
         String state = Component.translatable(playing()
             ? "create_stationbroadcast.console.state.playing"
             : "create_stationbroadcast.console.state.idle").getString();
+        String bgmSegment = "";
+        if (this.nowPlaying.isEmpty() && bgmActive()) {
+            String track = BgmController.currentTrackToken();
+            bgmSegment = Component.translatable("create_stationbroadcast.console.bar.bgm",
+                track.isBlank()
+                    ? Component.translatable("create_stationbroadcast.console.state.playing").getString()
+                    : track).getString();
+        }
         String text = Component.translatable("create_stationbroadcast.console.bar.current",
             state,
             this.stationId.isEmpty()
@@ -2679,7 +2687,8 @@ public class BroadcastConsoleScreen extends Screen {
             this.speakerCount).getString()
             + (this.nowPlaying.isEmpty() ? ""
                 : Component.translatable("create_stationbroadcast.console.bar.now_playing",
-                    this.nowPlaying).getString());
+                    this.nowPlaying).getString())
+            + bgmSegment;
         int statusWidth = this.status.getString().isEmpty() ? 0 : this.font.width(this.status.getString()) + 12;
         gui.drawString(this.font, fit(text, this.winW - statusWidth - 20), this.winX + 8, top + 7, TEXT, false);
         if (!this.status.getString().isEmpty()) {
@@ -2690,7 +2699,17 @@ public class BroadcastConsoleScreen extends Screen {
     }
 
     private boolean playing() {
-        return !this.nowPlaying.isEmpty() || AnnouncementSequencer.isPlaying();
+        return !this.nowPlaying.isEmpty() || AnnouncementSequencer.isPlaying() || bgmActive();
+    }
+
+    /** 本控制台所属站点是否正在播放背景音乐（以本地玩家收听的 BGM 为准）。 */
+    private boolean bgmActive() {
+        String station = BgmController.currentStation();
+        if (station.isBlank())
+            return false;
+        if (!this.stationId.isEmpty() && station.equalsIgnoreCase(this.stationId))
+            return true;
+        return !this.chineseName.isEmpty() && station.equalsIgnoreCase(this.chineseName);
     }
 
     private void drawBindDialog(GuiGraphics gui) {

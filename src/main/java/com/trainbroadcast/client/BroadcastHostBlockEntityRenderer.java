@@ -73,6 +73,7 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
     private static final int TEXT_IDLE = 0x8A939E;
     private static final int TEXT_TIME = 0x9FD8FF;
     private static final int TEXT_DIM = 0x9AA6B2;
+    private static final int TEXT_BGM = 0x6FD3FF;
 
     private static final float METER_LAG_SECONDS = 0.20F;
 
@@ -134,14 +135,24 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
 
     private static boolean ownsCurrentBroadcast(BroadcastHostBlockEntity be) {
         String scope = AnnouncementSequencer.getCurrentStation();
-        if (scope.isBlank())
-            return true;
+        return scope.isBlank() || stationMatches(scope, be);
+    }
+
+    /** 判断某个站点标识（播报或 BGM）是否属于该广播主机。 */
+    private static boolean stationMatches(String scope, BroadcastHostBlockEntity be) {
+        if (scope == null || scope.isBlank())
+            return false;
         String id = be.getStationId() == null ? "" : be.getStationId().trim().toLowerCase(Locale.ROOT);
         String name = be.getChineseName() == null ? "" : be.getChineseName().trim();
         String lower = scope.toLowerCase(Locale.ROOT);
         if (!id.isEmpty() && (lower.equals(id) || lower.contains(id) || id.contains(lower)))
             return true;
         return !name.isEmpty() && scope.equalsIgnoreCase(name);
+    }
+
+    /** 该主机对应站点正在播放的 BGM 曲目 token；无则返回空串。 */
+    private static String bgmTrackFor(BroadcastHostBlockEntity be) {
+        return stationMatches(BgmController.currentStation(), be) ? BgmController.currentTrackToken() : "";
     }
 
     private static void drawPanelText(BroadcastHostBlockEntity be, PoseStack poseStack,
@@ -171,10 +182,18 @@ public class BroadcastHostBlockEntityRenderer implements BlockEntityRenderer<Bro
         colors.add(lit ? TEXT_LIVE : TEXT_IDLE);
         lines.add(timeText(be));
         colors.add(TEXT_TIME);
-        for (String line : TextWrap.wrap(font, "> " + content,
-                TEXT_MAX_PX, TEXT_MAX_LINES - lines.size())) {
-            lines.add(line);
-            colors.add(TEXT_DIM);
+        String bgmTrack = bgmTrackFor(be);
+        if (!bgmTrack.isBlank()) {
+            lines.add(TextWrap.ellipsis(font,
+                Component.translatable("create_stationbroadcast.misc.host_bgm", bgmTrack).getString(), TEXT_MAX_PX));
+            colors.add(TEXT_BGM);
+        }
+        int contentCap = TEXT_MAX_LINES - lines.size();
+        if (contentCap > 0) {
+            for (String line : TextWrap.wrap(font, "> " + content, TEXT_MAX_PX, contentCap)) {
+                lines.add(line);
+                colors.add(TEXT_DIM);
+            }
         }
 
         poseStack.pushPose();

@@ -28,10 +28,11 @@ public record BroadcastHostSpeakerStatusRequestPacket() implements CustomPacketP
             if (BroadcastHostPacketSupport.isThrottled(player, "speaker_status", 250L))
                 return;
             java.util.List<net.minecraft.core.BlockPos> playing = new java.util.ArrayList<>();
-            for (var speaker : com.trainbroadcast.SpeakerRegistry.getPlaying(player.server)) {
+            for (var speaker : com.trainbroadcast.SpeakerRegistry.getLoadedSpeakers(player.server)) {
                 if (speaker.isMuted())
                     continue;
-                playing.add(speaker.getBlockPos());
+                if (speaker.isPlayingAudio() || speaker.isBgmPlaying())
+                    playing.add(speaker.getBlockPos());
             }
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
                 new BroadcastHostSpeakerStatusPacket(playing));

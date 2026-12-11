@@ -37,7 +37,9 @@ public class BroadcastHostBlockEntity extends BlockEntity {
         String filter = this.stationId == null ? "" : this.stationId.trim().toLowerCase(java.util.Locale.ROOT);
         boolean playing = false;
         if (!filter.isEmpty()) {
-            for (SpeakerBlockEntity speaker : SpeakerRegistry.getPlaying(level)) {
+            for (SpeakerBlockEntity speaker : SpeakerRegistry.getAllLoaded(level)) {
+                if (!speaker.isPlayingAudio() && !speaker.isBgmPlaying())
+                    continue;
                 for (String station : speaker.getBoundStations()) {
                     if (station != null && station.toLowerCase(java.util.Locale.ROOT).contains(filter)) {
                         playing = true;

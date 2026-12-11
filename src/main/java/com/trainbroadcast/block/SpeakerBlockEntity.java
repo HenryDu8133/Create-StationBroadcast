@@ -30,6 +30,8 @@ public class SpeakerBlockEntity extends BlockEntity {
     private boolean muted;
     private int playingTicks;
     private boolean adoptPending;
+    /** 是否正在播放站内背景音乐（BGM）：仅用于状态显示，由 BgmManager 每拍同步，不持久化。 */
+    private boolean bgmPlaying;
 
     private long activeSession = -1;
     private List<String> activeTokens = List.of();
@@ -314,6 +316,15 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     public boolean isPlayingAudio() {
         return activeSession != -1 && System.currentTimeMillis() < activeExpireMs;
+    }
+
+    /** 是否正在播放背景音乐；与 {@link #isPlayingAudio()} 分开，避免影响播报调度。 */
+    public boolean isBgmPlaying() {
+        return bgmPlaying;
+    }
+
+    public void setBgmPlaying(boolean bgmPlaying) {
+        this.bgmPlaying = bgmPlaying;
     }
 
     // --- lifecycle ---

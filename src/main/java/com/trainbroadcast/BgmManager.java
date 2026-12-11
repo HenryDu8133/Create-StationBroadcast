@@ -2,9 +2,11 @@ package com.trainbroadcast;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -39,6 +41,8 @@ public final class BgmManager {
     private static final int CHECK_INTERVAL_TICKS = 20;
 
     private static final Map<UUID, PlayerBgm> PLAYER_STATE = new HashMap<>();
+    /** 当前标记为“正在播放 BGM”的大厅音箱，每拍与活动站点做差集同步。 */
+    private static final Set<SpeakerBlockEntity> BGM_PLAYING = new HashSet<>();
     private static int tickCounter;
 
     private record PlayerBgm(String stationId, String signature) {}
@@ -58,6 +62,7 @@ public final class BgmManager {
             tickCounter = 0;
 
             Map<String, StationBgm> active = collectActiveStations(server);
+            applySpeakerBgmFlags(active);
             if (active.isEmpty()) {
                 for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                     if (PLAYER_STATE.remove(player.getUUID()) != null)
@@ -95,6 +100,20 @@ public final class BgmManager {
                 entries, resolveAudioSources(entries), hallSpeakers));
         }
         return active;
+    }
+
+    /** 把“正在播放 BGM”的标记同步到各站点大厅音箱，供调音台/拓扑/主机等状态显示使用。 */
+    private static void applySpeakerBgmFlags(Map<String, StationBgm> active) {
+        Set<SpeakerBlockEntity> next = new HashSet<>();
+        for (StationBgm station : active.values())
+            next.addAll(station.hallSpeakers());
+        for (SpeakerBlockEntity speaker : BGM_PLAYING)
+            if (!next.contains(speaker))
+                speaker.setBgmPlaying(false);
+        for (SpeakerBlockEntity speaker : next)
+            speaker.setBgmPlaying(true);
+        BGM_PLAYING.clear();
+        BGM_PLAYING.addAll(next);
     }
 
     private static void updatePlayer(ServerPlayer player, Map<String, StationBgm> active) {
@@ -190,6 +209,9 @@ public final class BgmManager {
 
     public static void clear() {
         PLAYER_STATE.clear();
+        for (SpeakerBlockEntity speaker : BGM_PLAYING)
+            speaker.setBgmPlaying(false);
+        BGM_PLAYING.clear();
         tickCounter = 0;
     }
 
