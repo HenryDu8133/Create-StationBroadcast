@@ -114,6 +114,11 @@ public final class BgmController {
             if (playIndex >= entries.size())
                 playIndex = 0;
         }
+
+        // 最近大厅音箱变化时，把正在播放的声音移动到新音箱位置，
+        // 否则新增/更换大厅音箱后当前曲目仍从旧音箱发声，新音箱听起来没有播放。
+        if (instance != null)
+            instance.moveTo(posX, posY, posZ);
     }
 
     public static synchronized void stop() {
