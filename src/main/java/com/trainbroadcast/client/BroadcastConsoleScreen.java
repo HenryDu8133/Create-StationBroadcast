@@ -251,6 +251,7 @@ public class BroadcastConsoleScreen extends Screen {
     private Button bgmUpBtn;
     private Button bgmDownBtn;
     private Button bgmClearBtn;
+    private Button bgmPlayPauseBtn;
     private Button bgmSaveBtn;
 
     private boolean ttsDialogOpen;
@@ -571,11 +572,14 @@ public class BroadcastConsoleScreen extends Screen {
         setVisible(this.bgmUpBtn, bgm);
         setVisible(this.bgmDownBtn, bgm);
         setVisible(this.bgmClearBtn, bgm);
+        setVisible(this.bgmPlayPauseBtn, bgm);
         setVisible(this.bgmSaveBtn, bgm);
         setVisible(this.bgmDuckBox, bgm);
         setVisible(this.bgmVolumeBox, bgm);
         if (this.bgmToggleBtn != null)
             this.bgmToggleBtn.setMessage(Component.translatable(this.bgmEnabled ? "create_stationbroadcast.console.autoplay.on" : "create_stationbroadcast.console.autoplay.off"));
+        if (this.bgmPlayPauseBtn != null)
+            this.bgmPlayPauseBtn.setMessage(bgmPlayPauseLabel());
         if (this.bgmModeBtn != null)
             this.bgmModeBtn.setMessage(bgmModeLabel());
         if (this.bgmPageBtn != null)
@@ -2250,6 +2254,9 @@ public class BroadcastConsoleScreen extends Screen {
         this.bgmClearBtn = this.addRenderableWidget(ToolButton.toolBuilder(Component.translatable("create_stationbroadcast.console.button.clear"),
                 b -> clearBgmEntries()).bounds(apRightX() + 138, cy, 42, 18)
             .build(b -> new ToolButton(b, ICON_NONE)));
+        this.bgmPlayPauseBtn = this.addRenderableWidget(ToolButton.toolBuilder(bgmPlayPauseLabel(),
+                b -> toggleBgmEnabled()).bounds(apRightX() + 184, cy, 60, 18)
+            .build(b -> new ToolButton(b, ICON_NONE)));
         this.bgmVolumeBox = new EditBox(this.font, apRightX() + 4, apRegionY() + 38, 44, 16,
             Component.translatable("create_stationbroadcast.console.bgm.volume_hint"));
         this.bgmVolumeBox.setMaxLength(3);
@@ -2267,6 +2274,12 @@ public class BroadcastConsoleScreen extends Screen {
             case BGM_MODE_SINGLE -> "create_stationbroadcast.console.bgm.mode.single";
             default -> "create_stationbroadcast.console.bgm.mode.sequential";
         });
+    }
+
+    private Component bgmPlayPauseLabel() {
+        return Component.translatable(this.bgmEnabled
+            ? "create_stationbroadcast.console.bgm.pause"
+            : "create_stationbroadcast.console.bgm.play");
     }
 
     private static int normalizeBgmMode(int mode) {

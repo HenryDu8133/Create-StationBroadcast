@@ -94,6 +94,8 @@
   "create_stationbroadcast.console.bgm.mode.shuffle": "随机播放",
   "create_stationbroadcast.console.bgm.mode.single": "单曲循环",
   "create_stationbroadcast.console.bgm.no_entries": "暂无曲目",
+  "create_stationbroadcast.console.bgm.pause": "暂停",
+  "create_stationbroadcast.console.bgm.play": "播放",
   "create_stationbroadcast.console.bgm.playlist_count": "背景音乐列表（%s 首）",
   "create_stationbroadcast.console.bgm.select_one": "请先选择一首曲目",
   "create_stationbroadcast.console.bgm.title": "站内背景音乐",
