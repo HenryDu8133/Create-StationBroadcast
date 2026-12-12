@@ -40,8 +40,6 @@ public final class BgmController {
     private static final int MODE_SHUFFLE = 1;
     private static final int MODE_SINGLE = 2;
 
-    private static final Random RANDOM = new Random();
-
     private static String stationId = "";
     private static String entriesKey = "";
     private static int mode;
@@ -58,6 +56,10 @@ public final class BgmController {
     private static int[] order = new int[0];
     private static int orderPos = -1;
     private static int playIndex = -1;
+    /** 当前播放列表已循环的圈数，用于按站点确定性重排（随机模式）并与服务端流进度对齐。 */
+    private static int cycle;
+    /** 接入站内持续流时，当前曲目需要跳过的秒数；仅对下一首生效。 */
+    private static float startOffsetSeconds;
 
     private static AnnouncementSoundInstance instance;
     private static int eofTailTicks = -1;
@@ -102,9 +104,9 @@ public final class BgmController {
 
         if (restart) {
             stopCurrent();
+            cycle = 0;
             rebuildOrder();
-            orderPos = 0;
-            playIndex = order[0];
+            seekTo(packet.elapsedSeconds());
             stallTicks = 0;
         } else if (modeChanged) {
             rebuildOrder();
@@ -123,6 +125,8 @@ public final class BgmController {
         order = new int[0];
         orderPos = -1;
         playIndex = -1;
+        cycle = 0;
+        startOffsetSeconds = 0.0F;
         eofTailTicks = -1;
         eofWaitTicks = 0;
         stallTicks = 0;
@@ -205,12 +209,64 @@ public final class BgmController {
         }
         orderPos++;
         if (orderPos >= order.length) {
+            cycle++;
             if (mode == MODE_SHUFFLE)
-                shuffle(order);
+                rebuildOrder();
             orderPos = 0;
         }
         playIndex = order[orderPos];
         stallTicks = 0;
+    }
+
+    /**
+     * 接入站内持续流：根据流已播放的秒数定位到当前曲目与偏移，避免每次进入区域都从头重放。
+     * 曲目时长未知时回退到列表开头。
+     */
+    private static void seekTo(float elapsed) {
+        startOffsetSeconds = 0.0F;
+        if (order.length == 0) {
+            orderPos = -1;
+            playIndex = -1;
+            return;
+        }
+        float total = 0.0F;
+        for (int index : order) {
+            float duration = trackDuration(index);
+            if (duration <= 0.0F) {
+                orderPos = 0;
+                playIndex = order[0];
+                return;
+            }
+            total += duration;
+        }
+        if (elapsed <= 0.0F || total <= 0.0F) {
+            orderPos = 0;
+            playIndex = order[0];
+            return;
+        }
+        long cycles = (long) (elapsed / total);
+        float position = elapsed - (float) cycles * total;
+        cycle = (int) (cycles & 0x7FFFFFFFL);
+        if (cycles > 0)
+            rebuildOrder();
+        for (int i = 0; i < order.length; i++) {
+            float duration = trackDuration(order[i]);
+            if (position < duration) {
+                orderPos = i;
+                playIndex = order[i];
+                startOffsetSeconds = position;
+                return;
+            }
+            position -= duration;
+        }
+        orderPos = 0;
+        playIndex = order[0];
+    }
+
+    private static float trackDuration(int entryIndex) {
+        if (entryIndex < 0 || entryIndex >= entries.size())
+            return 0.0F;
+        return AudioManager.cachedDurationSeconds(entries.get(entryIndex).token());
     }
 
     private static boolean startTrack(Minecraft mc, int entryIndex) {
@@ -223,7 +279,8 @@ public final class BgmController {
             return false;
         }
         AnnouncementSoundInstance created = new AnnouncementSoundInstance(
-            List.of(opener), baseVolume(entry), 1.0F, true, posX, posY, posZ, 0.0F, rangeRadius);
+            List.of(opener), baseVolume(entry), 1.0F, true, posX, posY, posZ, startOffsetSeconds, rangeRadius);
+        startOffsetSeconds = 0.0F;
         instance = created;
         mc.getSoundManager().play(created);
         LOGGER.debug("TrainBroadcast BGM start station={} token={}", stationId, entry.token());
@@ -233,6 +290,7 @@ public final class BgmController {
     private static void stopCurrent() {
         AnnouncementSoundInstance current = instance;
         instance = null;
+        startOffsetSeconds = 0.0F;
         eofTailTicks = -1;
         eofWaitTicks = 0;
         if (current == null)
@@ -260,14 +318,20 @@ public final class BgmController {
         for (int i = 0; i < size; i++)
             order[i] = i;
         if (mode == MODE_SHUFFLE)
-            shuffle(order);
+            shuffle(order, streamSeed());
         else if (mode == MODE_SINGLE)
             order = new int[]{0};
     }
 
-    private static void shuffle(int[] values) {
+    /** 随机播放用站点与圈数派生种子，保证同一站内各客户端顺序一致。 */
+    private static long streamSeed() {
+        return (long) stationId.hashCode() * 1_000_003L + cycle;
+    }
+
+    private static void shuffle(int[] values, long seed) {
+        Random random = new Random(seed);
         for (int i = values.length - 1; i > 0; i--) {
-            int j = RANDOM.nextInt(i + 1);
+            int j = random.nextInt(i + 1);
             int tmp = values[i];
             values[i] = values[j];
             values[j] = tmp;

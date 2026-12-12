@@ -20,9 +20,11 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * 服务端把大厅音箱的站内背景音乐状态推送给附近玩家。
  * <p>该包与播报（{@link PlayAnnouncementPacket}）走独立通道，互不抢占，
  * 因此播音期间可以只压低 BGM，而不中断它。</p>
+ * <p>BGM 是一条站内持续播放的流：{@code elapsedSeconds} 表示该站当前流已播放的秒数，
+ * 玩家进入区域时据此从当前进度接入，而不是从头重放，效果与广播的区域追踪一致。</p>
  */
 public record BgmSyncPacket(String stationId, int mode, int duckPercent, float speakerVolume,
-                            double x, double y, double z, float rangeRadius,
+                            double x, double y, double z, float rangeRadius, float elapsedSeconds,
                             List<Entry> entries, Map<String, PlayAnnouncementPacket.AudioSource> audioSources)
         implements CustomPacketPayload {
 
@@ -37,6 +39,8 @@ public record BgmSyncPacket(String stationId, int mode, int duckPercent, float s
 
     public BgmSyncPacket {
         stationId = stationId == null ? "" : stationId;
+        if (elapsedSeconds < 0.0F || !Float.isFinite(elapsedSeconds))
+            elapsedSeconds = 0.0F;
         entries = entries == null ? List.of() : List.copyOf(entries);
         audioSources = audioSources == null ? Map.of() : Map.copyOf(audioSources);
         if (audioSources.size() > MAX_AUDIO_SOURCES)
@@ -58,6 +62,7 @@ public record BgmSyncPacket(String stationId, int mode, int duckPercent, float s
         buf.writeDouble(packet.y());
         buf.writeDouble(packet.z());
         buf.writeFloat(packet.rangeRadius());
+        buf.writeFloat(packet.elapsedSeconds());
         buf.writeVarInt(packet.entries().size());
         for (Entry entry : packet.entries()) {
             buf.writeUtf(safe(entry.token(), 256), 256);
@@ -80,6 +85,7 @@ public record BgmSyncPacket(String stationId, int mode, int duckPercent, float s
         double y = buf.readDouble();
         double z = buf.readDouble();
         float rangeRadius = buf.readFloat();
+        float elapsedSeconds = buf.readFloat();
         int count = buf.readVarInt();
         if (count < 0 || count > MAX_ENTRIES)
             throw new DecoderException("Invalid BGM entry count: " + count);
@@ -100,7 +106,7 @@ public record BgmSyncPacket(String stationId, int mode, int duckPercent, float s
             sources.put(token, new PlayAnnouncementPacket.AudioSource(url, hash));
         }
         return new BgmSyncPacket(stationId, mode, duckPercent, speakerVolume, x, y, z, rangeRadius,
-            entries, sources);
+            elapsedSeconds, entries, sources);
     }
 
     private static String safe(String value, int max) {

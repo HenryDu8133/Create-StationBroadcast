@@ -43,6 +43,10 @@ public final class BgmManager {
     private static final Map<UUID, PlayerBgm> PLAYER_STATE = new HashMap<>();
     /** 当前标记为“正在播放 BGM”的大厅音箱，每拍与活动站点做差集同步。 */
     private static final Set<SpeakerBlockEntity> BGM_PLAYING = new HashSet<>();
+    /** 各站点 BGM 持续流的起始时刻：流不受玩家进出影响，持续往前走。 */
+    private static final Map<String, Long> STREAM_START = new HashMap<>();
+    /** 用于检测站点 BGM 内容变化（曲目/模式），变化时重置该站的流起点。 */
+    private static final Map<String, String> STREAM_KEY = new HashMap<>();
     private static int tickCounter;
 
     private record PlayerBgm(String stationId, String signature) {}
@@ -50,7 +54,7 @@ public final class BgmManager {
     private record StationBgm(String stationId, int mode, int duckPercent,
                               List<BgmSyncPacket.Entry> entries,
                               Map<String, PlayAnnouncementPacket.AudioSource> audioSources,
-                              List<SpeakerBlockEntity> hallSpeakers) {}
+                              List<SpeakerBlockEntity> hallSpeakers, long startMs) {}
 
     public static void onServerTick(ServerTickEvent.Post event) {
         try {
@@ -63,6 +67,7 @@ public final class BgmManager {
 
             Map<String, StationBgm> active = collectActiveStations(server);
             applySpeakerBgmFlags(active);
+            pruneStreams(active);
             if (active.isEmpty()) {
                 for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                     if (PLAYER_STATE.remove(player.getUUID()) != null)
@@ -79,6 +84,7 @@ public final class BgmManager {
 
     private static Map<String, StationBgm> collectActiveStations(MinecraftServer server) {
         Map<String, StationBgm> active = new LinkedHashMap<>();
+        long now = System.currentTimeMillis();
         for (BroadcastConsoleBlockEntity console : BroadcastConsoleRegistry.allLoaded(server)) {
             String stationId = console.getStationId();
             if (stationId == null || stationId.isBlank())
@@ -97,9 +103,34 @@ public final class BgmManager {
             if (hallSpeakers.isEmpty())
                 continue;
             active.put(stationId, new StationBgm(stationId, profile.bgmMode, profile.bgmDuckPercent,
-                entries, resolveAudioSources(entries), hallSpeakers));
+                entries, resolveAudioSources(entries), hallSpeakers, streamStart(stationId, profile.bgmMode, entries, now)));
         }
         return active;
+    }
+
+    /**
+     * 返回该站点 BGM 持续流的起始时刻。曲目列表或播放模式变化时重置，否则沿用既有起点，
+     * 使流在玩家进出区域时保持连续。
+     */
+    private static long streamStart(String stationId, int mode, List<BgmSyncPacket.Entry> entries, long now) {
+        StringBuilder key = new StringBuilder(64);
+        key.append(mode);
+        for (BgmSyncPacket.Entry entry : entries)
+            key.append('|').append(entry.token()).append(':').append(entry.volumePercent());
+        String signature = key.toString();
+        Long start = STREAM_START.get(stationId);
+        if (start == null || !signature.equals(STREAM_KEY.get(stationId))) {
+            start = now;
+            STREAM_START.put(stationId, start);
+            STREAM_KEY.put(stationId, signature);
+        }
+        return start;
+    }
+
+    /** 丢弃已不再存在的站点流状态，避免 BGM 关闭后旧起点残留。 */
+    private static void pruneStreams(Map<String, StationBgm> active) {
+        STREAM_START.keySet().removeIf(stationId -> !active.containsKey(stationId));
+        STREAM_KEY.keySet().removeIf(stationId -> !active.containsKey(stationId));
     }
 
     /** 把“正在播放 BGM”的标记同步到各站点大厅音箱，供调音台/拓扑/主机等状态显示使用。 */
@@ -155,11 +186,12 @@ public final class BgmManager {
             return;
 
         PLAYER_STATE.put(id, new PlayerBgm(bestStation.stationId(), signature));
+        float elapsedSeconds = Math.max(0.0F, (System.currentTimeMillis() - bestStation.startMs()) / 1000.0F);
         PacketDistributor.sendToPlayer(player, new BgmSyncPacket(
             bestStation.stationId(), bestStation.mode(), bestStation.duckPercent(),
             bestSpeaker.getVolume(),
             pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-            (float) SpeakerBlockEntity.rangeRadius(),
+            (float) SpeakerBlockEntity.rangeRadius(), elapsedSeconds,
             bestStation.entries(), bestStation.audioSources()));
     }
 
@@ -212,6 +244,8 @@ public final class BgmManager {
         for (SpeakerBlockEntity speaker : BGM_PLAYING)
             speaker.setBgmPlaying(false);
         BGM_PLAYING.clear();
+        STREAM_START.clear();
+        STREAM_KEY.clear();
         tickCounter = 0;
     }
 
