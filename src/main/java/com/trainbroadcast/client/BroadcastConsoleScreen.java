@@ -2324,7 +2324,13 @@ public class BroadcastConsoleScreen extends Screen {
     }
 
     private void toggleBgmEnabled() {
+        if (this.stationId.isEmpty()) {
+            setStatus("create_stationbroadcast.console.status.bind_first", StatusKind.OK);
+            return;
+        }
         this.bgmEnabled = !this.bgmEnabled;
+        // 播放/暂停即时下发，无需再点保存。
+        pushBgmConfig(true);
         setStatus(this.bgmEnabled ? "create_stationbroadcast.console.status.bgm_on"
             : "create_stationbroadcast.console.status.bgm_off", StatusKind.OK);
         refreshWidgets();
@@ -2404,6 +2410,15 @@ public class BroadcastConsoleScreen extends Screen {
             setStatus("create_stationbroadcast.console.status.bind_first", StatusKind.OK);
             return;
         }
+        pushBgmConfig(false);
+        setStatus("create_stationbroadcast.console.status.bgm_saved", StatusKind.OK);
+    }
+
+    /**
+     * 把当前 BGM 配置下发给服务端。{@code silent} 为 true 表示即时应用（播放/暂停），
+     * 服务端不会重开控制台界面、也不弹提示；为 false 表示显式保存。
+     */
+    private void pushBgmConfig(boolean silent) {
         applyBgmVolumeBox();
         int duck = this.bgmDuckPercent;
         if (this.bgmDuckBox != null) {
@@ -2421,8 +2436,7 @@ public class BroadcastConsoleScreen extends Screen {
         for (BgmEntry entry : this.bgmEntries)
             entries.add(new BroadcastConsoleBgmPacket.Entry(entry.token(), entry.volumePercent(), entry.enabled()));
         PacketDistributor.sendToServer(new BroadcastConsoleBgmPacket(
-            this.consolePos, this.bgmEnabled, this.bgmMode, duck, entries));
-        setStatus("create_stationbroadcast.console.status.bgm_saved", StatusKind.OK);
+            this.consolePos, this.bgmEnabled, this.bgmMode, duck, silent, entries));
     }
 
     private void drawBgmPage(GuiGraphics gui, int mouseX, int mouseY) {

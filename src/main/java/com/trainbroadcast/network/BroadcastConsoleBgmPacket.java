@@ -20,7 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record BroadcastConsoleBgmPacket(BlockPos consolePos, boolean enabled, int mode, int duckPercent,
-                                        List<Entry> entries) implements CustomPacketPayload {
+                                        boolean silent, List<Entry> entries) implements CustomPacketPayload {
 
     private static final int MAX_ENTRIES = BroadcastHostProfileManager.MAX_BGM_ENTRIES;
 
@@ -45,6 +45,7 @@ public record BroadcastConsoleBgmPacket(BlockPos consolePos, boolean enabled, in
         buf.writeBoolean(packet.enabled());
         buf.writeVarInt(packet.mode());
         buf.writeVarInt(packet.duckPercent());
+        buf.writeBoolean(packet.silent());
         buf.writeVarInt(packet.entries().size());
         for (Entry entry : packet.entries()) {
             buf.writeUtf(safe(entry.token(), 256), 256);
@@ -58,6 +59,7 @@ public record BroadcastConsoleBgmPacket(BlockPos consolePos, boolean enabled, in
         boolean enabled = buf.readBoolean();
         int mode = buf.readVarInt();
         int duckPercent = buf.readVarInt();
+        boolean silent = buf.readBoolean();
         int count = buf.readVarInt();
         if (count < 0 || count > MAX_ENTRIES)
             throw new DecoderException("Invalid broadcast console BGM count: " + count);
@@ -68,7 +70,7 @@ public record BroadcastConsoleBgmPacket(BlockPos consolePos, boolean enabled, in
             boolean entryEnabled = buf.readBoolean();
             entries.add(new Entry(token, volumePercent, entryEnabled));
         }
-        return new BroadcastConsoleBgmPacket(pos, enabled, mode, duckPercent, entries);
+        return new BroadcastConsoleBgmPacket(pos, enabled, mode, duckPercent, silent, entries);
     }
 
     private static String safe(String value, int max) {
@@ -114,6 +116,9 @@ public record BroadcastConsoleBgmPacket(BlockPos consolePos, boolean enabled, in
 
             BroadcastHostProfileManager.INSTANCE.saveBgmSettings(stationId, packet.enabled(),
                 packet.mode(), packet.duckPercent(), sanitized);
+            // 播放/暂停等即时操作只应用配置，不重开界面、不弹出“已保存”提示，保证像播放器一样即时响应。
+            if (packet.silent())
+                return;
             BroadcastConsoleBlock.sendOpen(player, packet.consolePos());
             UiToastPacket.show(player, Component.translatable("create_stationbroadcast.toast.bgm_saved"), false);
         });
